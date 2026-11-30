@@ -65,6 +65,17 @@ test('ассистент восстанавливает этапы, подход
       expect(buttons[0]!.x + buttons[0]!.width).toBeLessThan(buttons[1]!.x)
       expect(buttons[1]!.x + buttons[1]!.width).toBeLessThan(buttons[2]!.x)
       expect(buttons[2]!.x + buttons[2]!.width).toBeLessThan(320)
+      for (const name of ['−30 с', 'Пауза отдыха', '+30 с', 'Пропустить отдых']) {
+        const button = controls.getByRole('button', { name, exact: true })
+        const offset = await button.evaluate((element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const button = element.getBoundingClientRect()
+          const text = range.getBoundingClientRect()
+          return Math.abs(button.left + button.width / 2 - (text.left + text.width / 2))
+        })
+        expect(offset).toBeLessThan(1)
+      }
       await guide.getByRole('button', { name: 'Предыдущий подход' }).click()
       const editor = guide.getByRole('region', { name: 'Исправление подхода' })
       await editor.getByLabel('Фактические повторения').fill('11')
@@ -85,6 +96,7 @@ test('ассистент восстанавливает этапы, подход
       await page.reload()
       await tick(21_000)
       await expect(guide.getByText('Отдых завершён. Следующий подход готов.')).toBeVisible()
+
     } else if (index !== 3) {
       await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
     }
@@ -140,4 +152,35 @@ test('настройки этапов переживают сохранение,
     await page.setViewportSize({ width, height: 740 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
+})
+
+
+test('открывает точный ввод цели одним нажатием и хранит её для текущего подхода', async ({ page }) => {
+  const prescription = { ...press.prescription, warmupSets: 0, restSeconds: 0 }
+  const exercise = { ...press, prescription }
+  const program = { ...template, items: [{ id: 'position', exerciseId: exercise.id, prescription }] }
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: {}, exercises: [exercise], templates: [program] }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+  await expect(goal).toHaveText('8 повт.')
+  await goal.click()
+  const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
+  await expect(input).toBeFocused()
+  await input.fill('9')
+  await input.press('Enter')
+  await expect(goal).toHaveText('9 повт.')
+  await expect(guide.getByRole('status')).toHaveText('Сохранено')
+  await page.reload()
+  await expect(goal).toHaveText('9 повт.')
+  await guide.getByRole('button', { name: 'Начать подход' }).click()
+  await guide.getByRole('button', { name: 'Закончить подход' }).click()
+  await guide.getByRole('button', { name: '9 повторений', exact: true }).click()
+  await expect(goal).toHaveText('8 повт.')
 })

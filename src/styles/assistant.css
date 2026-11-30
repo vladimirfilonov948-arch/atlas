@@ -24,7 +24,7 @@
 .assistant-metrics b{display:block;font-size:1.05rem;margin-top:.3rem;overflow-wrap:anywhere}
 .assistant-day .atlas-workout-heading>div:not(.atlas-date-tile){flex:1;min-width:0}
 .assistant-day>.data-actions{display:flex;background:var(--tile);border-radius:10px;padding:4px;margin:0}
-.assistant-day>.data-actions button{flex:1}.assistant-day .atlas-workout-card{border:0;padding:0;background:transparent}
+.assistant-day>.data-actions button{flex:1;justify-content:center;text-align:center;padding-inline:4px;min-width:0;font-size:clamp(.72rem,3vw,.9rem)}.assistant-day .atlas-workout-card{border:0;padding:0;background:transparent}
 .assistant-aside .atlas-unplanned{width:100%;justify-content:center}.assistant-day h3{font-size:24px}
 .assistant-day .assistant-metrics{margin-block:12px}
 .assistant-aside>section.surface{padding:16px;border-radius:14px}

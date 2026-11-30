@@ -87,3 +87,35 @@ test('учитывает выбранную внеплановую тренир�
   await expect(page.getByRole('button', { name: /2026-11-27, Выполнена/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Посмотреть результаты' })).toBeVisible()
 })
+
+test('перелистывает расписание ассистента в обе стороны и учитывает его границы', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 27, 12))
+  const templates = ['Первая', 'Вторая', 'Третья'].map((name, index) => ({ ...template, id: 'program-' + index, name }))
+  const planned = templates.map(({ id }, index) => ({
+    id: 'slot-' + index, templateId: id, date: '2026-11-' + (27 + index),
+    status: 'planned' as const, source: 'manual' as const, manual: true,
+  }))
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: {}, exercises: [press, plank], templates, planned }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/')
+  const navigation = page.getByRole('group', { name: 'Выбор тренировки' })
+  const card = page.locator('.assistant-day')
+  const previous = navigation.getByRole('button', { name: 'Предыдущая' })
+  const next = navigation.getByRole('button', { name: 'Следующая' })
+  await expect(previous).toBeDisabled()
+  await expect(card.getByRole('heading', { name: 'Первая' })).toBeVisible()
+  await next.click()
+  await expect(card.getByRole('heading', { name: 'Вторая' })).toBeVisible()
+  await next.click()
+  await expect(card.getByRole('heading', { name: 'Третья' })).toBeVisible()
+  await expect(next).toBeDisabled()
+  await previous.click()
+  await expect(card.getByRole('heading', { name: 'Вторая' })).toBeVisible()
+  await navigation.getByRole('button', { name: 'Текущая' }).click()
+  await expect(card.getByRole('heading', { name: 'Первая' })).toBeVisible()
+})
