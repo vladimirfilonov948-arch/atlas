@@ -7,7 +7,7 @@ import {wellnessDefaults} from '../../src/domain/wellness'
 import {press,plank,template} from '../session-fixtures'
 import {profile,plan} from '../training-fixtures'
 
-for(const width of [320,375,390,430,768,1024,1440,1920]) for(const theme of ['dark','light'] as const) {
+for(const width of [320,375,390,430,768,1024,1280,1440,1920]) for(const theme of ['dark','light'] as const) {
  test('композиция экранов '+width+' '+theme,async({page})=>{
   test.setTimeout(120000)
   await page.setViewportSize({width,height:width===390?844:1000})
@@ -66,6 +66,16 @@ for(const width of [320,375,390,430,768,1024,1440,1920]) for(const theme of ['da
   await page.goto('/workouts')
   await page.getByRole('article',{name:program.name,exact:true}).getByRole('button',{name:'Редактировать'}).click()
   await shot('template')
+  if (width === 1440) {
+    const stage = page.locator('.template-stages .workout-stage').first()
+    const position = () => stage.evaluate(element => element.getBoundingClientRect().top + window.scrollY)
+    const before = await position()
+    await page.getByText('Параметры программы', {exact:true}).click()
+    await page.locator('.template-settings > details > summary').click()
+    await expect(page.getByLabel('Заметки к шаблону')).toBeVisible()
+    expect(await position()).toBe(before)
+    await shot('template-settings-open')
+  }
   await page.getByRole('button',{name:'Добавить упражнение',exact:true}).click()
   const picker=page.getByRole('dialog',{name:'Добавить упражнение'})
   await shot('picker')

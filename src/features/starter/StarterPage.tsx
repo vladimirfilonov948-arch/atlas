@@ -170,8 +170,10 @@ function StarterForm({ context }: { context: Context }) {
     <div className="starter-meter" role="progressbar" aria-label="Шаг настройки" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1}>
       {headings.map((name, index) => <span key={name} data-done={index <= step} />)}
     </div>
-    <p className="atlas-kicker">Шаг {step + 1} из 5</p>
-    <h1 ref={title} id="page-title" tabIndex={-1}>{headings[step]}</h1>
+    <div className="starter-step-heading">
+      <p className="atlas-kicker">Шаг {step + 1} из 5</p>
+      <h1 ref={title} id="page-title" tabIndex={-1}>{headings[step]}</h1>
+    </div>
     <fieldset className="starter-step" key={step} disabled={busy}>
       {step === 0 && <><p className="data-description">Выбери до двух целей. Первая будет основной.</p><div role="group" aria-label="Цель тренировок" className="starter-choice-list">
         {Object.entries(goals).map(([id, label], index) => {

@@ -14,9 +14,7 @@
 @media (width < 475px) {
   .home-training-stack .atlas-split-actions .data-button { font-size: 11px; padding-inline: 4px; gap: 4px; } }
 
-.assistant-day { max-width: 48rem; display: grid; gap: 1rem }
-
-@media (min-width:900px) {.assistant-day {padding:2rem} }
+.assistant-day { display: grid; gap: var(--space-8); }
 .assistant-day [aria-pressed=true],.sidebar-link.active,.mobile-link.active{background:var(--accent-soft);color:var(--accent)}
 
 .assistant-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:.85rem 0}
@@ -27,6 +25,6 @@
 .assistant-day>.data-actions button{flex:1;justify-content:center;text-align:center;padding-inline:4px;min-width:0;font-size:clamp(.72rem,3vw,.9rem)}.assistant-day .atlas-workout-card{border:0;padding:0;background:transparent}
 .assistant-aside .atlas-unplanned{width:100%;justify-content:center}.assistant-day h3{font-size:24px}
 .assistant-day .assistant-metrics{margin-block:12px}
-.assistant-aside>section.surface{padding:16px;border-radius:14px}
+.assistant-aside>section.surface{padding:var(--atlas-space);border-radius:var(--atlas-radius)}
 .assistant-day .atlas-plan-preview{padding:0;border:0;background:none}
 .assistant-day .atlas-plan-preview p{padding:12px 0;border-top:1px solid var(--edge)}

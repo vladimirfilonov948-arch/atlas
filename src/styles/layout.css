@@ -1,5 +1,5 @@
 /* Information panels share spacing. Forms and tables keep their own aligned grids. */
-:root { --panel-gap: 8px; --panel-column-gap: 16px; }
+:root { --panel-gap: var(--space-8); --panel-column-gap: var(--space-16); }
 .panel-columns, .panel-stack, .adaptive-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -52,10 +52,10 @@ details:not(.atlas-card-menu) > summary::after {
 details[open]:not(.atlas-card-menu) > summary::after { transform: rotate(225deg); }
 details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 
-.home-training-stack { margin-block: 12px 20px; }
-.dashboard-panel.surface.atlas-panel { padding-block: 6px; }
-.dashboard-panel.surface.atlas-panel[open] { padding-bottom: 14px; }
-.dashboard-panel > summary { font-weight: 800; overflow-wrap: anywhere; }
+.home-training-stack { margin-block-end: var(--space-8); }
+.surface:has(> summary):not(.atlas-card-menu) { padding-block-start: var(--space-4); }
+.surface:has(> summary):not([open], .atlas-card-menu) { padding-block-end: var(--space-4); }
+.dashboard-panel > summary { font-size: var(--text-panel); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
 .dashboard-panel > .surface {
   padding: 0;
   margin: 0;
@@ -64,7 +64,7 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   background: transparent;
   box-shadow: none;
 }
-.dashboard-panel > :is(.surface, .intake-layout) { margin-block: 6px 8px; }
+.dashboard-panel > :is(.surface, .intake-layout), .dashboard-panel .intake-layout { margin-block: 0; }
 .dashboard-panel > .surface > h2:first-child:not(.atlas-cycle h2),
 .dashboard-panel > .atlas-cycle > .atlas-kicker,
 .dashboard-panel .profile-header h2,
@@ -76,7 +76,6 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 
 .panel-columns.intake-panels:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .panel-columns.intake-panels > .surface { min-width: 0; margin: 0; }
-.dashboard-panel .intake-layout { margin: 6px 0 8px; }
 .dashboard-panel .intake-panels .surface { padding: 0; border: 0; background: transparent; box-shadow: none; }
 .intake-water:not(:has(.water-glass)) > .intake-value { grid-column: 1/-1; }
 .atlas-form[hidden] { display: none; }
@@ -84,10 +83,10 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .data-storage-actions:empty { display: none; }
 .intake-water > button:not(.water-undo) { justify-self: start; }
 
-.page-heading:has(.layout-lock) { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.page-heading:has(.layout-lock) { display: flex; justify-content: space-between; gap: var(--space-8); align-items: start; }
 .layout-lock { flex: none; min-height: 44px; }
 .widget-layout { min-width: 0; }
-.widget-tools { margin-block: 8px 16px; align-items: center; }
+.widget-tools { margin-block: 0 var(--space-8); align-items: center; }
 .widget-card { min-width: 0; align-self: start; }
 .widget-card[hidden] { display: none; }
 .widget-content > .surface { width: 100%; min-width: 0; max-width: none; margin: 0; }
@@ -110,14 +109,14 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   box-shadow: 0 9px 24px color-mix(in srgb, var(--ink) 17%, transparent);
 }
 .widget-layout[data-editing] .widget-card[data-drop-target] { outline: 2px solid var(--accent); }
-.widget-editor { padding: 6px; background: var(--accent-soft); border-radius: var(--atlas-radius) var(--atlas-radius) 0 0; }
+.widget-editor { padding: var(--space-4); background: var(--accent-soft); border-radius: var(--atlas-radius) var(--atlas-radius) 0 0; }
 .widget-grip { width: 100%; min-height: 44px; cursor: grab; text-align: start; user-select: none; -webkit-touch-callout: none; }
 .widget-grip span { overflow-wrap: anywhere; }
 .widget-layout[data-editing] .widget-content { -webkit-touch-callout: none; }
-.widget-menu { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.widget-menu { display: flex; gap: var(--space-4); flex-wrap: wrap; margin-block-start: var(--space-4); }
 .widget-menu .data-button { min-height: 44px; }
 .widget-menu .data-button[aria-pressed="true"] { background: var(--accent); color: var(--canvas); }
-.widget-card[data-size="S"] .dashboard-panel { padding-inline: 12px; }
+.widget-card[data-size="S"] .dashboard-panel { padding-inline: var(--space-8); }
 .widget-card[data-size="S"] .dashboard-panel > summary { font-size: .85rem; }
 .widget-metric { display: block; font-size: clamp(20px, 4vw, 29px); line-height: 1.2; }
 .widget-content:empty { display: none; }
@@ -126,8 +125,18 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   .layout-lock span { display: none; }
 }
 .widget-card:has(> .widget-content:empty):not(:has(> .widget-editor)) { display: none; }
-.assistant-aside .widget-content > :is(.surface, .starter-inset) { padding: 16px; border-radius: var(--atlas-radius); }
+.widget-layout:not([data-editing]):not(:has(.widget-card:not([hidden]) > .widget-content:not(:empty), > .storage-error)) { display: none; }
+.assistant-aside:has(> .widget-layout:only-child):not(:has(.widget-layout[data-editing], .widget-card:not([hidden]) > .widget-content:not(:empty), .storage-error)) { display: none; }
+.assistant-layout:not(:has(> .assistant-aside > :not(.widget-layout), .assistant-aside .widget-layout[data-editing], .assistant-aside .widget-card:not([hidden]) > .widget-content:not(:empty), .assistant-aside .storage-error)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.assistant-aside .widget-content > :is(.surface, .starter-inset) { padding-inline: var(--atlas-space); border-radius: var(--atlas-radius); }
+.assistant-aside .widget-content > :not(details):is(.surface, .starter-inset) { padding-block: var(--atlas-space); }
 .widget-week-detail { padding: 12px 0 0; color: var(--muted); }
 .widget-week-detail li { padding: 6px 0; border-top: 1px solid var(--edge); }
 
 .atlas-network-status { display: inline-flex; color: var(--muted); align-self: center; }
+
+/* A grid or flex stack supplies the vertical interval for its own children. */
+:where(.dashboard-empty, .intake-card, .nutrition-day, .starter-step, .starter-preview, .guide-content, .guide-fields, .progression-panel, .workout-stage, .template-stages)
+  > :is(.data-description, .data-feedback, .data-actions, .atlas-form, .storage-error) { margin-block-start: 0; }
