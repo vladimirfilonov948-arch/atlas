@@ -45,6 +45,15 @@ async function servePages(base: string, initial: string, previousRelease = false
   }
 }
 
+async function readPwaId(page: Page, baseURL: string) {
+  const cdp = await page.context().newCDPSession(page)
+  // Headless Shell leaves Page.getAppId empty but exposes Chromium's resolved manifest ID.
+  const { errors, url, manifest } = await cdp.send('Page.getAppManifest')
+  expect(errors).toEqual([])
+  expect(url).toBe(baseURL + 'manifest.webmanifest')
+  return manifest.id
+}
+
 for (const base of ['/', '/atlas/']) {
   test(`GitHub Pages ${base}: прямые ссылки, ресурсы и автономный запуск`, async ({ page, context }) => {
     const directory = base === '/' ? 'dist' : await mkdtemp(join(tmpdir(), 'atlas-pages-'))
@@ -81,11 +90,7 @@ for (const base of ['/', '/atlas/']) {
         await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
           .some(({ name }) => name.includes('/assets/atlas-hero-') && name.endsWith('.webp')))).toBe(true)
 
-        const cdp = await context.newCDPSession(page)
-        const manifest = await cdp.send('Page.getAppManifest')
-        expect(manifest.errors).toEqual([])
-        expect(manifest.url).toBe(host.url + 'manifest.webmanifest')
-        expect((await cdp.send('Page.getAppId')).appId).toBe(host.url)
+        expect(await readPwaId(page, host.url)).toBe(host.url)
         const footprint = await page.evaluate(async () => {
           const registration = await navigator.serviceWorker.ready
           const manifestURL = document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href
@@ -166,8 +171,7 @@ if (previousDist) {
       await page.goto(host.url + 'settings')
       const ready = page.getByText('Готов к работе без интернета', { exact: true })
       await expect(ready).toBeVisible()
-      const cdp = await context.newCDPSession(page)
-      const previousAppId = (await cdp.send('Page.getAppId')).appId
+      const previousAppId = await readPwaId(page, host.url)
       const previousModule = await page.locator('script[type=module]').getAttribute('src')
       expect(previousAppId).toBe(host.url)
       await page.getByLabel('Файл резервной копии').setInputFiles({
@@ -202,8 +206,7 @@ if (previousDist) {
       await expect(reopened.getByRole('button', { name: 'Закончить разминку' })).toBeVisible()
       await expect(reopened.locator('script[type=module]')).not.toHaveAttribute('src', previousModule!)
       await expect(reopened.locator('html')).toHaveAttribute('data-theme', 'dark')
-      const updated = await context.newCDPSession(reopened)
-      expect((await updated.send('Page.getAppId')).appId).toBe(previousAppId)
+      expect(await readPwaId(reopened, host.url)).toBe(previousAppId)
       expect(await readDatabase(reopened)).toEqual(before)
       await reopened.goto(host.url + 'workouts/session/' + history.id)
       await expect(reopened.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()

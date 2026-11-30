@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      pages_target:
+        description: GitHub Pages target for the verified artifact
+        type: string
+        required: true
+    outputs:
+      artifact_name:
+        description: Name of the verified GitHub Pages artifact
+        value: ${{ jobs.verify.outputs.artifact_name }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Tests and builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact_name: ${{ steps.site.outputs.artifact_name }}
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test
+
+      - name: Build for the GitHub Pages project path
+        env:
+          ATLAS_BASE_PATH: /atlas/
+        run: |
+          npm run build
+          mv dist "$RUNNER_TEMP/atlas-subpath-dist"
+
+      - name: Build for the domain root
+        run: npm run build
+
+      - name: Verify both site artifacts
+        run: |
+          check_site() {
+            local directory="$1" base="$2"
+            test -d "$directory/assets"
+            test -f "$directory/.nojekyll"
+            test -s "$directory/sw.js"
+            test -s "$directory/manifest.webmanifest"
+            cmp "$directory/index.html" "$directory/404.html"
+            grep -F "href=\"${base}manifest.webmanifest\"" "$directory/index.html"
+            grep -F "src=\"${base}assets/" "$directory/index.html"
+          }
+          check_site dist /
+          check_site "$RUNNER_TEMP/atlas-subpath-dist" /atlas/
+
+      - name: Build the original 1.4.1 release
+        env:
+          BASELINE_SHA: 7c1bb79d337d7d185b631963c42085fbdefb058c
+        run: |
+          baseline="$(mktemp -d "$RUNNER_TEMP/atlas-baseline.XXXXXX")"
+          git archive "$BASELINE_SHA" | tar -x -C "$baseline"
+          (
+            cd "$baseline"
+            npm ci
+            npm run build
+          )
+          test -s "$baseline/dist/sw.js"
+          printf 'ATLAS_PREVIOUS_DIST=%s\n' "$baseline/dist" >> "$GITHUB_ENV"
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser tests including the upgrade from 1.4.1
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          test -s "${ATLAS_PREVIOUS_DIST:?Missing baseline build}/index.html"
+          npm run test:e2e -- --reporter=line,html --trace=retain-on-failure
+
+      - name: Select the verified site for publication
+        id: site
+        if: ${{ inputs.pages_target != '' }}
+        env:
+          PAGES_TARGET: ${{ inputs.pages_target }}
+        run: |
+          case "$PAGES_TARGET" in
+            github-io) directory="$RUNNER_TEMP/atlas-subpath-dist" ;;
+            custom-domain) directory=dist ;;
+            *) echo "::error::Unknown GitHub Pages target"; exit 1 ;;
+          esac
+          {
+            printf 'directory=%s\n' "$directory"
+            printf 'artifact_name=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload the verified Pages artifact
+        if: ${{ steps.site.outputs.artifact_name != '' }}
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          name: ${{ steps.site.outputs.artifact_name }}
+          path: ${{ steps.site.outputs.directory }}
+          retention-days: 14
+
+      - name: Save failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: diagnostics-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+            ~/.npm/_logs/
+          if-no-files-found: warn
+          retention-days: 7
