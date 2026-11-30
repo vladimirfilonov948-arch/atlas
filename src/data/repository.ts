@@ -787,12 +787,12 @@ export class AtlasRepository {
     )
   }
 
-  saveTemplateItems(id: string, items: WorkoutItem[], expected: WorkoutDraft): Promise<WorkoutTemplate> {
+  saveTemplateItems(id: string, items: WorkoutItem[], expected: WorkoutDraft, pendingWeights = expected.pendingWeights): Promise<WorkoutTemplate> {
     return this.run('Не удалось сохранить состав шаблона.', () =>
       this.db.transaction('rw', [this.db.exercises, this.db.templates, ...this.progression.tables], async () => {
         const current = await this.db.templates.get(id)
         if (!current) throw new WorkoutRepositoryError('Шаблон уже удалён.')
-        return this.persistTemplate(parseWorkoutDraft({ ...current, items }), current, expected)
+        return this.persistTemplate(parseWorkoutDraft({ ...current, items, pendingWeights }), current, expected)
       }),
     )
   }
@@ -1107,6 +1107,22 @@ export class AtlasRepository {
         await this.db.sessions.put(session)
         await this.progression.sessionSaved(saved, session)
         return session
+      }),
+    )
+  }
+
+  linkCompletedSession(sessionId: string, planId: string) {
+    return this.run('Не удалось связать тренировку с планом.', () =>
+      this.db.transaction('rw', [this.db.sessions, this.db.planned], async () => {
+        const [session, plan, linked] = await Promise.all([
+          this.db.sessions.get(sessionId), this.db.planned.get(planId), this.db.planned.get({ sessionId }),
+        ])
+        if (linked?.id === planId && linked.status === 'completed') return
+        if (!session || session.endedAt === null || linked || !plan || plan.hidden || plan.status !== 'planned' ||
+          plan.templateId !== session.templateId || plan.date !== workoutDate(session)) {
+          throw new WorkoutRepositoryError('Подходящее занятие в расписании изменилось. Обновите список.')
+        }
+        await this.db.planned.put({ ...plan, status: 'completed', sessionId })
       }),
     )
   }

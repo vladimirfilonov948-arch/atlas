@@ -1,9 +1,9 @@
 /* Information panels share spacing. Forms and tables keep their own aligned grids. */
-:root { --panel-gap: 16px; }
+:root { --panel-gap: 8px; --panel-column-gap: 16px; }
 .panel-columns, .panel-stack, .adaptive-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--panel-gap);
+  gap: var(--panel-gap) var(--panel-column-gap);
   align-items: start;
   min-width: 0;
 }
@@ -129,3 +129,5 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .assistant-aside .widget-content > :is(.surface, .starter-inset) { padding: 16px; border-radius: var(--atlas-radius); }
 .widget-week-detail { padding: 12px 0 0; color: var(--muted); }
 .widget-week-detail li { padding: 6px 0; border-top: 1px solid var(--edge); }
+
+.atlas-network-status { display: inline-flex; color: var(--muted); align-self: center; }

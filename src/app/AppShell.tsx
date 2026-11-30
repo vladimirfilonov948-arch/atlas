@@ -1,9 +1,9 @@
 import { ContextHelp } from "../features/wellness/ContextHelp"
-import { CalendarDays, Ellipsis, Moon, Settings, Sun, X } from 'lucide-react'
+import { CalendarDays, CircleCheck, Ellipsis, LoaderCircle, Moon, Settings, Sun, TriangleAlert, Wifi, WifiOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, matchPath, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { moreNavigation, navigation, primaryNavigation, sections, settings } from './sections'
-import { useOffline } from './offline'
+import { connectionLabels, useOffline } from './offline'
 import { useTheme } from './theme'
 import { useScreenKeyboard } from './useScreenKeyboard'
 
@@ -132,6 +132,15 @@ export function AppShell() {
   const previousPath = useRef(pathname)
   const { storageError } = useTheme()
   const offline = useOffline()
+  const disconnected = offline.connection === 'offline' || offline.connection === 'unreachable'
+  const connectionLabel = disconnected && offline.status === 'ready' ? 'Автономный режим'
+    : offline.status === 'preparing' ? 'Подготовка автономных ресурсов'
+    : offline.status === 'incomplete' ? 'Ошибка подготовки автономных ресурсов'
+    : offline.status === 'ready' ? 'Готов к автономной работе' : connectionLabels[offline.connection]
+  const NetworkIcon = disconnected && offline.status === 'ready' ? WifiOff
+    : offline.status === 'preparing' ? LoaderCircle
+    : offline.status === 'incomplete' ? TriangleAlert
+    : offline.status === 'ready' ? CircleCheck : disconnected ? WifiOff : Wifi
   const currentPage = [...navigation, settings].find(({ path }) => matchPath(path, pathname) !== null)
   const title = currentPage?.title ?? (pathname === '/start' ? 'Персональный старт' :
     matchPath('/workouts/session/:sessionId', pathname) ? 'Тренировка' :
@@ -162,6 +171,9 @@ export function AppShell() {
               <span>{weekday.format(now)}, {dayAndMonth.format(now)}</span>
             </div>
             <div className="flex items-center gap-2">
+              <span className="atlas-network-status" role="img" aria-label={connectionLabel} title={connectionLabel}>
+                <NetworkIcon size={17} aria-hidden="true" />
+              </span>
               <ThemeToggle />
               <NavLink to={settings.path} end className="icon-button mobile-settings" aria-label={settings.title}>
                 <Settings size={19} aria-hidden="true" />
@@ -171,7 +183,8 @@ export function AppShell() {
         </header>
         <main id="main-content" tabIndex={-1} className="main-content">
           {storageError && <p className="storage-error" role="alert">{storageError}</p>}
-          {offline.update && currentPage !== settings && !matchPath('/workouts/session/:sessionId', pathname) && <p className="app-release-notice">
+          {offline.connectionNotice && <p className="app-release-notice" role="status">{offline.connectionNotice}</p>}
+          {offline.update && !offline.deferred && currentPage !== settings && !matchPath('/workouts/session/:sessionId', pathname) && <p className="app-release-notice">
             <Link to={settings.path}>Доступно обновление АТЛАСА</Link>
           </p>}
           <ContextHelp key={pathname + ":intro"} path={pathname} intro />

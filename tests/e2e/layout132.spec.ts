@@ -60,7 +60,7 @@ async function checkGaps(page: Page, count: number) {
     const columns = new Map<number, DOMRect[]>()
     for (const card of cards) columns.set(card.left, [...(columns.get(card.left) ?? []), card])
     const badGaps = [...columns.values()].flatMap(column => column.slice(1)
-      .map((card, i) => Math.round(card.top - column[i]!.bottom)).filter(gap => gap !== 16))
+      .map((card, i) => Math.round(card.top - column[i]!.bottom)).filter(gap => gap !== 8))
     const outOfOrder = [...columns.values()].some(column => column.some((card, i) => i > 0 && card.top < column[i - 1]!.top - 0.1))
     return { columns: columns.size, badGaps, outOfOrder }
   })).toEqual({ columns: Math.min(count, page.viewportSize()!.width >= 900 ? 2 : 1), badGaps: [], outOfOrder: false })
@@ -86,7 +86,7 @@ for (const theme of ['light', 'dark'] as const) {
       } else {
         expect(b.x).toBe(a.x)
         const lastLeft = (await page.locator('[data-widget="dashboard"]').boundingBox())!
-        expect(Math.round(b.y - lastLeft.y - lastLeft.height)).toBe(16)
+        expect(Math.round(b.y - lastLeft.y - lastLeft.height)).toBe(8)
       }
       await capture(page, `settings-${width}-${theme}`)
     }

@@ -48,6 +48,7 @@ test('выбирает из каталога несколько упражнен
     'Секунд на повторение': '3', 'Целевой RIR': '2', 'Базовый рабочий вес': '42.5', 'Шаг увеличения веса': '2.5',
   })) await field(label).fill(value)
   await edit.getByRole('button', { name: 'Добавить в программу' }).click()
+  await edit.getByRole('combobox', { name: 'Время кардио · единица', exact: true }).selectOption('seconds')
   await expect(field('Время кардио, с')).toHaveValue('')
   await field('Время кардио, с').fill('320')
   await field('Название шаблона').fill('С жимом и кардио')
@@ -56,6 +57,7 @@ test('выбирает из каталога несколько упражнен
   await expect(page.getByText('Шаблон сохранён.')).toBeVisible()
   await page.reload()
   await page.getByRole('article', { name: 'С жимом и кардио' }).getByRole('button', { name: 'Редактировать' }).click()
+  await page.getByLabel('Время кардио · единица').selectOption('seconds')
   await expect(page.getByLabel('Время кардио, с')).toHaveValue('320')
   await expect(page.getByRole('region', { name: 'Редактировать шаблон' }).getByText('4 × 6–10 · 42,5 кг', { exact: true })).toBeVisible()
 })

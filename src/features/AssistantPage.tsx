@@ -32,23 +32,25 @@ export function AssistantPage() {
   const week = cycle && weekOnDate(cycle, next && plan ? plan.date : today, weeks)
   return <>
     <PageHeading title="Ассистент" description={formatDay(today)} action={layout.action} />
-    <StarterOffer />
-    {typeof notice === "string" && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error}</p>}
-    {data && <div className="assistant-layout"><section aria-label={next || !current && !active ? "Следующая тренировка" : "Сегодняшняя тренировка"} className="surface atlas-panel assistant-day">
-      <div className="data-actions">{['Текущая', 'Следующая'].map((label,i) => <button type="button" key={label} aria-pressed={next === Boolean(i)} className="data-button" onClick={() => setNext(Boolean(i))}>{label}</button>)}</div>
-      {active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link></> :
-        <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <><p>{formatDay(plan.date)}</p><PlannedCard assistant key={plan.id} plan={plan} exercises={data.exercises}
-          template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
-          onEdit={() => navigate('/calendar?date=' + plan.date + '&edit=' + encodeURIComponent(plan.id))} /></> :
-          <p>Ближайшее занятие пока не запланировано. <Link to="/calendar">Открыть календарь</Link></p>}</>}
-    </section><aside className="assistant-aside"><PersonalizedCards layout={layout} columns={false} cards={[
-      {id: 'cycle', title: 'Текущий цикл', optional: true, content: cycle ? <header className="starter-inset"><strong>{cycle.name}</strong>{week && <><p>Неделя {week.number} из {weeks?.length} · {weekTypes[week.type]}</p>
-        <progress className="guide-progress" value={week.number} max={weeks?.length} /></>}</header> : null},
-      {id: 'next', title: 'Следующее занятие', optional: true, content: alternate ? <section className="surface"><small>{next ? "Ближайшее занятие" : "Следующее занятие"}</small><h2>{data.templates.find(t=>t.id===alternate.templateId)?.name}</h2><p>{formatDay(alternate.date)}</p></section> : null},
-      {id: 'quick', title: 'Быстрые настройки', optional: true, content: <CollapsiblePanel className="surface" title="Быстрые настройки"><div className="data-actions"><Link to="/calendar">Расписание</Link><Link to="/workouts">Программы и упражнения</Link></div></CollapsiblePanel>},
-      ]} />
-      {!active && <WorkoutLaunch templates={data.templates} />}
-    </aside></div>}
+    <div className="panel-stack">
+      <StarterOffer />
+      {typeof notice === "string" && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+      {data && <div className="assistant-layout"><section aria-label={next || !current && !active ? "Следующая тренировка" : "Сегодняшняя тренировка"} className="surface atlas-panel assistant-day">
+        <div className="data-actions">{['Текущая', 'Следующая'].map((label,i) => <button type="button" key={label} aria-pressed={next === Boolean(i)} className="data-button" onClick={() => setNext(Boolean(i))}>{label}</button>)}</div>
+        {active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link></> :
+          <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <><p>{formatDay(plan.date)}</p><PlannedCard assistant key={plan.id} plan={plan} exercises={data.exercises}
+            template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
+            onEdit={() => navigate('/calendar?date=' + plan.date + '&edit=' + encodeURIComponent(plan.id))} /></> :
+            <p>Ближайшее занятие пока не запланировано. <Link to="/calendar">Открыть календарь</Link></p>}</>}
+      </section><aside className="assistant-aside"><PersonalizedCards layout={layout} columns={false} cards={[
+        {id: 'cycle', title: 'Текущий цикл', optional: true, content: cycle ? <header className="starter-inset"><strong>{cycle.name}</strong>{week && <><p>Неделя {week.number} из {weeks?.length} · {weekTypes[week.type]}</p>
+          <progress className="guide-progress" value={week.number} max={weeks?.length} /></>}</header> : null},
+        {id: 'next', title: 'Следующее занятие', optional: true, content: alternate ? <section className="surface"><small>{next ? "Ближайшее занятие" : "Следующее занятие"}</small><h2>{data.templates.find(t=>t.id===alternate.templateId)?.name}</h2><p>{formatDay(alternate.date)}</p></section> : null},
+        {id: 'quick', title: 'Быстрые настройки', optional: true, content: <CollapsiblePanel className="surface" title="Быстрые настройки"><div className="data-actions"><Link to="/calendar">Расписание</Link><Link to="/workouts">Программы и упражнения</Link></div></CollapsiblePanel>},
+        ]} />
+        {!active && <WorkoutLaunch templates={data.templates} />}
+      </aside></div>}
+    </div>
   </>
 }

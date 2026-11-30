@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { estimateWorkoutDuration, moveWorkoutItem, parseWorkoutDraft, workoutCategories } from '../../domain/workouts'
-import type { Exercise, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../../domain/workouts'
+import type { Exercise, PendingWeight, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../../domain/workouts'
 import { Choices, Field, errorMessage, formNumber, formText } from '../formFields'
 import { durationLabel, prescriptionLabel } from './labels'
 import { CardioFields, ChecklistFields, readStages } from './WorkoutStagesFields'
@@ -27,9 +27,22 @@ interface Props {
 import { methods, methodNames } from '../../domain/trainingMethods'
 import type { Method } from '../../domain/trainingMethods'
 
+type TemplatePosition = WorkoutItem | PendingWeight
+
+function splitPositions(positions: TemplatePosition[]) {
+  const items: WorkoutItem[] = []
+  const pendingWeights: PendingWeight[] = []
+  positions.forEach((item, order) => {
+    if ('order' in item) pendingWeights.push({ ...item, order })
+    else items.push(item)
+  })
+  return { items, pendingWeights }
+}
+
 export function TemplateEditor({ template, draft, saveDraft, exercises, catalogSelection = [], onClose, onSave, onEditState, requestExit }: Props) {
   const initial = template ?? draft
   const [queue, setQueue] = useState(() => catalogSelection.filter((id) => catalogById.get(id)?.stage === 'strength'))
+  const [replacing, setReplacing] = useState<string>()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [created, setCreated] = useState<Exercise[]>([])
   const [creatingBusy, setCreatingBusy] = useState(false)
@@ -48,7 +61,11 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
   const sourceId = queue[0]
   const catalogExercise = sourceId ? catalogById.get(sourceId) : undefined
   const [method,setMethod] = useState<Method | "">(initial?.defaultMethod ?? "")
-  const [items, setItems] = useState<WorkoutItem[]>(initial?.items ?? [])
+  const [items, setItems] = useState<TemplatePosition[]>(() => {
+    const positions: TemplatePosition[] = [...(initial?.items ?? [])]
+    for (const row of [...(initial?.pendingWeights ?? [])].sort((a, b) => a.order - b.order)) positions.splice(row.order, 0, row)
+    return positions
+  })
   const itemsRef = useRef(items)
   const persisted = useRef(template)
   const lock = useRef(false)
@@ -82,7 +99,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
   const editing = items.find((item) => item.id === editingId)
   const duration = estimateWorkoutDuration({
     warmupSeconds: 0,
-    transitionSeconds: Math.max(0, Number(transition)), items,
+    transitionSeconds: Math.max(0, Number(transition)), items: splitPositions(items).items,
     stages,
   })
 
@@ -114,24 +131,34 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
       const draft = parseWorkoutDraft({
         defaultMethod:method || undefined, name: formText(form, 'name'), category: formText(form, 'category'), notes: formText(form, 'notes'),
         warmupSeconds: 0, transitionSeconds: formNumber(form, 'transitionSeconds'),
-        items: itemsRef.current, stages,
+        ...splitPositions(itemsRef.current), stages,
       })
       const previous = persisted.current
       return saveDraft ? saveDraft(draft) : atlasRepository.saveTemplate(draft, previous?.id, previous)
     }, true)
   }
 
-  function updateItems(next: WorkoutItem[]) {
+  function updateItems(next: TemplatePosition[]) {
     if (lock.current || next === itemsRef.current) return
     itemsRef.current = next
     setItems(next)
     setItemsDirty(true)
     const previous = persisted.current
-    if (previous) void write(() => atlasRepository.saveTemplateItems(previous.id, next, previous), false)
+    if (previous) {
+      const { items, pendingWeights } = splitPositions(next)
+      void write(() => atlasRepository.saveTemplateItems(previous.id, items, previous, pendingWeights), false)
+    }
   }
 
-  function addPosition(exerciseId: string, prescription: WorkoutItem['prescription']) {
-    updateItems([...itemsRef.current, { id: newRecordId(), exerciseId, prescription }])
+  function addPosition(exerciseId: string, prescription: WorkoutItem['prescription'], needsWeight = false) {
+    const position = { id: replacing ?? newRecordId(), exerciseId, prescription }
+    let row: TemplatePosition = position
+    if (needsWeight && 'baseWeight' in prescription) {
+      const { baseWeight: _unset, ...plan } = prescription
+      row = { ...position, order: 0, prescription: plan }
+    }
+    updateItems(replacing ? itemsRef.current.map((item) => item.id === replacing ? row : item) : [...itemsRef.current, row])
+    setReplacing(undefined)
   }
 
   function closeItem() {
@@ -154,10 +181,11 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
 
   function saveCatalogItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!sourceId || !preparing || lock.current || itemsRef.current.length >= 100) return
+    if (!sourceId || !preparing || lock.current || (!replacing && itemsRef.current.length >= 100)) return
     try {
-      const prescription = readPrescription(new FormData(event.currentTarget))
-      addPosition(sourceId, prescription)
+      const form = new FormData(event.currentTarget)
+      const prescription = readPrescription(form, !!catalogExercise)
+      addPosition(sourceId, prescription, !!catalogExercise && !formText(form, 'baseWeight'))
       nextCatalogItem()
     } catch (cause) { setItemError(errorMessage(cause)) }
   }
@@ -165,13 +193,14 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
     setItemError(undefined)
     setItemDirty(false)
     setQueue((current) => current.slice(1))
+    setReplacing(undefined)
   }
 
   return (
     <section className="surface calendar-panel workout-editor" aria-labelledby="template-editor">
       <h2 id="template-editor">{template ? 'Редактировать шаблон' : 'Новый шаблон'}</h2>
-      {pickerOpen && <ExercisePicker exercises={available} limit={100 - items.length}
-        close={() => { if (!creatingBusy) { setItemDirty(false); setPickerOpen(false) } }}
+      {pickerOpen && <ExercisePicker exercises={available} limit={replacing ? 1 : 100 - items.length}
+        close={() => { if (!creatingBusy) { setItemDirty(false); setPickerOpen(false); setReplacing(undefined) } }}
         choose={(ids) => {
           setPickerOpen(false)
           setQueue(ids)
@@ -191,7 +220,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
         <p className="data-description">Из каталога добавляется описание. Нагрузку для этой программы задай здесь.</p>
         <form key={sourceId} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={saveCatalogItem}>
           <fieldset disabled={busy}>
-            <PrescriptionFields compact initialMethod={method} {...(catalogExercise ? { source: catalogExercise, fixed: true } :
+            <PrescriptionFields compact optionalWeight={!!catalogExercise} initialMethod={method} {...(catalogExercise ? { source: catalogExercise, fixed: true } :
               customExercise ? { value: customExercise.prescription } : {})} />
             {itemError && <p className="storage-error" role="alert">{itemError}</p>}
             <div className="data-actions">
@@ -221,7 +250,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
               {method && <><p>{methods[method].reps} повторений · {methods[method].rest} отдыха</p>
                 {items.length > 0 && <button className="data-button" type="button" onClick={()=>{
                   const preset=methods[method]
-                  updateItems(items.map(item=>item.prescription.kind === 'timed' ? item : {...item,prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
+                  updateItems(items.map(item=>'order' in item || item.prescription.kind === 'timed' ? item : {...item,prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
                     minReps:preset.minReps,maxReps:preset.maxReps,workSets:preset.workSets,restSeconds:preset.restSeconds,rir:preset.targetRir}}))
                 }}>Применить к силовым упражнениям шаблона</button>}</>}
             </details>
@@ -235,7 +264,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
                   <li key={item.id} className="workout-order-item">
                     <div>
                       <strong>{index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}</strong>
-                      <p className="data-description">{prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
+                      <p className="data-description">{'order' in item ? 'Стартовый вес не задан' : prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
                     </div>
                     <div className="data-actions">
                       <button type="button" className="data-button workout-arrow" disabled={index === 0}
@@ -248,11 +277,15 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
                         onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, 1))}>
                         <ArrowDown size={16} aria-hidden="true" />
                       </button>
-                      <button type="button" className="data-button" disabled={editing !== undefined} onClick={() => {
+                      {!('order' in item) && <button type="button" className="data-button" disabled={editing !== undefined} onClick={() => {
                         setItemError(undefined)
                         setEditingId(item.id)
                         requestAnimationFrame(() => itemEditor.current?.focus())
-                      }}>Параметры</button>
+                      }}>Параметры</button>}
+                      <button type="button" className="data-button" onClick={() => {
+                        setReplacing(item.id)
+                        setPickerOpen(true)
+                      }}>Заменить</button>
                       <button type="button" className="data-button" onClick={() => updateItems(itemsRef.current.filter((entry) => entry.id !== item.id))}>Убрать</button>
                     </div>
                   </li>
@@ -272,7 +305,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
         {error && <p className="storage-error" role="alert">{error}</p>}
       </form>
 
-      {editing && <div className="workout-item-editor" ref={itemEditor} tabIndex={-1}>
+      {editing && !('order' in editing) && <div className="workout-item-editor" ref={itemEditor} tabIndex={-1}>
         <h3>Параметры в шаблоне · {library.get(editing.exerciseId)?.name ?? 'Упражнение'}</h3>
         <form key={editing.id} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={(event) => saveItem(event, editing.id)}>
           <PrescriptionFields compact value={editing.prescription} />

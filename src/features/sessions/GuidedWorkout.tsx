@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { SessionSetCard } from './SessionSetCard'
 import type { WellnessSettings, feelings } from '../../domain/wellness'
 import { useEffect, useRef, useState } from 'react'
@@ -52,6 +53,7 @@ interface Props {
   onFinish: () => void
   renderSet:(exercise:SessionExercise,set:SessionSet)=>ReactNode
   onAdvanced: () => void
+  onDraftDirty: (dirty: boolean) => void
   library: Exercise[]
   suggestGentle?: boolean | undefined
   wellness?: WellnessSettings | undefined
@@ -97,7 +99,7 @@ function Feedback({ session, exercise, history }: {
   </>
 }
 
-export function GuidedWorkout({ session, now, busy, error, retry, change, onFinish, onAdvanced, renderSet, library, suggestGentle, wellness, feeling }: Props) {
+export function GuidedWorkout({ session, now, busy, error, retry, change, onFinish, onAdvanced, renderSet, library, suggestGentle, wellness, feeling, onDraftDirty }: Props) {
   const { flow } = session
   const [inspect,setInspect] = useState<string>()
   const [weightEditor,setWeightEditor] = useState<{id:string;raw:string;single:boolean}>()
@@ -123,6 +125,27 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   const previous = completed.reduce<typeof completed[number] | undefined>((last, item) =>
     !last || (item.row.endedAt ?? 0) >= (last.row.endedAt ?? 0) ? item : last, undefined)
   const editing = completed.find(item => item.row.id === correction?.id)
+  const [discard, setDiscard] = useState<{ action: () => void }>()
+  const [correctionDirty, setCorrectionDirty] = useState(false)
+  const weightDirty = weightEditor?.id === set?.id && weightEditor !== undefined &&
+    (weightEditor.raw !== (set?.draft.weight || String(set?.target.weight ?? '')) || weightEditor.single !== !!set?.draft.onlyThisSet)
+  useEffect(() => { onDraftDirty(correctionDirty || weightDirty) }, [onDraftDirty, correctionDirty, weightDirty])
+  useEffect(() => () => onDraftDirty(false), [onDraftDirty])
+  const exerciseKey = (paused ? 'paused:' : '') + flow.phase + ':' + (flow.transition ?? '') + ':' + (current?.id ?? '')
+  const panelKey = exerciseKey + ':' + (set?.id ?? '')
+  useEffect(() => setCounts(false), [exerciseKey])
+  useEffect(() => {
+    setInspect(undefined)
+    setWeightEditor(undefined)
+    setOther(undefined)
+    setCorrection(undefined)
+    setCorrectionDirty(false)
+    setEntryError(undefined)
+  }, [panelKey])
+  function switchPanel(action: () => void) {
+    if (correctionDirty || weightDirty) setDiscard({ action })
+    else action()
+  }
   const editorRoot = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -130,10 +153,17 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   }, [editing?.row.id])
   function closeCorrection() {
     setCorrection(undefined)
+    setCorrectionDirty(false)
     if (opener.current?.isConnected) opener.current.focus()
   }
   function inspectSet(row: SessionSet) {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const openedFrom = document.activeElement
+    switchPanel(() => showSet(row, openedFrom))
+  }
+  function showSet(row: SessionSet, openedFrom: Element | null) {
+    opener.current = openedFrom instanceof HTMLElement ? openedFrom : null
+    setWeightEditor(undefined)
+    setCorrectionDirty(false)
     setCounts(false)
     if (!row.actual || row.status !== 'done') {
       setCorrection(undefined)
@@ -206,13 +236,13 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   }
 
   function main(label: string, action: () => void) {
-    return <div className="guide-primary">{back}<button type="button" className="data-button data-button-accent"
-      disabled={blocked || paused} onClick={action}>{label}<ArrowRight size={18} aria-hidden="true" /></button></div>
+    return <div className="guide-primary"><button type="button" className="data-button data-button-accent"
+      disabled={blocked || paused} onClick={() => switchPanel(action)}>{label}<ArrowRight size={18} aria-hidden="true" /></button>{back}</div>
   }
 
   const adjustingSets = counts && !flow.review && run?.elapsed === undefined
   const sessionTools = !paused && (<LiveSessionTools counts={!!adjustingSets} closeCounts={()=>setCounts(false)} session={session} current={current} set={set} library={library} now={now} change={change}
-      suggestGentle={suggestGentle} settings={wellness} feeling={feeling} blocked={blocked} />)
+      suggestGentle={suggestGentle} settings={wellness} feeling={feeling} blocked={blocked || correctionDirty || weightDirty} />)
   let content: ReactNode
   if (paused) {
     content = <><h2>Тренировка на паузе</h2><Hero label="Активное время">{workoutClock(elapsed)}</Hero>
@@ -299,7 +329,12 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
     const setIndex = current.sets.indexOf(set) + 1
     const weighted = 'unit' in current.adjusted
     const editor = weightEditor?.id === set.id ? weightEditor : undefined
-    const openWeight = () => setWeightEditor({id:set.id,raw:setWeight ?? '',single:!!set.draft.onlyThisSet})
+    const openWeight = () => switchPanel(() => {
+      setInspect(undefined)
+      setCorrection(undefined)
+      setCounts(false)
+      setWeightEditor({id:set.id,raw:setWeight ?? '',single:!!set.draft.onlyThisSet})
+    })
     const weightField = weighted && editor && <form className="weight-editor" onSubmit={event=>{
       event.preventDefault()
       const weight=draftWeight(editor.raw)
@@ -322,16 +357,20 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
           data-kind={entry.kind} data-status={entry.status} aria-current={entry.id === set.id ? 'step' : undefined}
           aria-label={`${entry.kind === 'warmup' ? 'Разминочный подход' : 'Рабочий подход'} ${i + 1}, ${entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'}`}>
           <button type="button" aria-label={'Управление подходом ' + (i+1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
-            onClick={()=>inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : i + 1}</button></li>)}</ol><button type="button" className="data-button" aria-label="Количество подходов" aria-expanded={counts} onClick={()=>{setCorrection(undefined);setInspect(undefined);setCounts(!counts)}}>⚙</button></div>
-        {current.sets.filter(s=>s.id===inspect).map(s=>renderSet(current,s))}</>
+            onClick={()=>inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : i + 1}</button></li>)}</ol><button type="button" className="data-button" aria-label="Количество подходов" aria-expanded={counts} onClick={()=>switchPanel(()=>{setCorrection(undefined);setWeightEditor(undefined);setInspect(undefined);setCounts(!counts)})}>⚙</button></div>
+        </>
     content = <>
       <h2>{current.name}</h2>
-      <p>{targetLabel(current.adjusted, plan)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
+      <p>{targetLabel(current.adjusted, plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
+        <SessionRest rest={session.rest} now={now} paused={false} onChange={rest => {
+          const update = () => change(latest => ({ ...latest, rest }))
+          if (rest) update()
+          else switchPanel(update)
+        }} compact />
         {back}
-        <SessionRest rest={session.rest} now={now} paused={false} onChange={rest => change(latest => ({...latest,rest}))} compact />
       </> : <>
         {!ended && (run ? <Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>
           : weighted && 'unit' in current.adjusted ? editor ? weightField : <div className="live-weight">
@@ -349,7 +388,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
           {current.adjusted.kind === 'timed'
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',
               () => recordSet({ seconds: String(Math.round(seconds * 10) / 10) }))
-            : <>{back}<h3>Сколько повторений?</h3>{other !== set.id && <div className="guide-reps">
+            : <><h3>Сколько повторений?</h3>{other !== set.id && <div className="guide-reps">
               {repChoices.map((value) => <button type="button" className="data-button" key={value} disabled={blocked}
                 aria-label={value + ' повторений'} onClick={() => recordSet({ reps: String(value) })}>{value}</button>)}
               <button type="button" className="data-button" onClick={() => setOther(set.id)}>Другое</button>
@@ -361,6 +400,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
             <button type="button" className="data-button" onClick={() => setOther(undefined)}>Вернуться к выбору повторений</button>
             <button className="data-button data-button-accent" disabled={blocked}>Сохранить повторения</button>
           </form>}
+          {back}
         </> : run ? main('Закончить подход', () => updateFlow((entry, active) => entry.setRun?.id === set.id
           ? { ...entry, setRun: { ...entry.setRun, elapsed: Math.max(0, active - entry.setRun.at) } } : entry))
           : !counts && !editor && main('Начать подход', () => change((latest) => latest.flow && !latest.flow.setRun && latest.pausedAt === null
@@ -374,7 +414,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         {!run && session.rest && !resting && <p>Отдых завершён. Следующий подход готов.</p>}
         {!inspecting && !counts && <div className="guide-fields">
           {run && weighted && (editor ? weightField : <button className="data-button" type="button" onClick={openWeight}>Изменить фактический вес</button>)}
-          <details><summary>Детали подхода · RIR, техника, боль</summary><div className="atlas-fields">
+          <details key={set.id}><summary>Детали подхода · RIR, техника, боль</summary><div className="atlas-fields">
             <Field label="RIR"><input type="number" inputMode="numeric" min={0} max={10} value={set.draft.rir}
               onChange={(event) => updateDraft({ rir: event.currentTarget.value })} /></Field>
             <Field label="Техника"><Choices options={{ '': 'Без оценки', ...techniques }} value={set.draft.technique}
@@ -386,6 +426,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
           </div></details>
         </div>}
       </>}
+      {current.sets.filter(s=>s.id===inspect).map(s=>renderSet(current,s))}
       {provisional && <details className="guide-fields">
         <summary>Предварительная цель · {loadLabel(provisional.proposed, current.base)}</summary>
         <Feedback session={session} exercise={current} history={history} />
@@ -408,8 +449,10 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
       </button>)}</div>
     {correction && editing && <div ref={editorRoot} tabIndex={-1} role="region" aria-label="Исправление подхода" onKeyDown={event => { if (event.key === 'Escape') closeCorrection() }}><SessionSetCard inline open history disabled={blocked}
       exercise={editing.exercise} set={{ ...editing.row, draft: correction.draft }} index={editing.exercise.sets.indexOf(editing.row) + 1}
-      error={correction.error} onOpen={closeCorrection} onDraft={patch =>
-        setCorrection({ id: editing.row.id, draft: { ...correction.draft, ...patch } })}
+      error={correction.error} onOpen={closeCorrection} onDraft={patch => {
+        setCorrectionDirty(true)
+        setCorrection({ id: editing.row.id, draft: { ...correction.draft, ...patch } })
+      }}
       onConfirm={() => {
         try {
           const actual = confirmActual(editing.exercise.adjusted, correction.draft)
@@ -418,6 +461,14 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
           closeCorrection()
         } catch (cause) { setCorrection({ ...correction, error: errorMessage(cause) }) }
       }} onTargetWeight={() => {}} onUndo={() => {}} onSkip={() => {}} onRemove={() => {}} /></div>}
+    <ConfirmDialog open={!!discard} title="Перейти без сохранения?" confirmLabel="Не сохранять"
+      busy={false} danger error={undefined} onCancel={() => setDiscard(undefined)} onConfirm={() => {
+        setDiscard(undefined)
+        setCorrectionDirty(false)
+        setCorrection(undefined)
+        setWeightEditor(undefined)
+        discard?.action()
+      }}><p>Несохранённые изменения текущего редактора будут потеряны.</p></ConfirmDialog>
     {sessionTools}
     {error && <div role="alert" className="storage-error">{error} <button className="data-button" type="button"
       onClick={() => void retry()}>Повторить сохранение</button></div>}
@@ -425,11 +476,20 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
     <footer className="guide-footer">
       <Link className="data-button" to="/">Свернуть</Link>
       {!paused && <button type="button" className="data-button" disabled={blocked}
-        onClick={() => change((latest) => pauseSession(latest, Date.now()))}>Пауза тренировки</button>}
+        onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}>Пауза тренировки</button>}
       <button type="button" className="data-button" disabled={blocked} onClick={onAdvanced}>Расширенный режим</button>
     </footer>
   </section><aside className="training-side"><section className="surface"><h2>Порядок занятия</h2><ol>{session.exercises.map(e => <li key={e.id} aria-current={e.id === current?.id ? 'step' : undefined}><b>{e.name}</b><small>{e.sets.filter(s=>s.status==='done').length} из {e.sets.length} подходов</small></li>)}</ol></section>
-    {current && !wellness?.helpDisabled && <details className="surface training-help"><summary>Как выполнять</summary><p>{current.primaryMuscles.map(m=>muscles[m]).join(', ')}</p>
+    {!wellness?.helpDisabled && (flow.phase === 'warmup' || flow.phase === 'cooldown') && !flow.transition &&
+      <details className="surface training-help" key={flow.phase}><summary>Как выполнять</summary>
+        <ul>{(flow.phase === 'warmup' ? flow.plan.warmup : flow.plan.cooldown ?? []).map((item) => <li key={item.id}>
+          <strong>{item.name}</strong>
+          {item.kind === 'timer' && <span> · {timeLabel((item.amount ?? 0) * 1000)}</span>}
+          {item.kind === 'reps' && <span> · {item.amount} повт.</span>}
+          {item.reference?.notes && <p>{item.reference.notes}</p>}
+        </li>)}</ul>
+      </details>}
+    {flow.phase === 'strength' && !flow.transition && current && !wellness?.helpDisabled && <details className="surface training-help"><summary>Как выполнять</summary><p>{current.primaryMuscles.map(m=>muscles[m]).join(', ')}</p>
     {'method' in current.adjusted && current.adjusted.method && <p>{methodNames[current.adjusted.method]}</p>}
     <p>Отдых · {current.adjusted.restSeconds} с</p>{'rir' in current.adjusted && <p>Запас · {current.adjusted.rir} повт.</p>}{'tempo' in current.adjusted && current.adjusted.tempo && <p>Темп · {current.adjusted.tempo}</p>}</details>}</aside></div></>
 }

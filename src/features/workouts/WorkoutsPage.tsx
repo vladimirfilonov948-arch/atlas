@@ -380,7 +380,7 @@ export function WorkoutsPage() {
                     <div className="data-actions">
                       {!active && <button type="button" className="data-button data-button-accent"
                         disabled={busy || editState.busy || !launchDate || !ready || needWeights} onClick={() => startWorkout(template.id)}>{launchDate > todayDate() ? 'Запланировать тренировку' : 'Начать тренировку'}</button>}
-                      <button type="button" className="data-button" onClick={() => needWeights ? setWeights(template.id) : openEditor({ kind: 'template', existing: template })}>Редактировать</button>
+                      <button type="button" className="data-button" onClick={() => openEditor({ kind: 'template', existing: template })}>Редактировать</button>
                       <button type="button" className="data-button" disabled={busy || editState.busy}
                         onClick={() => void perform(() => atlasRepository.copyTemplate(template.id), 'Копия шаблона сохранена.')}>Копировать</button>
                       <button type="button" className="data-button data-button-danger" disabled={busy || editState.busy}

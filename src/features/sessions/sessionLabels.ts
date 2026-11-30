@@ -19,8 +19,8 @@ export function weightLabel(plan: Prescription) {
   return `${weightUnits[plan.unit]}${plan.weightBasis === 'perDumbbell' ? ' на гантель' : plan.kind === 'assisted' ? ' противовеса' : ''}`
 }
 
-export function targetLabel(plan: Prescription, target: SetTarget) {
-  const weight = target.weight === undefined ? '' : `${decimal.format(target.weight)} ${weightLabel(plan)}`
+export function targetLabel(plan: Prescription, target: SetTarget, includeWeight = true) {
+  const weight = !includeWeight || target.weight === undefined ? '' : `${decimal.format(target.weight)} ${weightLabel(plan)}`
   const reps = target.minReps === undefined ? '' : target.minReps === target.maxReps
     ? `${target.minReps} повт.` : `${target.minReps}–${target.maxReps} повт.`
   return [weight, reps, target.goalReps !== undefined && `цель ${target.goalReps}`, target.seconds !== undefined && `${target.seconds} с`,

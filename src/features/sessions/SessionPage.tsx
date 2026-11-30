@@ -1,3 +1,4 @@
+import { LinkCompletedWorkout } from './LinkCompletedWorkout'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
 import { SessionChangesSummary } from "./SessionChangesSummary"
 import { useWellness } from '../wellness/useWellness'
@@ -89,6 +90,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [setError, setSetError] = useState<string>()
   const [planOpen, setPlanOpen] = useState(false)
   const [planDirty, setPlanDirty] = useState(false)
+  const [guideDirty, setGuideDirty] = useState(false)
   const [pick, setPick] = useState('')
   const [action, setAction] = useState<Action>()
   const [actionError, setActionError] = useState<string>()
@@ -97,7 +99,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const navigate = useNavigate()
   const now = useClock()
   const { data, error: libraryError } = useStoredData(library)
-  const leaving = useUnsavedChanges(dirty || planDirty, busy || deleting)
+  const leaving = useUnsavedChanges(dirty || planDirty || guideDirty, busy || deleting)
   const history = committed.endedAt !== null
   const paused = session.pausedAt !== null
   const finishing = !history && session.endedAt !== null
@@ -305,7 +307,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   </ConfirmDialog>
 
   if (session.flow && !history && !advanced) return <>
-    <GuidedWorkout session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry}
+    <GuidedWorkout session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry} onDraftDirty={setGuideDirty}
       renderSet={(exercise,set)=>renderSet(exercise,set,exercise.sets.filter(s=>s.kind===set.kind).indexOf(set)+1,busy || paused)} change={change} wellness={wellness?.settings} feeling={feeling || undefined} suggestGentle={period?.kind === 'actual' || feeling === 'discomfort'} library={data?.exercises.filter((item) => !item.archived) ?? []} onAdvanced={() => setAdvanced(true)} onFinish={() => {
         if (early) queueAction({ kind: 'finish' })
         else change((latest) => finishSession(latest, Date.now()))
@@ -319,7 +321,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
       {history && <GuidedSummary session={session} />}
-      {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed} /></aside>}
+      {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed} /><LinkCompletedWorkout session={committed} /></aside>}
       {history && <SessionChangesSummary session={committed} />}
       {history && <div className="finished-progression"><SessionRecommendations compact={!!session.flow} session={committed} /></div>}
       <section className="surface calendar-panel session-header" aria-label="Сводка тренировки">
