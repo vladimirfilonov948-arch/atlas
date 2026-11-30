@@ -2,7 +2,7 @@ import { useWellness } from './wellness/useWellness'
 import { Download, History, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { applyOfflineUpdate, startOffline, useOffline } from '../app/offline'
+import { applyOfflineUpdate, connectionLabels, deferOfflineUpdate, startOffline, useOffline } from '../app/offline'
 import { useTheme } from '../app/theme'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { maxBackupBytes, parseBackup } from '../data/backup'
@@ -16,6 +16,14 @@ const offlineLabels = {
   preparing: 'Подготовка автономных ресурсов…',
   incomplete: 'Автономные ресурсы пока недоступны',
   unavailable: 'Автономный режим доступен в производственной сборке по HTTPS или на localhost',
+}
+
+const updateLabels = {
+  downloading: 'Загрузка новой версии…',
+  ready: 'Обновление готово к установке',
+  installing: 'Установка обновления…',
+  installed: 'Обновление завершено',
+  failed: 'Ошибка обновления',
 }
 
 type PendingChange = { kind: 'delete' } | { kind: 'import'; backup: AtlasBackup }
@@ -44,6 +52,7 @@ export function DataManagement({ onDataChanged, profileDirty, profileBusy }: {
 }) {
   const { reloadTheme } = useTheme()
   const offline = useOffline()
+  const [database, setDatabase] = useState('Проверяется')
   const [lastExport, setLastExport] = useState<string>()
   const [persistent, setPersistent] = useState<boolean>()
   const [storageNotice, setStorageNotice] = useState<string>()
@@ -61,6 +70,9 @@ export function DataManagement({ onDataChanged, profileDirty, profileBusy }: {
 
   useEffect(() => {
     let active = true
+    void atlasRepository.getActiveSession().then(
+      () => { if (active) setDatabase('Доступна') }, () => { if (active) setDatabase('Недоступна') },
+    )
     void atlasRepository.getLastExport().then((date) => { if (active) setLastExport(date) }, () => undefined)
     void navigator.storage?.persisted?.().then((value) => { if (active) setPersistent(value) }, () => undefined)
     void atlasRepository.getRecoveryBackup(true).then(
@@ -181,12 +193,22 @@ export function DataManagement({ onDataChanged, profileDirty, profileBusy }: {
       <dl className="app-data-status">
         <div><dt>Версия</dt><dd>{__ATLAS_VERSION__}</dd></div>
         <div><dt>Автономная работа</dt><dd>{offlineLabels[offline.status]}</dd></div>
+        <div><dt>Подключение</dt><dd>{connectionLabels[offline.connection]}</dd></div>
+        <div><dt>Локальная база</dt><dd>{database}</dd></div>
         <div><dt>Последний экспорт</dt><dd>{lastExport && Number.isFinite(Date.parse(lastExport)) ? exportDate.format(new Date(lastExport)) : 'Копия ещё не создана'}</dd></div>
       </dl>
-      {offline.update && <div className="app-release-notice">
-        <strong>Доступно обновление АТЛАСА</strong>
-        <button className="data-button" type="button" disabled={offline.busy || busy || profileDirty || profileBusy}
-          onClick={() => void applyOfflineUpdate()}>Обновить приложение</button>
+      {(offline.updateStatus || offline.update) && <div className="app-release-notice">
+        {(offline.update || offline.updateStatus === 'downloading') && <strong>Доступно обновление АТЛАСА</strong>}
+        {offline.release && <p>Версия {offline.release.version}</p>}
+        {offline.updateStatus && <p role="status">{updateLabels[offline.updateStatus]}</p>}
+        {offline.release && offline.release.notes.length > 0 && <ul>{offline.release.notes.map(note => <li key={note}>{note}</li>)}</ul>}
+        {offline.update && <div className="data-actions">
+          <button className="data-button" type="button" disabled={offline.busy || busy || profileDirty || profileBusy}
+            onClick={() => void applyOfflineUpdate()}>Обновить приложение</button>
+          {!offline.deferred && <button className="data-button" type="button" disabled={offline.busy}
+            onClick={deferOfflineUpdate}>Отложить</button>}
+          {offline.deferred && <span>Установка отложена</span>}
+        </div>}
       </div>}
       {offline.notice && <p className="data-feedback" role="status">{offline.notice}</p>}
       {offline.status === 'incomplete' && <button className="data-button" type="button" onClick={() => void startOffline()}>Повторить подготовку</button>}

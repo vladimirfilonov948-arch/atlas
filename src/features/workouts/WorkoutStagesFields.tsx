@@ -1,3 +1,4 @@
+import { DurationField } from '../DurationField'
 import { useState } from 'react'
 import { newRecordId } from '../../data/repository'
 import { parseStages } from '../../domain/workoutStages'
@@ -65,10 +66,10 @@ export function ChecklistFields({ phase, initial = [], onChange }: {
           const kind = event.currentTarget.value as WarmupItem['kind']
           setItems((current) => current.map((row) => row.id === item.id ? { ...row, kind } : row))
         }} /></Field>
-      {item.kind !== 'check' && <Field label={item.kind === 'timer' ? 'Время, с' : 'Повторения'}>
-        <input type="number" inputMode="numeric" min={1} max={item.kind === 'timer' ? 3600 : 1000}
-          name={item.id + '-amount'} defaultValue={item.amount} required />
-      </Field>}
+      {item.kind === 'timer' ? <DurationField name={item.id + '-amount'} label="Время" initial={item.amount} max={3600} />
+        : item.kind === 'reps' && <Field label="Повторения">
+          <input type="number" inputMode="numeric" min={1} max={1000} name={item.id + '-amount'} defaultValue={item.amount} required />
+        </Field>}
       <div className="data-actions">
         <button className="data-button" type="button" disabled={index === 0} onClick={() => move(index, -1)}>Выше</button>
         <button className="data-button" type="button" disabled={index === items.length - 1} onClick={() => move(index, 1)}>Ниже</button>
@@ -99,8 +100,8 @@ export function CardioFields({ initial, selected, onChange }: { initial?: Cardio
       <div className="atlas-fields">
         {(catalogSelection ?? defaults?.reference) && <input type="hidden" name="cardioReference" value={JSON.stringify(catalogSelection ?? defaults?.reference)} />}
         <Field label="Активность"><input name="cardioName" maxLength={120} defaultValue={catalogSelection?.name ?? defaults?.name} required /></Field>
-        <Field label="Время кардио, с"><input type="number" inputMode="numeric" min={1} max={36000}
-          name="cardioSeconds" defaultValue={catalogSelection ? undefined : defaults?.seconds ?? 1200} required /></Field>
+        <DurationField name="cardioSeconds" label="Время кардио" initial={catalogSelection ? undefined : defaults?.seconds ?? 1200}
+          max={36000} defaultUnit="minutes" />
         <Field label="Скорость, км/ч"><input type="number" name="speed" step="any" inputMode="decimal" defaultValue={catalogSelection ? undefined : defaults?.speed} /></Field>
         <Field label="Наклон, %"><input type="number" name="incline" step="any" inputMode="decimal" defaultValue={catalogSelection ? undefined : defaults?.incline} /></Field>
         <Field label="Дистанция, км"><input type="number" name="distance" step="any" inputMode="decimal" defaultValue={catalogSelection ? undefined : defaults?.distance} /></Field>

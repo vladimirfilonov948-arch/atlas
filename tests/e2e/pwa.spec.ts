@@ -91,12 +91,18 @@ async function serveTwoReleases({ missingAsset = false } = {}) {
   build.entries = build.entries.map(([file, digest]) => [file, file === 'index.html' ? integrity : digest])
   const nextWorker = ['const BUILD = ' + JSON.stringify(build), ...worker].join('\n')
   let deployed = false
+  let broken = false
+  let invalidAsset = missingAsset
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname
     const file = path.includes('.') ? path.slice(1) : 'index.html'
-    if (missingAsset && file.startsWith('assets/AnalyticsPage-')) {
+    if (invalidAsset && file.startsWith('assets/AnalyticsPage-')) {
       response.writeHead(200, { 'Content-Type': 'text/javascript' })
       response.end('/* wrong deployment bytes */')
+      return
+    }
+    if (deployed && broken && file === 'index.html') {
+      response.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Неполное обновление</title>')
       return
     }
     const resource = deployed && file === 'sw.js' ? nextWorker : deployed && file === 'index.html' ? second : undefined
@@ -110,7 +116,8 @@ async function serveTwoReleases({ missingAsset = false } = {}) {
   if (!address || typeof address === 'string') throw new Error('Тестовый хост не запустился')
   return {
     base: 'http://127.0.0.1:' + address.port,
-    deploy: () => { deployed = true },
+    repair: () => { invalidAsset = false },
+    deploy: (fail = false) => { deployed = true; broken = fail },
     close: () => new Promise<void>((done) => { server.close(() => done()); server.closeAllConnections() }),
   }
 }
@@ -127,6 +134,10 @@ test('ждёт согласия и завершения тренировки, н
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
     const apply = page.getByRole('button', { name: 'Обновить приложение' })
     await expect(apply).toBeVisible()
+    await expect(page.getByText('Обновление готово к установке', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Версия \d+\.\d+\.\d+$/)).toBeVisible()
+    await page.getByRole('button', { name: 'Отложить', exact: true }).click()
+    await expect(page.getByText('Установка отложена', { exact: true })).toBeVisible()
     await expect(page.locator('meta[name="test-release"]')).toHaveCount(0)
     await apply.click()
     await expect(page.getByText('Сначала закончи текущую тренировку.')).toBeVisible()
@@ -141,6 +152,7 @@ test('ждёт согласия и завершения тренировки, н
     await other.close()
     await apply.click()
     await expect(page.locator('meta[name="test-release"]')).toHaveAttribute('content', 'next')
+    await expect(page.getByText('Обновление завершено', { exact: true })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
     const names = await page.evaluate(() => caches.keys())
@@ -161,6 +173,34 @@ test('не показывает готовность к офлайну, если
     await expect(page.getByText('Автономные ресурсы пока недоступны', { exact: true })).toBeVisible()
     await expect(page.getByText('Готов к работе без интернета', { exact: true })).toHaveCount(0)
     expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false)
+    host.repair()
+    await page.getByRole('button', { name: 'Повторить подготовку' }).click()
+    await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+  } finally {
+    await host.close()
+  }
+})
+
+
+test('при сорванной загрузке новой версии остаётся доступен прежний автономный комплект', async ({ page, context }) => {
+  const host = await serveTwoReleases()
+  try {
+    await importRoutine(page, host.base)
+    host.deploy(true)
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+    await expect(page.getByText('Ошибка обновления', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Обновить приложение' })).toHaveCount(0)
+    await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+    await context.setOffline(true)
+    await expect(page.getByText('Автономный режим. Все изменения сохраняются на устройстве.', { exact: true })).toBeVisible()
+    await page.goto(host.base + '/analytics')
+    await expect(page.getByRole('heading', { level: 1, name: 'Аналитика' })).toBeVisible()
+    await expect(page.locator('meta[name="test-release"]')).toHaveCount(0)
+    host.deploy()
+    await context.setOffline(false)
+    await page.goto(host.base + '/settings')
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+    await expect(page.getByRole('button', { name: 'Обновить приложение' })).toBeVisible()
   } finally {
     await host.close()
   }

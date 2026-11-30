@@ -27,7 +27,7 @@ export function AdaptiveCards({ children, className = '' }: { children: ReactNod
       const tracks = dual ? (desktop.matches && widgetGrid && grid.clientWidth >= 640 &&
         items.some(item => item.dataset.size === 'S') ? 4 : 2) : 1
       grid.style.setProperty('--widget-columns', String(tracks))
-      const gap = parseFloat(getComputedStyle(grid).columnGap) || 0
+      const gap = parseFloat(getComputedStyle(grid).getPropertyValue('--panel-gap')) || 0
       type Placement = { item: HTMLElement; column: number; span: number; start: number; end: number }
       const placements: Placement[] = []
       let secondInPair = false

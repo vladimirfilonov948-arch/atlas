@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { remainingRest, startRest } from '../../domain/sessions'
 import type { RestTimer } from '../../domain/sessions'
-import { Field } from '../formFields'
+import { DurationField } from '../DurationField'
 import { timeLabel } from './sessionLabels'
 
 export function SessionRest({ rest, now, paused, onChange, compact=false }: {
   compact?:boolean; rest: RestTimer; now: number; paused: boolean; onChange: (next: RestTimer | null) => void
 }) {
-  const [duration, setDuration] = useState<string>()
+  const [durationRevision, setDurationRevision] = useState(0)
   const left = remainingRest(rest, now)
   const running = rest.deadline !== null && left > 0
 
@@ -21,13 +21,12 @@ export function SessionRest({ rest, now, paused, onChange, compact=false }: {
     })
   }
 
-  const custom = duration === undefined ? rest.durationMs / 1000 : Number(duration)
   return (
-    <section className="surface calendar-panel session-rest" aria-label="Таймер отдыха">
+    <section className={compact ? "surface calendar-panel session-rest session-rest-compact" : "surface calendar-panel session-rest"} aria-label="Таймер отдыха">
       {!compact && <div className="session-line">
         <h2>Отдых</h2><strong className="session-clock" aria-label="Осталось отдыха">{timeLabel(left)}</strong>
       </div>}
-      <p className="data-description">{left === 0 ? 'Отдых завершён' : running ? 'Идёт отсчёт' : 'На паузе'}</p>
+      <p className="data-description" aria-live="polite">{left === 0 ? 'Отдых завершён' : running ? 'Идёт отсчёт' : 'На паузе'}</p>
       <div className="rest-controls">
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(-30)}>−30 с</button>}
         <button className="data-button" type="button" disabled={paused || !left} onClick={() => {
@@ -38,29 +37,30 @@ export function SessionRest({ rest, now, paused, onChange, compact=false }: {
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(30)}>+30 с</button>}
       </div>
       <button className="data-button skip-rest" type="button" onClick={() => onChange(null)}>Пропустить отдых</button>
-      <div className="data-actions">
-        {(compact ? [] : [-30, -15, 15, 30]).map((seconds) => (
+      {!compact && <div className="data-actions">
+        {[-30, -15, 15, 30].map((seconds) => (
           <button className="data-button" type="button" disabled={paused} key={seconds}
-            onClick={() => { setDuration(undefined); adjust(seconds) }}>{seconds > 0 ? '+' : '−'}{Math.abs(seconds)} с</button>
+            onClick={() => { setDurationRevision((revision) => revision + 1); adjust(seconds) }}>{seconds > 0 ? '+' : '−'}{Math.abs(seconds)} с</button>
         ))}
-      </div>
+      </div>}
       <details><summary>Точная настройка отдыха</summary>
         <button className="data-button" type="button" disabled={paused} onClick={() => {
-          setDuration(undefined)
+          setDurationRevision((revision) => revision + 1)
           onChange(startRest(rest.durationMs / 1000, Date.now(), rest.setId))
         }}>Сбросить отсчёт</button>
 
       <form className="week-form" onSubmit={(event) => {
         event.preventDefault()
+        const value = new FormData(event.currentTarget).get('duration')
+        const custom = typeof value === 'string' && value !== '' ? Number(value) : NaN
         if (!paused && Number.isInteger(custom) && custom >= 0 && custom <= 3600) {
           const next = startRest(custom, Date.now(), rest.setId)
           onChange(running ? next : { ...next, deadline: null })
-          setDuration(undefined)
+          setDurationRevision((revision) => revision + 1)
         }
       }}>
-        <Field label="Длительность отдыха, с"><input type="number" min={0} max={3600} required
-          disabled={paused} value={duration ?? String(rest.durationMs / 1000)}
-          onChange={(event) => setDuration(event.currentTarget.value)} /></Field>
+        <DurationField key={durationRevision} name="duration" label="Длительность отдыха" disabled={paused}
+          initial={rest.durationMs / 1000} min={0} max={3600} />
         <button className="data-button" disabled={paused}>Установить</button>
       </form></details>
     </section>

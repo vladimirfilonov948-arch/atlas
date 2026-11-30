@@ -46,6 +46,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   const reply = event.ports[0]
   if (!reply || !event.source?.url?.startsWith(scope)) return
+  if (event.data === 'atlas:release') reply.postMessage(JSON.stringify({ version: BUILD.version, notes: BUILD.notes }))
   if (event.data === 'atlas:status') {
     event.waitUntil(prepare().then(() => reply.postMessage('ready'), () => reply.postMessage('incomplete')))
   }

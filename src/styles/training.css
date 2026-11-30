@@ -113,9 +113,9 @@
 .guide-sets button { color:inherit; background:transparent; border:0; cursor:pointer }
 .training-heading{font:400 clamp(32px,4vw,40px)/1.15 var(--font-display)}
 .training-caption{color:var(--muted);font-size:13px;margin:6px 0 16px}
-.training-layout,.assistant-layout{display:grid;gap:16px;align-items:start}
+.training-layout,.assistant-layout{display:grid;gap:var(--panel-gap);align-items:start}
 .training-layout .guide,.assistant-layout .assistant-day,.training-side section,.assistant-aside>.surface,.assistant-aside>.starter-inset{width:100%;max-width:none;margin:0;padding:16px;border:1px solid var(--edge);border-radius:14px;background:var(--panel)}
-.training-side,.assistant-aside{display:grid;gap:12px;min-width:0}
+.training-side,.assistant-aside{display:grid;gap:var(--panel-gap);min-width:0}
 .training-side h2,.guide-content h2{font:700 21px/1.3 var(--font-sans)}
 .training-side ol{list-style:decimal inside;margin-top:12px}
 .training-side li{padding:10px 0;border-top:1px solid var(--edge)}
@@ -140,7 +140,12 @@
 .guide-save{justify-self:end}.guide-footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .guide-footer .data-button{font-size:12px;border:0;background:none;padding:4px;text-align:center}
 .guide .session-rest{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
-.rest-controls{display:flex;justify-content:center;gap:8px}.skip-rest{width:100%;min-height:48px}.assistant-metrics>div,.guide-metrics>*{background:var(--tile)}@media (min-width:900px) {
+.rest-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:var(--panel-gap)}
+.session-rest-compact{display:grid;gap:var(--panel-gap);min-width:0}
+.session-rest-compact .rest-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
+.session-rest-compact .rest-controls button{min-width:0;padding-inline:4px;white-space:normal;min-height:44px}
+.session-rest-compact .data-description{margin:0}
+.session-rest-compact > .skip-rest{margin:0}.skip-rest{width:100%;min-height:48px}.assistant-metrics>div,.guide-metrics>*{background:var(--tile)}@media (min-width:900px) {
 .training-layout,.assistant-layout{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)} }@media (min-width:900px) {
 .training-side{display:grid} }@media (min-width:900px) {.training-layout .guide,.assistant-layout .assistant-day,.training-side section{padding:20px} }
 
