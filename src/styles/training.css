@@ -137,6 +137,7 @@
 .weight-value{display:grid;justify-items:center;border:0;background:none;color:var(--ink);padding:8px}
 .weight-value strong{font-size:clamp(46px,7vw,56px);letter-spacing:-2px;line-height:1.1}
 .weight-value em{font-size:.55em;font-style:normal}.weight-value small{font-size:12px}
+.guide-content .guide-weight-hint { font-size: .8rem; }
 .weight-editor,.set-counters{padding:12px;border-radius:10px;background:var(--tile);display:grid;gap:8px}
 .guide .live-tools{max-width:none;margin:0}.guide .guide-fields>summary,.live-facts>summary{font-size:13px;color:var(--muted)}
 .guide-save{justify-self:end}.guide-footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
