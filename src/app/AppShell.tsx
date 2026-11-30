@@ -9,6 +9,7 @@ import { useScreenKeyboard } from './useScreenKeyboard'
 
 const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long' })
 const dayAndMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' })
+const progressionPath = '/workouts/progression/:templateId/:positionId'
 
 function Brand() {
   return (
@@ -63,7 +64,8 @@ function MobileNavigation() {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const moreActive = [...moreNavigation, settings].some(({ path }) => matchPath(path, pathname) !== null)
+  const onProgression = matchPath(progressionPath, pathname) !== null
+  const moreActive = onProgression || [...moreNavigation, settings].some(({ path }) => matchPath(path, pathname) !== null)
 
   function showMore() {
     dialog.current?.showModal()
@@ -116,7 +118,8 @@ function MobileNavigation() {
             </button>
           </div>
           {[...moreNavigation, settings].map(({ path, title, icon: Icon }) => (
-            <NavLink key={path} to={path} end className="sidebar-link" onClick={() => dialog.current?.close()}>
+            <NavLink key={path} to={path} end={path !== sections.workouts.path || !onProgression}
+              className="sidebar-link" onClick={() => dialog.current?.close()}>
               <Icon size={19} aria-hidden="true" />
               {title}
             </NavLink>
@@ -144,7 +147,7 @@ export function AppShell() {
   const currentPage = [...navigation, settings].find(({ path }) => matchPath(path, pathname) !== null)
   const title = currentPage?.title ?? (pathname === '/start' ? 'Персональный старт' :
     matchPath('/workouts/session/:sessionId', pathname) ? 'Тренировка' :
-    matchPath('/workouts/progression/:templateId/:positionId', pathname) ? 'Прогрессия' : 'Страница не найдена'
+    matchPath(progressionPath, pathname) ? 'Прогрессия' : 'Страница не найдена'
   )
   const now = new Date()
   useScreenKeyboard()

@@ -99,6 +99,19 @@ test.describe('Мобильная компоновка', () => {
     await expect(page.getByRole('radio', { name: 'Тёмная' })).toBeChecked()
   })
 
+  test('в мобильном меню прогрессия подсвечивает тренировки, а сессия — ассистента', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const more = page.getByRole('button', { name: 'Ещё', exact: true })
+    await page.goto('/workouts/progression/program/position')
+    await expect(more).toHaveAttribute('data-section-active', 'true')
+    await more.click()
+    const workouts = page.getByRole('dialog').getByRole('link', { name: 'Тренировки' })
+    await expect(workouts).toHaveAttribute('aria-current', 'page')
+    await page.goto('/workouts/session/session')
+    await expect(more).toHaveAttribute('data-section-active', 'false')
+    await expect(page.locator('.mobile-nav').getByRole('link', { name: 'Ассистент' })).toHaveClass(/\bactive\b/)
+  })
+
   test('панель скрывается при имитации экранной клавиатуры', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/settings')
