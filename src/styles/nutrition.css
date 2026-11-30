@@ -86,9 +86,15 @@
   width: 76px; height: 86px; border-radius: 6px 6px 18px 18px;
   clip-path: polygon(0 0,100% 0,86% 100%,14% 100%);
   background: linear-gradient(to top, #569db8 var(--water-level), color-mix(in srgb, #569db8 20%, var(--panel)) var(--water-level));
-  outline: 1px solid #569db8; outline-offset: -3px; color: #142c39; font-weight: 850;
+  outline: 1px solid #569db8; outline-offset: -3px; font-weight: 850;
 }
-:root[data-theme='dark'] .water-glass { color: var(--ink); }
+.water-glass > span {
+  padding-inline: 4px;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  line-height: 1.25;
+}
 .intake-note { display: flex; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); font-size: .85rem; }
 .intake-note svg { flex: none; color: var(--accent); }
 .intake-settings > summary { display: flex; align-items: center; min-height: 42px; cursor: pointer; font-weight: 750; }
