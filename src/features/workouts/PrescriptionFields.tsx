@@ -1,0 +1,154 @@
+import { methods, methodNames, readTempo } from '../../domain/trainingMethods'
+import type { Method } from '../../domain/trainingMethods'
+import { useId, useRef, useState } from 'react'
+import { loadKinds, parsePrescription, progressionModes, weightBases, weightUnits } from '../../domain/workouts'
+import type { LoadKind, Prescription } from '../../domain/workouts'
+import { Choices, Field, formNumber, formText } from '../formFields'
+
+export function readPrescription(data: FormData) {
+  return parsePrescription({
+    method:data.get('method') || undefined, tempo:data.get('tempo') || undefined,
+    kind: formText(data, 'kind'), progression: formText(data, 'progression'),
+    workSets: formNumber(data, 'workSets'), warmupSets: formNumber(data, 'warmupSets'),
+    warmupSetSeconds: formText(data, 'warmupSetSeconds') ? formNumber(data, 'warmupSetSeconds') : undefined,
+    restSeconds: formNumber(data, 'restSeconds'), durationSeconds: formNumber(data, 'durationSeconds'),
+    durationStep: formNumber(data, 'durationStep'), minReps: formNumber(data, 'minReps'),
+    maxReps: formNumber(data, 'maxReps'), secondsPerRep: formNumber(data, 'secondsPerRep'),
+    rir: formNumber(data, 'rir'), unit: formText(data, 'unit'), weightBasis: formText(data, 'weightBasis'),
+    baseWeight: formNumber(data, 'baseWeight'), weightStep: formNumber(data, 'weightStep'),
+  })
+}
+
+function NumberField({ name, label, min, max, value, step = 1, required = true }: {
+  name: string; label: string; min: number; max: number; value: number | undefined
+  step?: number | 'any'; required?: boolean
+}) {
+  const id = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const adjustable = ['baseWeight','workSets','restSeconds','durationSeconds'].includes(name)
+  function adjust(direction:number) {
+    const field=input.current
+    if (!field) return
+    const amount=name==='baseWeight' ? Number(new FormData(field.form!).get('weightStep')) || 1 : name==='restSeconds' ? 15 : 1
+    field.value=String(Math.min(max,Math.max(min,Number(((field.valueAsNumber || 0)+direction*amount).toFixed(3)))))
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+    field.dispatchEvent(new Event('change',{bubbles:true}))
+  }
+  return <div className="prescription-row"><label htmlFor={id}>{label}</label><div className="numeric-field">
+    {adjustable && <button type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button>}
+    <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required}/>
+    {adjustable && <button type="button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>}
+  </div></div>
+}
+
+export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod }: {
+  initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
+}) {
+  const defaults = true
+  const [kind, setKind] = useState<LoadKind>(value?.kind ?? source?.kind ?? 'external')
+  const [progression, setProgression] = useState<Prescription['progression'] | ''>(
+    value?.progression ?? (defaults ? source?.kind === 'timed' ? 'manual' : 'double' : ''),
+  )
+  const [warmupSets, setWarmupSets] = useState(String(value?.warmupSets ?? (defaults ? 0 : '')))
+  const [unit, setUnit] = useState(value && 'unit' in value ? value.unit : 'kg')
+  const [basis, setBasis] = useState(value && 'weightBasis' in value ? value.weightBasis : source?.weightBasis ?? 'total')
+  const timed = kind === 'timed'
+  const repetitions = value?.kind === 'timed' ? undefined : value
+  const [method, setMethod] = useState<Method | ''>(repetitions?.method ?? initialMethod ?? '')
+  const [tempo, setTempo] = useState(repetitions?.tempo ?? (initialMethod ? methods[initialMethod].tempo : ''))
+  const [estimate,setEstimate] = useState(repetitions?.secondsPerRep ?? 3)
+  let previewSeconds: number | undefined
+  try { previewSeconds = readTempo(tempo,estimate).secondsPerRep } catch { /* Incomplete tempo is checked when saving. */ }
+  const duration = value?.kind === 'timed' ? value : undefined
+  const weight = value && 'baseWeight' in value && value.kind === kind ? value : undefined
+  const weighted = !timed && kind !== 'bodyweight'
+  const assisted = kind === 'assisted'
+  const effectiveBasis = assisted ? 'total' : basis
+  const unchanged = weight?.unit === unit && weight.weightBasis === effectiveBasis
+  const context = `${kind}:${unit}:${effectiveBasis}`
+  const advanced = <>
+    <Field label="Режим прогрессии">
+      <Choices aria-label="Режим прогрессии" name="progression" required options={{ ...(!defaults ? { '': 'Выбрать режим' } : {}), ...(timed
+        ? { timed: progressionModes.timed, manual: progressionModes.manual }
+        : { double: progressionModes.double, linear: progressionModes.linear, manual: progressionModes.manual }) }}
+        value={progression} onChange={(event) => setProgression(event.currentTarget.value as Prescription['progression'])} />
+    </Field>
+    <Field label="Разминочные подходы">
+      <input name="warmupSets" type="number" min={0} max={30} value={warmupSets} required
+        onChange={(event) => setWarmupSets(event.currentTarget.value)} />
+    </Field>
+    {Number(warmupSets) > 0 && <NumberField name="warmupSetSeconds" label="Секунд на разминочный подход (необязательно)"
+      min={1} max={3600} value={value?.warmupSetSeconds} required={false} />}
+    {timed ? progression === 'timed' && <NumberField name="durationStep" label="Шаг увеличения времени, с" min={1} max={3600}
+      value={duration?.durationStep ?? (defaults ? 5 : undefined)} /> : <>
+      <Field label="Секунд на повторение"><input name="secondsPerRep" type="number" required step="any" min={0.1} max={120}
+        value={tempo && !tempo.toUpperCase().includes('X') && previewSeconds ? previewSeconds : estimate || ''} readOnly={!!tempo && !tempo.toUpperCase().includes('X') && previewSeconds !== undefined}
+        onChange={e=>setEstimate(Number(e.currentTarget.value))} /></Field>
+      <NumberField name="rir" label="Целевой RIR" min={0} max={10} value={repetitions?.rir ?? (initialMethod ? methods[initialMethod].targetRir : 2)} />
+    </>}
+    {weighted && <>
+      <Field label="Единица веса"><Choices name="unit" options={weightUnits} value={unit}
+        onChange={(event) => setUnit(event.currentTarget.value as keyof typeof weightUnits)} /></Field>
+      {assisted || fixed
+        ? <input type="hidden" name="weightBasis" value={effectiveBasis} />
+        : <Field label="Способ учёта веса"><Choices name="weightBasis" options={weightBases} value={basis}
+          onChange={(event) => setBasis(event.currentTarget.value as keyof typeof weightBases)} /></Field>}
+      <NumberField key={context} name="weightStep" label={assisted ? 'Шаг изменения противовеса' : 'Шаг увеличения веса'}
+        min={0.001} max={500} step="any" value={unchanged ? weight.weightStep : value ? undefined : 2.5} />
+    </>}
+  </>
+
+  return <div className={compact ? 'prescription-compact' : 'atlas-fields'}>
+    {!timed && <details className="prescription-advanced"><summary>Метод тренировки{method && ' · ' + methodNames[method]}</summary>
+      <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
+        onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>
+      {method && <><p>{methods[method].reps} повт. · {methods[method].sets} подх. · отдых {methods[method].rest} · RIR {methods[method].rir}</p>
+        <button type="button" className="data-button" onClick={event => {
+          const form = event.currentTarget.form
+          if (!form) return
+          const preset = methods[method]
+          for (const [name,v] of Object.entries({workSets:preset.workSets,restSeconds:preset.restSeconds,minReps:preset.minReps,maxReps:preset.maxReps,rir:preset.targetRir,secondsPerRep:3})) {
+            const field = form.elements.namedItem(name)
+            if (field instanceof HTMLInputElement) { field.value=String(v); field.dispatchEvent(new Event('input',{bubbles:true})) }
+          }
+          setEstimate(3); setTempo(preset.tempo); setProgression('double')
+        }}>Применить параметры</button></>}
+      <Field label="Темп повторения"><input name="tempo" placeholder="2–0–1–0" value={tempo} onChange={e => setTempo(e.currentTarget.value)} /></Field>
+      <div className="tempo-controls">{['Опускание','Пауза внизу','Подъём','Пауза вверху'].map((label,i) => {
+        const values = /^\d{1,2}[-–]\d{1,2}[-–](X|\d{1,2})[-–]\d{1,2}$/i.test(tempo) ? tempo.split(/[-–]/) : ['2','0','1','0']
+        const value=values[i]!
+        const adjust=(delta:number)=>{values[i]=String(Math.max(0,Math.min(30,(Number(value)||0)+delta)));setTempo(values.join('–'))}
+        return <div key={label}><small>{label}</small><button type="button" className="data-button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>
+          <strong>{value}</strong><button className="data-button" type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button></div>
+      })}</div>
+      {previewSeconds !== undefined && <p>{tempo.toUpperCase().includes("X") ? "Оценка" : "По плану"}: {previewSeconds} с/повт. · 10 повторений за {previewSeconds*10} с</p>}
+      <small>Опускание · пауза · подъём · пауза. X означает быстрый контролируемый подъём. Для X длительность повторения задаётся приблизительно.</small>
+    </details>}
+    <div className={compact ? 'atlas-fields' : 'prescription-basic'}>
+      {fixed ? <>
+        <input type="hidden" name="kind" value={kind} />
+        <p className="data-description prescription-kind">{loadKinds[kind]}{weighted && ` · ${weightUnits[unit]}, ${weightBases[effectiveBasis].toLowerCase()}`}</p>
+      </> : <Field label="Тип нагрузки">
+        <Choices name="kind" options={loadKinds} value={kind} onChange={(event) => {
+          const next = event.currentTarget.value as LoadKind
+          if (next === 'timed' && !timed) setProgression(defaults ? 'timed' : '')
+          if (next !== 'timed' && timed) setProgression(defaults ? 'double' : '')
+          setKind(next)
+        }} />
+      </Field>}
+      {weighted && <NumberField key={context} name="baseWeight" label={assisted ? 'Вес противовеса' : 'Базовый рабочий вес'}
+        min={0} max={2000} step="any" value={unchanged ? weight.baseWeight : undefined} />}
+      <NumberField name="workSets" label="Рабочие подходы" min={1} max={50} value={value?.workSets ?? (initialMethod ? methods[initialMethod].workSets : 3)} />
+      <NumberField name="restSeconds" label="Отдых между подходами, с" min={0} max={3600} value={value?.restSeconds ?? (initialMethod ? methods[initialMethod].restSeconds : 90)} />
+      {timed ? <NumberField name="durationSeconds" label="Длительность подхода, с" min={1} max={3600}
+        value={duration?.durationSeconds ?? 30} /> : <>
+        <NumberField name="minReps" label="Минимум повторений" min={1} max={1000} value={repetitions?.minReps ?? (initialMethod ? methods[initialMethod].minReps : 8)} />
+        <NumberField name="maxReps" label="Максимум повторений" min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
+      </>}
+    </div>
+    {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
+      <summary>Расширенные настройки</summary>
+      <div className="atlas-fields">{advanced}</div>
+    </details> : advanced}
+  </div>
+}

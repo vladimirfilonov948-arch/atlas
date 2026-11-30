@@ -1,0 +1,128 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+const routes = [
+  ['/', 'Ассистент'],
+  ['/dashboard', 'Дашборд'],
+  ['/calendar', 'Календарь'],
+  ['/workouts', 'Тренировки'],
+  ['/nutrition', 'Питание'],
+  ['/measurements', 'Замеры'],
+  ['/analytics', 'Аналитика'],
+  ['/settings', 'Настройки'],
+] as const
+
+async function checkLayout(page: Page, width: number, mobile: boolean) {
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+
+    for (const [path, title] of routes) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.locator(mobile ? '.mobile-nav' : '.sidebar')).toBeVisible()
+      await expect(page.locator(mobile ? '.sidebar' : '.mobile-nav')).toBeHidden()
+      await page.evaluate(() => document.fonts.ready)
+      const overflow = await page.evaluate(() => {
+        const root = document.documentElement
+        const clipped = [...document.querySelectorAll('main h1, main h3, main p, .mobile-link')]
+          .filter((item) => item.clientWidth > 0 && item.scrollWidth > item.clientWidth + 1)
+          .map((item) => item.textContent)
+        return { viewport: root.clientWidth, document: root.scrollWidth, clipped }
+      })
+      expect(overflow, `${path} · ${theme} · ${width}px`).toEqual({
+        viewport: width,
+        document: width,
+        clipped: [],
+      })
+
+      if (path === '/dashboard' && mobile) {
+        const card = page.getByRole('link', { name: 'Посмотреть календарь', exact: true })
+        await card.scrollIntoViewIfNeeded()
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+        const cardBounds = await card.boundingBox()
+        const navBounds = await page.locator('.mobile-nav').boundingBox()
+        expect(cardBounds).not.toBeNull()
+        expect(navBounds).not.toBeNull()
+        expect((cardBounds?.y ?? 0) + (cardBounds?.height ?? 0)).toBeLessThan(navBounds?.y ?? 0)
+      }
+    }
+  }
+}
+
+test.describe('Мобильная компоновка', () => {
+  test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [430, 932]] as const) {
+    test(`${width}px · восемь маршрутов в двух темах`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await checkLayout(page, width, true)
+    })
+  }
+
+  test('меню, настройки и возврат фокуса', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    const trigger = page.getByRole('button', { name: 'Ещё', exact: true })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: 'Ещё разделы' })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+
+    await trigger.click()
+    await dialog.getByRole('link', { name: 'Замеры' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Замеры' })).toBeFocused()
+    await expect(trigger).toHaveAttribute('data-section-active', 'true')
+
+    await page.getByRole('link', { name: 'Настройки' }).click()
+    await page.getByRole('radio', { name: 'Тёмная' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.getByRole('radio', { name: 'Тёмная' })).toBeChecked()
+  })
+
+  test('панель скрывается при имитации экранной клавиатуры', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/settings')
+    await page.evaluate(() => {
+      const viewport = window.visualViewport
+      if (!viewport) throw new Error('VisualViewport отсутствует')
+      const height = viewport.height
+      const input = document.createElement('input')
+      input.id = 'keyboard-probe'
+      document.querySelector('main')?.append(input)
+      input.focus()
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height - 270 })
+      viewport.dispatchEvent(new Event('resize'))
+    })
+    await expect(page.locator('html')).toHaveAttribute('data-keyboard-open', '')
+    await expect(page.locator('.mobile-nav')).toBeHidden()
+
+    await page.locator('#keyboard-probe').blur()
+    await expect(page.locator('html')).not.toHaveAttribute('data-keyboard-open')
+    await expect(page.locator('.mobile-nav')).toBeVisible()
+  })
+})
+
+for (const [width, height] of [[768, 1024], [1024, 900], [1440, 900]] as const) {
+  test(`${width}px · восемь маршрутов в двух темах`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await checkLayout(page, width, false)
+  })
+}
+
+test('боковая панель и переключение темы', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const navigation = page.getByRole('navigation', { name: 'Основные разделы' })
+  await navigation.getByRole('link', { name: 'Аналитика' }).click()
+  await expect(navigation.getByRole('link', { name: 'Аналитика' })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('button', { name: 'Включить тёмную тему' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ассистент' })).toBeVisible()
+})

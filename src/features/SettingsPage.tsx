@@ -1,0 +1,78 @@
+import { PersonalizedCards } from '../components/PersonalizedCards'
+import { useCardLayout } from '../components/useCardLayout'
+import { HelpSettings } from "./wellness/ContextHelp"
+import { PeriodPanel } from './wellness/PeriodPanel'
+import { useWellness } from './wellness/useWellness'
+import { todayDate } from '../domain/dates'
+import { Link } from 'react-router-dom'
+import { HomePanelSettings } from './library/HomePanelSettings'
+import { useCallback, useState } from 'react'
+import { Monitor, Moon, Sun } from 'lucide-react'
+import { useTheme } from '../app/theme'
+import type { Theme } from '../data/model'
+import { AthleteProfilePanel } from './AthleteProfilePanel'
+import { DataManagement } from './DataManagement'
+import { useUnsavedChanges } from './useUnsavedChanges'
+import { PageHeading } from '../components/ui'
+
+const options = [
+  { value: 'system', label: 'Как в системе', icon: Monitor },
+  { value: 'light', label: 'Светлая', icon: Sun },
+  { value: 'dark', label: 'Тёмная', icon: Moon },
+] as const satisfies ReadonlyArray<{ value: Theme; label: string; icon: typeof Sun }>
+
+export function SettingsPage() {
+  const layout = useCardLayout('settings')
+  const wellness = useWellness().data
+  const today = todayDate()
+  const { theme, setTheme, busy } = useTheme()
+  const [profileRevision, setProfileRevision] = useState(0)
+  const [profileEdit, setProfileEdit] = useState({ dirty: false, busy: false })
+  const [themeNotice, setThemeNotice] = useState<string>()
+  const reportEditState = useCallback((dirty: boolean, busy: boolean) => setProfileEdit({ dirty, busy }), [])
+  const { dialog } = useUnsavedChanges(profileEdit.dirty, profileEdit.busy)
+
+  async function changeTheme(value: Theme) {
+    setThemeNotice(undefined)
+    if (await setTheme(value)) setThemeNotice(value === 'system' ? 'Оформление сброшено к системному.' : 'Оформление сохранено.')
+  }
+  return (
+    <>
+      <PageHeading title="Настройки" action={layout.action} />
+      <PersonalizedCards layout={layout} cards={[
+        { id: 'starter', title: 'Персональный старт', column: 1, content:
+          <section className="surface atlas-panel settings-starter">
+            <h2>Персональный старт</h2>
+            <Link className="data-button" to="/start">Открыть мастер настройки</Link>
+          </section> },
+        { id: 'theme', title: 'Оформление', column: 1, content:
+          <fieldset className="surface theme-panel">
+            <legend>Оформление</legend>
+            <div className="theme-options">
+              {options.map(({ value, label, icon: Icon }) => (
+                <label className="theme-option" key={value}>
+                  <input type="radio" name="theme" value={value} checked={theme === value} disabled={busy}
+                    onChange={() => void changeTheme(value)} />
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            {theme !== 'system' && <button className="data-button" type="button" disabled={busy}
+              onClick={() => void changeTheme('system')}>Сбросить оформление</button>}
+            {themeNotice && <p className="data-feedback" role="status">{themeNotice}</p>}
+          </fieldset> },
+        { id: 'dashboard', title: 'Настройки дашборда', column: 1, content: <HomePanelSettings /> },
+        { id: 'data', title: 'Управление данными', column: 2, content: <DataManagement profileDirty={profileEdit.dirty} profileBusy={profileEdit.busy} onDataChanged={() => {
+            setProfileEdit({ dirty: false, busy: false })
+            setThemeNotice(undefined)
+            setProfileRevision((value) => value + 1)
+          }} /> },
+        { id: 'help', title: 'Обучение', column: 2, content: <HelpSettings /> },
+        { id: 'cycle', title: 'Менструальный цикл', column: 2, content: wellness ? <PeriodPanel data={wellness} today={today} date={today} /> : null },
+        { id: 'athlete', title: 'Профиль спортсмена', column: 2, content: <AthleteProfilePanel key={profileRevision} onEditState={reportEditState} /> },
+      ]} />
+      {dialog}
+    </>
+  )
+}

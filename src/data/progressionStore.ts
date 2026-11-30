@@ -1,0 +1,297 @@
+import { workoutDate } from '../domain/sessions'
+import { completionRecommendation, exercisePerformance } from '../domain/guidedProgression'
+import {
+  applyLoad, baseLoad, comparableSessions, defaultPolicy, parsePolicy,
+  progressionBasis, progressionEvidence, progressionKey,
+} from '../domain/progression'
+import type {
+  ProgressionChange, ProgressionLoad, ProgressionPolicy, ProgressionRecord, ProgressionState,
+} from '../domain/progression'
+import type { SessionExercise, WorkoutSession } from '../domain/sessions'
+import type { WorkoutItem, WorkoutTemplate } from '../domain/workouts'
+import type { AtlasDatabase } from './database'
+import { AtlasDataError } from './model'
+
+export interface ProgressionDecision {
+  id: string
+  action: 'accept' | 'reject'
+  override?: ProgressionLoad
+}
+
+export class ProgressionStore {
+  constructor(private readonly db: AtlasDatabase, private readonly createId: () => string) {}
+
+  get tables() { return [this.db.progressionStates, this.db.progressionRecords, this.db.progressionHistory] }
+
+  async templateChanged(previous: WorkoutTemplate, next?: WorkoutTemplate) {
+    const items = new Map(next?.items.map((item) => [item.id, item]))
+    for (const before of previous.items) {
+      const after = items.get(before.id)
+      const key = progressionKey(previous.id, before.id)
+      if (!after || before.exerciseId !== after.exerciseId) {
+        await this.db.progressionStates.delete(key)
+        await this.markPosition(previous.id, before.id)
+      } else if (progressionBasis(before.prescription) !== progressionBasis(after.prescription)) {
+        const state = await this.db.progressionStates.get(key)
+        const policy = state?.policy ?? defaultPolicy
+        const tuned = after.prescription.kind === 'timed' ? {
+          ...policy,
+          minSeconds: Math.min(policy.minSeconds, after.prescription.durationSeconds),
+          maxSeconds: Math.max(policy.maxSeconds, after.prescription.durationSeconds),
+        } : policy
+        await this.setState(previous.id, after, tuned)
+        await this.markPosition(previous.id, before.id)
+        const oldLoad = baseLoad(before.prescription, state?.reps)
+        const newLoad = baseLoad(after.prescription)
+        if (JSON.stringify(oldLoad) !== JSON.stringify(newLoad)) {
+          await this.addHistory(next ?? previous, after, oldLoad, newLoad, 'Изменение в редакторе шаблона.', 'manual')
+        }
+      }
+    }
+  }
+
+  private markPosition(templateId: string, positionId: string) {
+    return this.db.progressionRecords.where('[templateId+positionId]').equals([templateId, positionId])
+      .filter((row) => row.status === 'pending' || row.status === 'review')
+      .modify({ status: 'review', needsReview: true })
+  }
+
+  private async addHistory(
+    template: WorkoutTemplate, item: WorkoutItem, before: ProgressionLoad, after: ProgressionLoad,
+    reason: string, source: ProgressionChange['source'], sessionId?: string,
+  ) {
+    const exercise = await this.db.exercises.get(item.exerciseId)
+    await this.db.progressionHistory.add({
+      id: this.createId(), templateId: template.id, positionId: item.id, exerciseId: item.exerciseId,
+      exerciseName: exercise?.name ?? 'Упражнение', templateName: template.name, at: Date.now(),
+      before, after, reason, source, ...(sessionId !== undefined ? { sessionId } : {}),
+    })
+  }
+
+  private async setState(templateId: string, item: WorkoutItem, policy: ProgressionPolicy, reps?: number[]) {
+    const generation = this.createId()
+    await this.db.progressionStates.put({
+      id: progressionKey(templateId, item.id), templateId, positionId: item.id, exerciseId: item.exerciseId,
+      policy, generation, basis: progressionBasis(item.prescription), ...(reps ? { reps } : {}),
+    })
+    return generation
+  }
+
+  private makeRecord(session: WorkoutSession, exercise: SessionExercise): ProgressionRecord | undefined {
+    if (session.endedAt === null || !exercise.origin) return
+    const { positionId, generation } = exercise.origin
+    return {
+      id: progressionKey(session.id, exercise.id), templateId: session.templateId, positionId,
+      exerciseId: exercise.exerciseId, exerciseName: exercise.name, templateName: session.name,
+      sourceId: session.id, sourceExerciseId: exercise.id, sourceEndedAt: session.endedAt, sourceStartedAt: session.startedAt,
+      evidence: progressionEvidence(exercise), basis: progressionBasis(exercise.base),
+      ...(generation !== undefined ? { generation } : {}),
+      recommendation: completionRecommendation(session, exercise), status: 'pending', needsReview: false, sourceDeleted: false,
+    }
+  }
+
+  async sessionSaved(before: WorkoutSession, after: WorkoutSession) {
+    if (after.endedAt === null) return
+    if (before.endedAt === null) {
+      const rows = after.exercises.flatMap((item) => {
+        const row = this.makeRecord(after, item)
+        return row ? [row] : []
+      })
+      if (rows.length) await this.db.progressionRecords.bulkAdd(rows)
+      for (const row of rows) {
+        const { item, state } = await this.position(row.templateId, row.positionId)
+        if (!this.matches(row, item, state)) continue
+        const { kind, proposed, current } = row.recommendation
+        if (kind === 'reps' || (after.flow && kind === 'increase' &&
+          (proposed.seconds !== undefined || (proposed.weight !== current.weight && state?.policy.autoWeight === true)))) {
+          await this.decide([{ id: row.id, action: 'accept' }], true)
+        }
+      }
+      return
+    }
+    const exercises = new Map(after.exercises.map((item) => [item.id, item]))
+    const records = await this.db.progressionRecords.where('sourceId').equals(after.id).toArray()
+    for (const row of records) {
+      const exercise = exercises.get(row.sourceExerciseId)
+      if (workoutDate(before) === workoutDate(after) && exercise && progressionEvidence(exercise) === row.evidence) continue
+      await this.db.progressionRecords.update(row.id, {
+        needsReview: true, ...(row.status === 'pending' ? { status: 'review' } : {}),
+      })
+    }
+  }
+
+  async sessionDeleted(id: string) {
+    await this.db.progressionRecords.where('sourceId').equals(id).modify((row) => {
+      row.sourceDeleted = true
+      row.needsReview = true
+      if (row.status === 'pending') row.status = 'review'
+    })
+  }
+
+  private async position(templateId: string, positionId: string) {
+    const template = await this.db.templates.get(templateId)
+    const item = template?.items.find((entry) => entry.id === positionId)
+    const state = await this.db.progressionStates.get(progressionKey(templateId, positionId))
+    return { template, item, state }
+  }
+
+  private matches(row: ProgressionRecord, item: WorkoutItem | undefined, state: ProgressionState | undefined) {
+    return !!item && item.exerciseId === row.exerciseId && progressionBasis(item.prescription) === row.basis &&
+      state?.generation === row.generation
+  }
+
+  async forSession(session: WorkoutSession) {
+    const rows = await this.db.progressionRecords.where('sourceId').equals(session.id).toArray()
+    const byExercise = new Map(rows.map((row) => [row.sourceExerciseId, row]))
+    const previousSessions = session.exercises.length ? await this.db.sessions.filter((row) =>
+      row.templateId === session.templateId && row.endedAt !== null && (workoutDate(row) < workoutDate(session) ||
+        (workoutDate(row) === workoutDate(session) && row.startedAt < session.startedAt))).toArray() : []
+    previousSessions.sort((a, b) => workoutDate(b).localeCompare(workoutDate(a)) || b.startedAt - a.startedAt)
+    return Promise.all(session.exercises.map(async (exercise) => {
+      const row = byExercise.get(exercise.id)
+      const previous = this.previousFacts(session, exercise, previousSessions)
+      if (!row) return { exerciseId: exercise.id, recommendation: completionRecommendation(session, exercise), available: false, previous }
+      const { item, state } = await this.position(row.templateId, row.positionId)
+      const available = !row.sourceDeleted && this.matches(row, item, state)
+      return { exerciseId: exercise.id, recommendation: row.recommendation, record: row, available, previous,
+        target: item && item.exerciseId === exercise.exerciseId ? baseLoad(item.prescription, state?.reps) : undefined }
+    }))
+  }
+
+  private previousFacts(session: WorkoutSession, exercise: SessionExercise, entries: WorkoutSession[]) {
+    for (const entry of entries) {
+      const match = entry.exercises.find((item) => comparableSessions(session, exercise, entry, item, true) && exercisePerformance(item).comparable)
+      if (match) return { startedAt: entry.startedAt, actual: match.sets.filter((item) =>
+        item.kind === 'work' && item.status === 'done' && item.actual).map((item) => item.actual!), performance: exercisePerformance(match) }
+    }
+    return undefined
+  }
+
+  async decide(decisions: ProgressionDecision[], automatic = false) {
+    if (!decisions.length || new Set(decisions.map(({ id }) => id)).size !== decisions.length) {
+      throw new AtlasDataError('Выберите разные рекомендации.')
+    }
+    for (const decision of decisions) {
+      const row = await this.db.progressionRecords.get(decision.id)
+      if (!row || (row.status !== 'pending' && row.status !== 'review')) throw new AtlasDataError('Рекомендация уже обработана.')
+      if (decision.action === 'reject') {
+        await this.db.progressionRecords.update(row.id, { status: 'rejected' })
+        continue
+      }
+      if (row.status !== 'pending' || row.needsReview) throw new AtlasDataError('Рекомендация требует пересмотра.')
+      const { template, item, state } = await this.position(row.templateId, row.positionId)
+      if (!template || !item || !this.matches(row, item, state) || row.sourceDeleted) {
+        throw new AtlasDataError('Позиция или её параметры уже изменились. Проверьте текущий шаблон.')
+      }
+      const session = await this.db.sessions.get(row.recommendation.sourceSessionId)
+      const exercise = session?.exercises.find((entry) => entry.id === row.sourceExerciseId)
+      if (!session || session.endedAt === null || session.templateId !== row.templateId || !exercise ||
+        exercise.exerciseId !== row.exerciseId || exercise.origin?.positionId !== row.positionId ||
+        progressionBasis(exercise.base) !== row.basis || progressionEvidence(exercise) !== row.evidence) {
+        throw new AtlasDataError('Исходный результат изменился. Пересмотрите рекомендацию.')
+      }
+      const recommendation = completionRecommendation(session, exercise)
+      if (!decision.override && recommendation.kind === 'hold') {
+        await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: recommendation.current })
+        continue
+      }
+      if (!decision.override && recommendation.kind !== 'increase' && recommendation.kind !== 'reps') {
+        throw new AtlasDataError('В этой рекомендации нет предложенного изменения.')
+      }
+      const policy = state?.policy ?? defaultPolicy
+      const before = baseLoad(item.prescription, state?.reps)
+      let applied: ReturnType<typeof applyLoad>
+      try {
+        applied = applyLoad(item.prescription, decision.override ?? recommendation.proposed, policy)
+      } catch (cause) {
+        throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
+      }
+      const updated = { ...item, prescription: applied.plan }
+      await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === item.id ? updated : entry) })
+      const generation = await this.setState(template.id, updated, policy, applied.reps)
+      const acceptedLoad = baseLoad(applied.plan, applied.reps)
+      await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: acceptedLoad, ...(automatic ? { auto: generation } : {}) })
+      await this.markPosition(template.id, item.id)
+      await this.addHistory(template, item, before, acceptedLoad,
+        decision.override ? 'Рекомендация изменена вручную перед подтверждением.' : recommendation.reason,
+        decision.override ? 'manual' : 'recommendation', session.id)
+    }
+  }
+
+  async undoAutomatic(id: string) {
+    const row = await this.db.progressionRecords.get(id)
+    if (!row?.auto || row.status !== 'accepted') throw new AtlasDataError('Автоматическое изменение уже отменено или недоступно.')
+    const { template, item, state } = await this.position(row.templateId, row.positionId)
+    if (!template || !item || !state || state.generation !== row.auto || state.basis !== progressionBasis(item.prescription)) {
+      throw new AtlasDataError('Параметры уже изменились. Исправьте текущую цель в настройках позиции.')
+    }
+    const before = baseLoad(item.prescription, state.reps)
+    const { plan, reps } = applyLoad(item.prescription, row.recommendation.current, state.policy)
+    const updated = { ...item, prescription: plan }
+    await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === item.id ? updated : entry) })
+    await this.setState(template.id, updated, state.policy, reps)
+    await this.db.progressionRecords.update(row.id, { status: 'rejected' })
+    await this.markPosition(template.id, item.id)
+    await this.addHistory(template, item, before, baseLoad(plan, reps), 'Автоматическое изменение цели отменено.', 'manual', row.sourceId)
+  }
+
+  async review(id: string) {
+    const row = await this.db.progressionRecords.get(id)
+    if (!row || row.status !== 'review' || row.sourceDeleted) throw new AtlasDataError('Рекомендация недоступна для пересчёта.')
+    const { item, state } = await this.position(row.templateId, row.positionId)
+    const session = await this.db.sessions.get(row.recommendation.sourceSessionId)
+    const exercise = session?.exercises.find((entry) => entry.id === row.sourceExerciseId)
+    if (!this.matches(row, item, state) || !session || !exercise) throw new AtlasDataError('Параметры позиции изменились. Для оценки нужна новая тренировка.')
+    const updated = this.makeRecord(session, exercise)
+    if (updated) await this.db.progressionRecords.put(updated)
+  }
+
+  async forPosition(templateId: string, positionId: string) {
+    const { item, state } = await this.position(templateId, positionId)
+    const history = await this.history(templateId, positionId)
+    return { item, state, history }
+  }
+
+  async history(templateId?: string, positionId?: string) {
+    const entries = templateId !== undefined && positionId !== undefined
+      ? await this.db.progressionHistory.where('[templateId+positionId]').equals([templateId, positionId]).toArray()
+      : await this.db.progressionHistory.toArray()
+    const sources = [...new Set(entries.flatMap((row) => row.sessionId ? [row.sessionId] : []))]
+    const sessions = await this.db.sessions.bulkGet(sources)
+    const byId = new Map(sessions.flatMap((session) => session ? [[session.id, session] as const] : []))
+    const records = await this.db.progressionRecords.where('sourceId').anyOf(sources).toArray()
+    const reviews = new Set(records.filter((row) => row.status === 'accepted' && row.needsReview)
+      .map((row) => JSON.stringify([row.sourceId, row.templateId, row.positionId])))
+    return entries.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)).map((row) => ({
+      ...row, sourceDate: row.sessionId ? byId.get(row.sessionId)?.startedAt : undefined,
+      needsReview: !!row.sessionId && reviews.has(JSON.stringify([row.sessionId, row.templateId, row.positionId])),
+    }))
+  }
+
+  async updatePosition(
+    templateId: string, positionId: string, expectedBasis: string, expectedGeneration: string | undefined,
+    policy: ProgressionPolicy, load?: ProgressionLoad, reset = false,
+  ) {
+    const { template, item, state } = await this.position(templateId, positionId)
+    if (!template || !item || progressionBasis(item.prescription) !== expectedBasis || state?.generation !== expectedGeneration) {
+      throw new AtlasDataError('Позиция изменилась. Откройте настройки заново.')
+    }
+    const before = baseLoad(item.prescription, state?.reps)
+    const nextPolicy = reset ? defaultPolicy : parsePolicy(policy)
+    const after = reset ? baseLoad(item.prescription) : load ?? before
+    let applied: ReturnType<typeof applyLoad>
+    try {
+      applied = applyLoad(item.prescription, after, nextPolicy)
+    } catch (cause) {
+      throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
+    }
+    const updated = { ...item, prescription: applied.plan }
+    await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === positionId ? updated : entry) })
+    await this.setState(templateId, updated, nextPolicy, reset ? undefined : applied.reps)
+    await this.markPosition(templateId, positionId)
+    await this.addHistory(template, item, before, baseLoad(applied.plan, reset ? undefined : applied.reps),
+      reset ? 'Сброшены цели повторений и настройки оценки.' : 'Изменение настроек позиции вручную.', reset ? 'reset' : 'manual')
+  }
+
+  deleteHistory(id: string) { return this.db.progressionHistory.delete(id) }
+}

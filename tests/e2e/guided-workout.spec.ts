@@ -1,0 +1,116 @@
+import { expect, test } from '@playwright/test'
+import { createBackup } from '../../src/data/backup'
+import { press, template } from '../session-fixtures'
+
+test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 740 } })
+
+test('ассистент восстанавливает этапы, подходы и отдых и обновляет цели после завершения', async ({ page }) => {
+  const start = Date.UTC(2026, 10, 27, 10)
+  let offset = 0
+  await page.clock.setFixedTime(start)
+  async function tick(ms: number) {
+    offset += ms
+    await page.clock.setFixedTime(start + offset)
+  }
+  const prescription = { kind: 'bodyweight' as const, workSets: 4, warmupSets: 0, minReps: 8, maxReps: 12,
+    secondsPerRep: 3, restSeconds: 20, rir: 2, progression: 'double' as const }
+  const pullups = { ...press, name: 'Подтягивания', prescription }
+  const program = { ...template, items: [{ id: 'position', exerciseId: pullups.id, prescription }],
+    stages: { warmup: [{ id: 'prep', name: 'Плечи', kind: 'check' as const }], cardio: { name: 'Дорожка', seconds: 60 } } }
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: { theme: 'dark' }, exercises: [pullups], templates: [program] }))),
+  })
+  await page.getByRole('dialog', { name: 'Заменить данные?' }).getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  const saved = () => expect(guide.getByRole('status')).toHaveText('Сохранено')
+  await guide.getByRole('button', { name: 'Плечи' }).click()
+  await tick(6000)
+  await guide.getByRole('button', { name: 'Закончить разминку' }).click()
+  await saved()
+  await page.reload()
+  await expect(guide.getByRole('heading', { name: 'Разминка завершена' })).toBeVisible()
+  await guide.getByRole('button', { name: 'Начать силовую тренировку' }).click()
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 740 })
+    const primary = guide.getByRole('button', { name: 'Начать подход' })
+    await expect(primary).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    const bounds = await primary.boundingBox()
+    expect(bounds!.y + bounds!.height).toBeLessThan(740)
+  }
+  await page.setViewportSize({ width: 320, height: 740 })
+
+  for (const [index, reps] of [10, 9, 8, 8].entries()) {
+    await guide.getByRole('button', { name: 'Начать подход' }).click()
+    await tick(2000)
+    if (index === 0) {
+      await saved()
+      await page.reload()
+    }
+    await guide.getByRole('button', { name: 'Закончить подход' }).click()
+    await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
+    if (index === 0) {
+      await expect(guide.getByText(/^Отдых перед подходом/)).toBeVisible()
+      await saved()
+      await page.reload()
+      await tick(21_000)
+      await expect(guide.getByText('Отдых завершён. Следующий подход готов.')).toBeVisible()
+    } else if (index !== 3) {
+      await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
+    }
+  }
+  await expect(guide.getByRole('button', { name: 'Пропустить отдых' })).toHaveCount(0)
+  await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
+  await expect(guide.getByText('+3 повт. к плану · +9,4%')).toBeVisible()
+  await expect(guide.getByText('Новый личный рекорд')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await guide.getByRole('button', { name: 'К кардио' }).click()
+  await guide.getByRole('button', { name: 'Перейти к кардио' }).click()
+  await guide.getByRole('button', { name: 'Начать кардио' }).click()
+  await tick(9000)
+  await guide.getByRole('button', { name: 'Пауза кардио', exact: true }).click()
+  await saved()
+  await page.reload()
+  await tick(5000)
+  await expect(guide.getByText('0:09', { exact: true })).toBeVisible()
+  await guide.getByRole('button', { name: 'Закончить кардио' }).click()
+  const summary = page.getByRole('region', { name: 'Итоговый экран ассистента' })
+  await expect(summary.getByRole('heading', { name: 'Результаты сохранены' })).toBeVisible()
+  await expect(summary.getByText('35', { exact: true })).toBeVisible()
+  await page.locator('.result-goal > summary').filter({hasText:'Подтягивания'}).click()
+  await expect(page.getByText('Цель обновлена автоматически.')).toBeVisible()
+  await page.getByRole('button', { name: 'Отменить автообновление' }).click()
+  await page.getByRole('button', { name: 'Отменить обновление', exact: true }).click()
+  await expect(page.getByText('Предыдущая цель восстановлена.')).toBeVisible()
+})
+
+test('настройки этапов переживают сохранение, копирование и перезагрузку', async ({ page }) => {
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Новый шаблон' }).click()
+  await page.getByLabel('Название шаблона').fill('Подготовка')
+  await page.getByRole('button', { name: 'Добавить в разминку' }).click()
+  await page.getByLabel('Пункт разминки 1').fill('Мобилизация')
+  await page.getByLabel('Выполнение').selectOption('timer')
+  await page.getByLabel('Время, с', { exact: true }).fill('45')
+  await page.getByRole('button', { name: 'Добавить кардио' }).click()
+  await page.getByLabel('Активность').fill('Ходьба')
+  await page.getByLabel('Время кардио, с').fill('300')
+  await page.getByLabel('Скорость, км/ч').fill('5.5')
+  await page.getByRole('button', { name: 'Сохранить шаблон' }).click()
+  const article = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Подготовка', exact: true }) })
+  await article.getByRole('button', { name: 'Копировать' }).click()
+  await expect(page.getByRole('heading', { name: 'Подготовка (копия)' })).toBeVisible()
+  await page.reload()
+  await article.getByRole('button', { name: 'Редактировать' }).click()
+  await expect(page.getByLabel('Пункт разминки 1')).toHaveValue('Мобилизация')
+  await expect(page.getByLabel('Время, с', { exact: true })).toHaveValue('45')
+  await expect(page.getByLabel('Скорость, км/ч')).toHaveValue('5.5')
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 740 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})

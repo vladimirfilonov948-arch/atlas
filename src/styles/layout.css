@@ -1,0 +1,131 @@
+/* Information panels share spacing. Forms and tables keep their own aligned grids. */
+:root { --panel-gap: 16px; }
+.panel-columns, .panel-stack, .adaptive-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--panel-gap);
+  align-items: start;
+  min-width: 0;
+}
+.panel-stack > .surface, .adaptive-cards > .surface {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .panel-columns, .adaptive-cards:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adaptive-cards {
+    grid-template-rows: var(--card-tracks, none);
+    row-gap: var(--card-row-gap, var(--panel-gap));
+  }
+  .adaptive-cards > * {
+    grid-column: var(--widget-track, var(--card-column, auto));
+    grid-row: var(--card-row, auto);
+  }
+}
+
+/* The native disclosure keeps form controls and their drafts mounted. */
+details:not(.atlas-card-menu) > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+}
+details:not(.atlas-card-menu) > summary::-webkit-details-marker { display: none; }
+details:not(.atlas-card-menu) > summary::after {
+  content: '';
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline: auto 4px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  color: var(--muted);
+}
+details[open]:not(.atlas-card-menu) > summary::after { transform: rotate(225deg); }
+details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+
+.home-training-stack { margin-block: 12px 20px; }
+.dashboard-panel.surface.atlas-panel { padding-block: 6px; }
+.dashboard-panel.surface.atlas-panel[open] { padding-bottom: 14px; }
+.dashboard-panel > summary { font-weight: 800; overflow-wrap: anywhere; }
+.dashboard-panel > .surface {
+  padding: 0;
+  margin: 0;
+  max-width: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.dashboard-panel > :is(.surface, .intake-layout) { margin-block: 6px 8px; }
+.dashboard-panel > .surface > h2:first-child:not(.atlas-cycle h2),
+.dashboard-panel > .atlas-cycle > .atlas-kicker,
+.dashboard-panel .profile-header h2,
+.dashboard-panel .intake-title h2,
+.dashboard-panel .intake-water > h2 { display: none; }
+.dashboard-panel p, .dashboard-panel h2, .dashboard-panel dd { overflow-wrap: anywhere; }
+.dashboard-empty { display: grid; gap: 8px; justify-items: start; }
+.dashboard-empty .data-button { max-width: 100%; }
+
+.panel-columns.intake-panels:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+.panel-columns.intake-panels > .surface { min-width: 0; margin: 0; }
+.dashboard-panel .intake-layout { margin: 6px 0 8px; }
+.dashboard-panel .intake-panels .surface { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.intake-water:not(:has(.water-glass)) > .intake-value { grid-column: 1/-1; }
+.atlas-form[hidden] { display: none; }
+
+.data-storage-actions:empty { display: none; }
+.intake-water > button:not(.water-undo) { justify-self: start; }
+
+.page-heading:has(.layout-lock) { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.layout-lock { flex: none; min-height: 44px; }
+.widget-layout { min-width: 0; }
+.widget-tools { margin-block: 8px 16px; align-items: center; }
+.widget-card { min-width: 0; align-self: start; }
+.widget-card[hidden] { display: none; }
+.widget-content > .surface { width: 100%; min-width: 0; max-width: none; margin: 0; }
+.widget-grid { position: relative; }
+.widget-grid[data-dual="true"] {
+  grid-template-columns: repeat(var(--widget-columns,2),minmax(0,1fr));
+  grid-template-rows: var(--card-tracks, none);
+  row-gap: var(--card-row-gap, var(--panel-gap));
+}
+.widget-grid[data-dual="true"] > .widget-card {
+  grid-column: var(--widget-track, var(--card-column, auto));
+  grid-row: var(--card-row, auto);
+}
+.widget-grid[data-dual="true"] > .widget-card[data-wide="true"] { grid-column: 1/-1; }
+.widget-grid[data-dual="false"] { grid-template-columns: minmax(0,1fr); }
+.widget-layout[data-editing] .widget-card { outline: 1px dashed var(--edge); border-radius: var(--atlas-radius); }
+.widget-layout[data-editing] .widget-card[data-dragging] {
+  outline: 2px dashed var(--accent);
+  opacity: .8;
+  box-shadow: 0 9px 24px color-mix(in srgb, var(--ink) 17%, transparent);
+}
+.widget-layout[data-editing] .widget-card[data-drop-target] { outline: 2px solid var(--accent); }
+.widget-editor { padding: 6px; background: var(--accent-soft); border-radius: var(--atlas-radius) var(--atlas-radius) 0 0; }
+.widget-grip { width: 100%; min-height: 44px; cursor: grab; text-align: start; user-select: none; -webkit-touch-callout: none; }
+.widget-grip span { overflow-wrap: anywhere; }
+.widget-layout[data-editing] .widget-content { -webkit-touch-callout: none; }
+.widget-menu { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.widget-menu .data-button { min-height: 44px; }
+.widget-menu .data-button[aria-pressed="true"] { background: var(--accent); color: var(--canvas); }
+.widget-card[data-size="S"] .dashboard-panel { padding-inline: 12px; }
+.widget-card[data-size="S"] .dashboard-panel > summary { font-size: .85rem; }
+.widget-metric { display: block; font-size: clamp(20px, 4vw, 29px); line-height: 1.2; }
+.widget-content:empty { display: none; }
+@media (max-width: 430px) {
+  .layout-lock { min-width: 44px; justify-content: center; padding-inline: 8px; }
+  .layout-lock span { display: none; }
+}
+.widget-card:has(> .widget-content:empty):not(:has(> .widget-editor)) { display: none; }
+.assistant-aside .widget-content > :is(.surface, .starter-inset) { padding: 16px; border-radius: var(--atlas-radius); }
+.widget-week-detail { padding: 12px 0 0; color: var(--muted); }
+.widget-week-detail li { padding: 6px 0; border-top: 1px solid var(--edge); }

@@ -1,0 +1,43 @@
+import { formatDay } from '../../domain/dates'
+import type { SessionExercise, SetActual, SetTarget } from '../../domain/sessions'
+import { techniques } from '../../domain/sessions'
+import { weightUnits } from '../../domain/workouts'
+import type { Prescription } from '../../domain/workouts'
+
+const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
+const dateTime = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })
+
+export function sessionDate(timestamp: number, date?: string) { return date ? formatDay(date) + ' ' + date.slice(0, 4) : dateTime.format(timestamp) }
+
+export function timeLabel(ms: number) {
+  const seconds = Math.ceil(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+export function weightLabel(plan: Prescription) {
+  if (!('unit' in plan)) return ''
+  return `${weightUnits[plan.unit]}${plan.weightBasis === 'perDumbbell' ? ' на гантель' : plan.kind === 'assisted' ? ' противовеса' : ''}`
+}
+
+export function targetLabel(plan: Prescription, target: SetTarget) {
+  const weight = target.weight === undefined ? '' : `${decimal.format(target.weight)} ${weightLabel(plan)}`
+  const reps = target.minReps === undefined ? '' : target.minReps === target.maxReps
+    ? `${target.minReps} повт.` : `${target.minReps}–${target.maxReps} повт.`
+  return [weight, reps, target.goalReps !== undefined && `цель ${target.goalReps}`, target.seconds !== undefined && `${target.seconds} с`,
+    target.rir !== undefined && `RIR ${target.rir}`].filter(Boolean).join(' · ')
+}
+
+export function actualLabel(plan: Prescription, actual: SetActual) {
+  return [
+    actual.weight !== undefined && `${decimal.format(actual.weight)} ${weightLabel(plan)}`,
+    actual.reps !== undefined && `${actual.reps} повт.`,
+    actual.rir !== undefined && `RIR ${actual.rir}`,
+    actual.seconds !== undefined && `${decimal.format(actual.seconds)} с`,
+    actual.technique && techniques[actual.technique],
+    actual.pain && 'Боль или дискомфорт',
+  ].filter(Boolean).join(' · ')
+}
+
+export function volumeLabel(exercise: SessionExercise, amount: number) {
+  return `${decimal.format(amount)} ${weightLabel(exercise.base)} × повт.`
+}

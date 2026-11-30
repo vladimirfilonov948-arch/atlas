@@ -1,0 +1,200 @@
+import { Pencil } from 'lucide-react'
+import { exercisePerformance } from '../../domain/guidedProgression'
+import { insightNumber, signedNumber } from '../insights/InsightChart'
+import { useCallback, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { ProgressionDecision } from '../../data/progressionStore'
+import { atlasRepository } from '../../data/repository'
+import type { WorkoutSession } from '../../domain/sessions'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { Link } from 'react-router-dom'
+import { errorMessage } from '../formFields'
+import { actualLabel, sessionDate } from '../sessions/sessionLabels'
+import { useStoredData } from '../useStoredData'
+import { LoadFields, loadLabel, readLoad } from './LoadFields'
+
+function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
+  const values = [previous, current, target].filter((value): value is number => value !== undefined)
+  if (values.length < 2) return null
+  const min = Math.min(...values)
+  const spread = Math.max(...values) - min || 1
+  const height = (value: number) => 60 - (value - min) / spread * 32
+  const steps = [
+    ...(previous === undefined ? [] : [{ value: previous, name: 'Прошлая', x: 55 }]),
+    { value: current, name: 'Сейчас', x: previous === undefined && target !== undefined ? 55 : 200 },
+    ...(target === undefined ? [] : [{ value: target, name: 'Цель', x: 345 }]),
+  ]
+  return <svg className="progression-trend" viewBox="0 0 400 96" role="img" aria-label={steps.map(({ name, value }) => `${name} ${value}`).join(', ')}>
+    {[22, 43, 65].map((y) => <line key={y} x1="15" x2="385" y1={y} y2={y} className="insight-gridline" />)}
+    {steps.map((entry, index) => {
+      const prior = steps[index - 1]
+      return <g key={entry.name} data-goal={entry.name === 'Цель'}>
+        {prior && <line className="progression-trend-path" x1={prior.x} y1={height(prior.value)} x2={entry.x} y2={height(entry.value)} />}
+        <circle cx={entry.x} cy={height(entry.value)} r="4" />
+        <text x={entry.x} y={height(entry.value) - 9} textAnchor="middle">{entry.value}</text>
+        <text x={entry.x} y="86" textAnchor="middle">{entry.name}</text>
+      </g>
+    })}
+  </svg>
+}
+
+export function SessionRecommendations({ session,compact=false }: { session: WorkoutSession; compact?:boolean }) {
+  const load = useCallback(() => atlasRepository.getProgression(session), [session])
+  const { data, error: loadError, reload } = useStoredData(load)
+  const [selected, setSelected] = useState<string[]>([])
+  const [editing, setEditing] = useState<string>()
+  const [pending, setPending] = useState<ProgressionDecision[]>()
+  const [undo, setUndo] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const [notice, setNotice] = useState<string>()
+  const lock = useRef(false)
+
+  async function perform(action: () => Promise<void>, message: string) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError(undefined)
+    setNotice(undefined)
+    try {
+      await action()
+      setSelected([])
+      setEditing(undefined)
+      setPending(undefined)
+      setUndo(undefined)
+      setNotice(message)
+      reload()
+    } catch (cause) {
+      setError(errorMessage(cause))
+      reload()
+    } finally {
+      setBusy(false)
+      lock.current = false
+    }
+  }
+
+  function propose(decisions: ProgressionDecision[]) {
+    setError(undefined)
+    setPending(decisions)
+  }
+
+  return <section className="progression-panel" aria-labelledby="progression-recommendations">
+    <h2 id="progression-recommendations">{compact ? 'Цели следующих тренировок' : 'Рекомендации по прогрессии'}</h2>
+    {!data && !loadError && <p className="data-description">Загрузка рекомендаций…</p>}
+    {loadError && <p role="alert" className="storage-error">{loadError}</p>}
+    {notice && <p className="data-feedback" role="status">{notice}</p>}
+    {error && !pending && <p className="storage-error" role="alert">{error}</p>}
+    {data?.length === 0 && <p className="data-description">В этой тренировке нет упражнений для оценки.</p>}
+    {data?.map((entry) => {
+      const { recommendation, available } = entry
+      const row = 'record' in entry ? entry.record : undefined
+      const exercise = session.exercises.find((item) => item.id === entry.exerciseId)
+      if (!exercise) return null
+      const id = row?.id
+      const ready = row?.status === 'pending' && available
+      const suggested = ready && (recommendation.kind === 'increase' || recommendation.kind === 'reps')
+      const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
+        .map((set) => actualLabel(exercise.adjusted, set.actual!))
+      const previous = entry.previous
+      const performance = exercisePerformance(exercise)
+      const prior = performance.comparable ? previous?.performance.actual : undefined
+      const difference = prior === undefined ? undefined : performance.actual - prior
+      const unit = performance.timed ? 'с' : 'повт.'
+      const stored = 'target' in entry ? entry.target : undefined
+      const goal = suggested ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
+      const sameWeight = goal.weight === recommendation.current.weight && goal.unit === recommendation.current.unit &&
+        goal.weightBasis === recommendation.current.weightBasis
+      const targetTotal = sameWeight && performance.comparable
+        ? performance.timed && goal.seconds !== undefined ? goal.seconds * exercise.base.workSets
+          : goal.reps?.reduce((sum, value) => sum + value, 0) : undefined
+      const load = loadLabel({ ...goal, reps: [] })
+      const path = row && `/workouts/progression/${encodeURIComponent(row.templateId)}/${encodeURIComponent(row.positionId)}`
+
+      function manual(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (!id) return
+        try {
+          propose([{ id, action: 'accept', override: readLoad(new FormData(event.currentTarget), exercise!.base) }])
+        } catch (cause) {
+          setError(errorMessage(cause))
+        }
+      }
+
+      const detail = <article className="surface progression-card" key={entry.exerciseId} aria-label={exercise.name}>
+        {!compact && <h3>{exercise.name}</h3>}
+        <div className="progression-result">
+          <div><span>{prior === undefined && performance.comparable ? 'План' : 'Прошлая тренировка'}</span>
+            <strong>{prior !== undefined ? `${insightNumber.format(prior)} ${unit}` :
+              performance.comparable ? `${insightNumber.format(performance.plan)} ${unit}` : '—'}</strong></div>
+          <div><span>{performance.comparable ? 'Эта тренировка' : 'Подтверждено'}</span>
+            <strong>{performance.completed ? `${insightNumber.format(performance.actual)} ${unit}` : '—'}</strong></div>
+          {difference !== undefined && <span className="progression-delta" data-improved={difference > 0}>
+            {signedNumber.format(difference)} {unit}{prior ? ` · ${signedNumber.format(difference / prior * 100)}%` : ''}
+          </span>}
+        </div>
+        {performance.completed > 0 && <SetTrend previous={prior} current={performance.actual} target={targetTotal} />}
+        <div className="progression-next">
+          <div className="session-line">
+            <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
+              <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
+            {ready ? <button className="data-button" type="button" disabled={busy}
+              onClick={() => { setEditing(editing === id ? undefined : id); setError(undefined) }}><Pencil size={14} /> Изменить вручную</button>
+              : path && stored && <Link className="data-button" to={path}><Pencil size={14} /> Изменить цель</Link>}
+          </div>
+          {goal.reps && <ol className="progression-set-goals">
+            {goal.reps.map((value, index) => <li key={index}><span>Подход {index + 1}</span><strong>{value}</strong></li>)}
+          </ol>}
+          {goal.seconds !== undefined && <p className="data-description">{exercise.base.workSets} подх. по {goal.seconds} с</p>}
+        </div>
+        {row?.status === 'accepted' && <p className="data-description"><strong>{row.auto ? 'Цель обновлена автоматически.' : 'Принято.'}</strong></p>}
+        {row?.status === 'rejected' && <p className="data-description"><strong>Отклонено.</strong></p>}
+        {row?.auto && row.status === 'accepted' && <button className="data-button" type="button" disabled={busy}
+          onClick={() => { setError(undefined); setUndo(row.id) }}>Отменить автообновление</button>}
+        {(row?.needsReview || (row?.status === 'pending' && !available)) && <p className="storage-error">
+          Требуется пересмотр. {row?.status === 'accepted'
+            ? 'Подтверждённая нагрузка сохранена.'
+            : available ? 'Фактический результат изменён.' : 'Позиция уже изменена или удалена. Для нового расчёта нужна следующая тренировка.'}
+        </p>}
+        {id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
+          {suggested && <button className="data-button data-button-accent" type="button" disabled={busy}
+            onClick={() => propose([{ id, action: 'accept' }])}>Принять</button>}
+          {suggested && <label className="progression-check"><input type="checkbox" checked={selected.includes(id)} disabled={busy}
+              onChange={(event) => setSelected(event.currentTarget.checked ? [...selected, id] : selected.filter((item) => item !== id))} />
+              Выбрать для общего подтверждения
+            </label>}
+          {row?.status === 'review' && available && <button className="data-button" type="button" disabled={busy}
+            onClick={() => void perform(() => atlasRepository.reviewProgression(id), 'Рекомендация пересчитана.')}>Пересчитать</button>}
+          {(suggested || row?.status === 'review') && <button className="data-button" type="button" disabled={busy}
+            onClick={() => void perform(() => atlasRepository.decideProgression([{ id, action: 'reject' }]), 'Рекомендация отклонена.')}>Отклонить</button>}
+        </div>}
+        {ready && id && editing === id && <form className="atlas-form" onSubmit={manual}>
+          <LoadFields plan={exercise.base} initial={goal} />
+          <div className="data-actions"><button className="data-button" disabled={busy}>Подтвердить своё значение</button></div>
+        </form>}
+        <details className="progression-method"><summary>Как рассчитано</summary>
+          <p className="data-description">{recommendation.reason}</p>
+          {recommendation.confidence && <p className="data-description">Оценка · {recommendation.confidence}</p>}
+          <p className="data-description">Подтверждённых рабочих подходов {facts.length}{facts.length > 0 && ` · ${facts.join(' / ')}`}</p>
+          {previous && <p className="data-description">Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
+          {recommendation.warnings.map((warning) => <p key={warning} className="data-description">{warning}</p>)}
+        </details>
+      </article>
+      return compact ? <details key={entry.exerciseId} className="result-goal"><summary>
+        <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)}</span></summary>{detail}</details> : detail
+    })}
+    {selected.length > 0 && <div className="data-actions">
+      <button className="data-button data-button-accent" type="button" disabled={busy} onClick={() =>
+        propose(selected.map((id) => ({ id, action: 'accept' })))}>Принять выбранные ({selected.length})</button>
+    </div>}
+    <ConfirmDialog open={undo !== undefined} title="Отменить автоматическое обновление?" confirmLabel="Отменить обновление"
+      busy={busy} danger={false} error={error} onCancel={() => { setUndo(undefined); setError(undefined) }}
+      onConfirm={() => { if (undo) void perform(() => atlasRepository.undoAutomaticProgression(undo), 'Предыдущая цель восстановлена.') }}>
+      <p>В шаблоне будет восстановлена предыдущая цель.</p>
+    </ConfirmDialog>
+    <ConfirmDialog open={pending !== undefined} title="Подтвердить изменения нагрузки?" confirmLabel="Подтвердить"
+      busy={busy} danger={false} error={error} onCancel={() => { setPending(undefined); setError(undefined) }}
+      onConfirm={() => { if (pending) void perform(() => atlasRepository.decideProgression(pending), 'Изменения сохранены.') }}>
+      <p>Будут обновлены выбранные позиции шаблона. Сохранённые тренировки останутся прежними.</p>
+    </ConfirmDialog>
+  </section>
+}

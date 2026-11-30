@@ -1,0 +1,316 @@
+import { closeFlow, newFlow } from './workoutStages'
+import type { GuidedFlow, WorkoutStages } from './workoutStages'
+import { defaultPolicy, progressionBasis, progressionKey } from './progression'
+import type { ProgressionOrigin, ProgressionState } from './progression'
+import { todayDate } from './dates'
+import { weekOnDate, weekTypes } from './training'
+import type { LoadFactors, TrainingCycle, WeekType } from './training'
+import { parsePrescription } from './workouts'
+import type { Exercise, Prescription, WorkoutTemplate } from './workouts'
+
+export const techniques = { good: 'Хорошая', fair: 'С отклонениями', poor: 'Плохая' } as const
+export type SetKind = 'warmup' | 'work'
+export type SetStatus = 'pending' | 'done' | 'skipped'
+
+export interface SetTarget {
+  weight?: number
+  goalReps?: number
+  minReps?: number
+  maxReps?: number
+  seconds?: number
+  rir?: number
+}
+
+// Strings allow a draft such as "12," to survive a reload. Only confirmed values count.
+export interface SetDraft {
+  weight: string
+  onlyThisSet?: boolean
+  reps: string
+  rir: string
+  seconds: string
+  technique: '' | keyof typeof techniques
+  pain: boolean
+  notes: string
+}
+
+export interface SetActual {
+  weight?: number
+  reps?: number
+  rir?: number
+  seconds?: number
+  technique?: keyof typeof techniques
+  pain: boolean
+  notes: string
+}
+
+export interface SessionSet {
+  id: string
+  kind: SetKind
+  status: SetStatus
+  target: SetTarget
+  draft: SetDraft
+  actual?: SetActual
+  endedAt?: number
+}
+
+export interface SessionExercise {
+  id: string
+  exerciseId: string
+  name: string
+  primaryMuscles: Exercise['primaryMuscles']
+  secondaryMuscles: Exercise['secondaryMuscles']
+  base: Prescription
+  origin?: ProgressionOrigin
+  adjusted: Prescription
+  beforeGentle?: {weight?:number; rest:number; sets:SessionSet[]; removed:string[]}
+  workingWeight?: number
+  skipped: boolean
+  sets: SessionSet[]
+}
+
+export interface SessionWeek {
+  cycleId: string
+  cycleName: string
+  type: WeekType
+  number: number
+  factors: LoadFactors
+}
+
+export interface RestTimer {
+  durationMs: number
+  deadline: number | null
+  remainingMs: number
+  resumeWithSession: boolean
+  setId?: string
+}
+
+export interface WorkoutSession {
+  id: string
+  revision: number
+  activeKey?: 'current'
+  templateId: string
+  name: string
+  templateNotes: string
+  date?: string
+  startedAt: number
+  endedAt: number | null
+  pausedAt: number | null
+  pausedMs: number
+  early: boolean
+  week?: SessionWeek
+  exercises: SessionExercise[]
+  selectedId: string | null
+  rest: RestTimer | null
+  notes: string
+  flow?: GuidedFlow
+  initialStages?: WorkoutStages
+  plannedSeconds?: number
+  manualDurationSeconds?: number
+  gentle?: boolean
+  carryChanges?: boolean
+}
+
+export const emptySetDraft: SetDraft = {
+  weight: '', reps: '', rir: '', seconds: '', technique: '', pain: false, notes: '',
+}
+
+export function weekAtStart(cycles: TrainingCycle[], now: number): SessionWeek | undefined {
+  return weekAtDate(cycles, todayDate(new Date(now)))
+}
+
+export function workoutDate(session: Pick<WorkoutSession, 'date' | 'startedAt'>) {
+  return session.date ?? todayDate(new Date(session.startedAt))
+}
+
+export function weekAtDate(cycles: TrainingCycle[], date: string) {
+  const cycle = cycles.filter((item) => item.start <= date && date <= item.end)
+    .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name, 'ru') || a.id.localeCompare(b.id))[0]
+  const week = cycle && weekOnDate(cycle, date)
+  return cycle && week ? {
+    cycleId: cycle.id, cycleName: cycle.name, type: week.type, number: week.number, factors: { ...cycle.factors[week.type] },
+  } : undefined
+}
+
+export function adjustPrescription(input: Prescription, week?: SessionWeek): Prescription {
+  const base = parsePrescription(input)
+  if (!week) return base
+  const { weightFactor, setFactor, rir } = week.factors
+  const workSets = Math.min(50, Math.max(1, Math.round(base.workSets * setFactor)))
+  if (base.kind === 'timed') return { ...base, workSets }
+  if (base.kind === 'bodyweight') return { ...base, workSets, rir }
+  // A larger counterweight reduces effort, so the scaling is inverse.
+  const weight = base.kind === 'assisted' ? base.baseWeight / weightFactor : base.baseWeight * weightFactor
+  return { ...base, workSets, rir, baseWeight: Math.min(2000, Math.round(weight * 1000) / 1000) }
+}
+
+function targetFor(plan: Prescription, kind: SetKind): SetTarget {
+  if (plan.kind === 'timed') return { seconds: kind === 'warmup' ? plan.warmupSetSeconds ?? plan.durationSeconds : plan.durationSeconds }
+  if (kind === 'warmup' && plan.warmupSetSeconds !== undefined) return { seconds: plan.warmupSetSeconds }
+  return {
+    ...('baseWeight' in plan && kind === 'work' ? { weight: plan.baseWeight } : {}),
+    minReps: plan.minReps, maxReps: plan.maxReps, ...(kind === 'work' ? { rir: plan.rir } : {}),
+  }
+}
+
+export function newSet(plan: Prescription, kind: SetKind, id: string): SessionSet {
+  return { id, kind, status: 'pending', target: targetFor(plan, kind), draft: { ...emptySetDraft } }
+}
+
+export function snapshotExercise(
+  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek,
+): SessionExercise {
+  const base = parsePrescription(input)
+  const adjusted = adjustPrescription(base, week)
+  return {
+    id, exerciseId: exercise.id, name: exercise.name,
+    primaryMuscles: [...exercise.primaryMuscles], secondaryMuscles: [...exercise.secondaryMuscles],
+    base, adjusted, skipped: false,
+    sets: [
+      ...Array.from({ length: adjusted.warmupSets }, () => newSet(adjusted, 'warmup', nextId())),
+      ...Array.from({ length: adjusted.workSets }, () => newSet(adjusted, 'work', nextId())),
+    ],
+  }
+}
+
+export function createSession(
+  template: WorkoutTemplate, library: Exercise[], cycles: TrainingCycle[], now: number, nextId: () => string,
+  states: ProgressionState[] = [], guided = false, date?: string,
+): WorkoutSession {
+  const week = weekAtDate(cycles, date ?? todayDate(new Date(now)))
+  const byId = new Map(library.map((exercise) => [exercise.id, exercise]))
+  const byPosition = new Map(states.map((state) => [state.id, state]))
+  const exercises = template.items.map((item) => {
+    const exercise = byId.get(item.exerciseId)
+    if (!exercise) throw new Error('В шаблоне отсутствует упражнение.')
+    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week)
+    const stored = byPosition.get(progressionKey(template.id, item.id))
+    const state = stored?.exerciseId === exercise.id && stored.basis === progressionBasis(snapshot.base) ? stored : undefined
+    let index = 0
+    const sets = snapshot.sets.map((set) => {
+      if (set.kind !== 'work') return set
+      const goalReps = state?.reps?.[index++]
+      return goalReps === undefined ? set : { ...set, target: { ...set.target, goalReps } }
+    })
+    const required = sets.filter((set) => set.kind === 'work').map(({ id, target }) => ({ id, target: { ...target } }))
+    return {
+      ...snapshot, sets, origin: {
+        positionId: item.id, policy: state?.policy ?? { ...defaultPolicy }, required,
+        ...(state ? { generation: state.generation } : {}),
+      },
+    }
+  })
+  return {
+    id: nextId(), revision: 0, activeKey: 'current', templateId: template.id, name: template.name,
+    templateNotes: template.notes, ...(date ? { date } : {}), startedAt: now, endedAt: null, pausedAt: null, pausedMs: 0, early: false,
+    ...(week ? { week } : {}), ...(guided ? { flow: newFlow(template.stages, template.warmupSeconds, exercises.length > 0) } : {}), exercises, selectedId: exercises[0]?.id ?? null, rest: null, notes: '',
+  }
+}
+
+export function updateExercise(session: WorkoutSession, id: string, update: (entry: SessionExercise) => SessionExercise) {
+  return { ...session, exercises: session.exercises.map((entry) => entry.id === id ? update(entry) : entry) }
+}
+
+export function updateSet(session: WorkoutSession, exerciseId: string, id: string, update: (entry: SessionSet) => SessionSet) {
+  return updateExercise(session, exerciseId, (entry) => ({
+    ...entry, sets: entry.sets.map((set) => set.id === id ? update(set) : set),
+  }))
+}
+
+export function clearSetResult(set: SessionSet, status: 'pending' | 'skipped', now?: number): SessionSet {
+  const { actual: _actual, endedAt: _endedAt, ...rest } = set
+  return { ...rest, status, ...(now !== undefined && status === 'skipped' ? { endedAt: now } : {}) }
+}
+
+export function changeExercisePlan(
+  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string,
+): SessionExercise {
+  const adjusted = parsePrescription({ ...plan, workSets: Math.max(1, count) })
+  const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
+  if (count < workDone) throw new Error('Количество рабочих подходов меньше числа уже отмеченных подходов.')
+  const pending = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'pending')
+  const remaining = count - workDone
+  // Retain entered results and ids. Removing a draft with entered facts must be explicit.
+  if (pending.slice(remaining).some((set) => JSON.stringify(set.draft) !== JSON.stringify(emptySetDraft))) {
+    throw new Error('У удаляемых подходов есть черновики. Уберите их по одному после подтверждения.')
+  }
+  const keep = new Set(pending.slice(0, remaining).map((set) => set.id))
+  const sets = exercise.sets.filter((set) => set.kind === 'warmup' || set.status !== 'pending' || keep.has(set.id))
+    .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: targetFor(adjusted, 'work') } : set)
+  for (let index = pending.length; index < remaining; index += 1) sets.push(newSet(adjusted, 'work', nextId()))
+  return { ...exercise, adjusted, sets }
+}
+
+export function removeExercise(session: WorkoutSession, id: string): WorkoutSession {
+  const index = session.exercises.findIndex((item) => item.id === id)
+  const exercises = session.exercises.filter((item) => item.id !== id)
+  const selectedId = session.selectedId === id
+    ? (exercises[index] ?? exercises.at(-1))?.id ?? null : session.selectedId
+  const rest = session.exercises[index]?.sets.some((item) => item.id === session.rest?.setId) ? null : session.rest
+  const flow = session.flow && { ...session.flow }
+  if (flow?.setRun && session.exercises[index]?.sets.some((item) => item.id === flow.setRun?.id)) delete flow.setRun
+  if (flow?.review === id) delete flow.review
+  return { ...session, selectedId, exercises, rest, ...(flow ? { flow } : {}) }
+}
+
+export function remainingRest(rest: RestTimer, now: number): number {
+  return Math.max(0, rest.deadline === null ? rest.remainingMs : rest.deadline - now)
+}
+
+export function startRest(seconds: number, now: number, setId?: string): RestTimer {
+  const durationMs = Math.round(seconds * 1000)
+  return { durationMs, deadline: durationMs ? now + durationMs : null, remainingMs: durationMs,
+    resumeWithSession: false, ...(setId ? { setId } : {}) }
+}
+
+export function pauseSession(session: WorkoutSession, now: number): WorkoutSession {
+  if (session.pausedAt !== null || session.endedAt !== null) return session
+  const rest = session.rest
+  return { ...session, pausedAt: now, rest: rest && rest.deadline !== null
+    ? { ...rest, remainingMs: remainingRest(rest, now), deadline: null, resumeWithSession: remainingRest(rest, now) > 0 } : rest }
+}
+
+export function resumeSession(session: WorkoutSession, now: number): WorkoutSession {
+  if (session.pausedAt === null || session.endedAt !== null) return session
+  const rest = session.rest
+  return { ...session, pausedAt: null, pausedMs: session.pausedMs + Math.max(0, now - session.pausedAt),
+    rest: rest?.resumeWithSession ? { ...rest, deadline: now + rest.remainingMs, resumeWithSession: false } : rest }
+}
+
+export function sessionDuration(session: WorkoutSession, now: number): number {
+  return Math.max(0, (session.endedAt ?? session.pausedAt ?? now) - session.startedAt - session.pausedMs)
+}
+
+export function finishSession(session: WorkoutSession, now: number): WorkoutSession {
+  const { activeKey: _activeKey, ...resumed } = resumeSession(session, now)
+  const early = resumed.exercises.some((exercise) => !exercise.skipped && exercise.sets.some((set) => set.status === 'pending'))
+  return { ...resumed, endedAt: now, rest: null, early,
+    ...(resumed.flow ? { flow: closeFlow(resumed.flow, sessionDuration(resumed, now)) } : {}), exercises: resumed.exercises.map((exercise) => ({
+    ...exercise, sets: exercise.sets.map((set) => set.status === 'pending' ? clearSetResult(set, 'skipped', now) : set),
+  })) }
+}
+
+export function sessionStats(session: WorkoutSession) {
+  const sets = session.exercises.flatMap((exercise) => exercise.sets)
+  const completed = sets.filter((set) => set.status === 'done')
+  return {
+    exercises: session.exercises.filter((exercise) => exercise.sets.some((set) => set.status === 'done')).length,
+    resolved: session.exercises.filter((exercise) => !exercise.skipped && exercise.sets.some((set) => set.status === 'done') && exercise.sets.every((set) => set.status !== 'pending')).length,
+    work: completed.filter((set) => set.kind === 'work').length,
+    warmup: completed.filter((set) => set.kind === 'warmup').length,
+    planned: sets.filter((set) => set.kind === 'work').length,
+    skipped: sets.filter((set) => set.status === 'skipped').length,
+    reps: completed.reduce((sum, set) => sum + (set.actual?.reps ?? 0), 0),
+  }
+}
+
+export function exerciseVolume(exercise: SessionExercise): number | undefined {
+  if (exercise.base.kind !== 'external' && exercise.base.kind !== 'weighted') return undefined
+  const sets = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' &&
+    set.actual?.weight !== undefined && set.actual.reps !== undefined)
+  if (!sets.length) return undefined
+  return sets.reduce((sum, { actual }) => sum + (actual?.weight ?? 0) * (actual?.reps ?? 0), 0)
+}
+
+export function sessionWeekLabel(week: SessionWeek | undefined): string {
+  return week ? `${weekTypes[week.type]} неделя · ${week.cycleName} · № ${week.number}` : 'Вне тренировочного цикла'
+}

@@ -1,0 +1,237 @@
+import { methodNames, readTempo } from './trainingMethods'
+import type { Method } from './trainingMethods'
+import { equipmentNames, loadKinds, muscleList, weightBases } from './exerciseMetadata'
+import type { Equipment, Muscle } from './exerciseMetadata'
+import { parseStages } from './workoutStages'
+import type { WorkoutStages } from './workoutStages'
+import { number, option, record, string } from './validation'
+
+export { equipmentNames, loadKinds, muscles, weightBases } from './exerciseMetadata'
+export type { Equipment, LoadKind, Muscle } from './exerciseMetadata'
+
+export const weightUnits = { kg: 'кг', lb: 'фунты' } as const
+export const progressionModes = { double: 'Двойная', linear: 'Линейная', timed: 'Временная', manual: 'Ручная' } as const
+export const workoutCategories = { upper: 'Верх', lower: 'Низ' } as const
+
+interface SetPlan {
+  workSets: number
+  warmupSets: number
+  warmupSetSeconds?: number
+  restSeconds: number
+}
+
+interface RepPlan {
+  method?: Method
+  tempo?: string
+  minReps: number
+  maxReps: number
+  secondsPerRep: number
+  rir: number
+  progression: 'double' | 'linear' | 'manual'
+}
+
+interface WeightPlan {
+  unit: keyof typeof weightUnits
+  weightBasis: keyof typeof weightBases
+  baseWeight: number
+  weightStep: number
+}
+
+export type Prescription = SetPlan & (
+  | (RepPlan & WeightPlan & { kind: 'external' | 'weighted' | 'assisted' })
+  | (RepPlan & { kind: 'bodyweight' })
+  | { kind: 'timed'; durationSeconds: number; progression: 'timed' | 'manual'; durationStep?: number }
+)
+
+export interface ExerciseDraft {
+  name: string
+  equipment?: Equipment
+  aliases?: string
+  primaryMuscles: Muscle[]
+  secondaryMuscles: Muscle[]
+  prescription: Prescription
+  notes: string
+}
+
+export interface Exercise extends ExerciseDraft {
+  id: string
+  archived: boolean
+}
+
+export interface WorkoutItem {
+  id: string
+  exerciseId: string
+  prescription: Prescription
+}
+
+export interface PendingWeight {
+  id: string
+  exerciseId: string
+  order: number
+  prescription: Omit<Extract<Prescription, { baseWeight: number }>, 'baseWeight'>
+}
+
+export interface WorkoutDraft {
+  defaultMethod?: Method
+  name: string
+  category: keyof typeof workoutCategories
+  notes: string
+  warmupSeconds: number
+  transitionSeconds: number
+  items: WorkoutItem[]
+  stages?: WorkoutStages
+  pendingWeights?: PendingWeight[]
+}
+
+export interface WorkoutTemplate extends WorkoutDraft {
+  id: string
+}
+
+const repProgression = { double: progressionModes.double, linear: progressionModes.linear, manual: progressionModes.manual }
+const timeProgression = { timed: progressionModes.timed, manual: progressionModes.manual }
+
+export function parsePrescription(value: unknown): Prescription {
+  const input = record(value)
+  const kind = option(input.kind, loadKinds, 'Тип нагрузки')
+  const warmupSets = number(input.warmupSets, 'Разминочные подходы', 0, 30, true)
+  const sets = {
+    workSets: number(input.workSets, 'Рабочие подходы', 1, 50, true),
+    warmupSets,
+    ...(warmupSets > 0 && input.warmupSetSeconds !== undefined
+      ? { warmupSetSeconds: number(input.warmupSetSeconds, 'Время разминочного подхода', 1, 3600, true) } : {}),
+    restSeconds: number(input.restSeconds, 'Отдых между подходами', 0, 3600, true),
+  }
+  if (kind === 'timed') {
+    const progression = option(input.progression, timeProgression, 'Режим прогрессии')
+    const durationSeconds = number(input.durationSeconds, 'Время подхода', 1, 3600, true)
+    return {
+      ...sets, kind, durationSeconds, progression,
+      ...(progression === 'timed' ? { durationStep: number(input.durationStep, 'Шаг увеличения времени', 1, 3600, true) } : {}),
+    }
+  }
+  const reps = {
+    minReps: number(input.minReps, 'Минимум повторений', 1, 1000, true),
+    maxReps: number(input.maxReps, 'Максимум повторений', 1, 1000, true),
+    secondsPerRep: number(input.secondsPerRep, 'Секунд на повторение', 0.1, 120),
+    ...(input.method ? { method:option(input.method,methodNames,'Метод') } : {}),
+    ...(input.tempo ? readTempo(input.tempo,number(input.secondsPerRep,'Оценка времени',0.1,120)) : {}),
+    rir: number(input.rir, 'Целевой RIR', 0, 10, true),
+    progression: option(input.progression, repProgression, 'Режим прогрессии'),
+  }
+  if (reps.minReps > reps.maxReps) throw new Error('Минимум повторений не может превышать максимум.')
+  if (kind === 'bodyweight') return { ...sets, ...reps, kind }
+
+  const weightBasis = option(input.weightBasis, weightBases, 'Способ учёта веса')
+  if (kind === 'assisted' && weightBasis !== 'total') throw new Error('Противовес учитывается целиком.')
+  return {
+    ...sets, ...reps, kind, weightBasis,
+    unit: option(input.unit, weightUnits, 'Единица веса'),
+    baseWeight: number(input.baseWeight, kind === 'assisted' ? 'Вес противовеса' : 'Базовый вес', 0, 2000),
+    weightStep: number(input.weightStep, 'Шаг изменения веса', 0.001, 500),
+  }
+}
+
+export function parseExerciseDraft(value: unknown, allowUnknownMuscles = false): ExerciseDraft {
+  const input = record(value)
+  const primaryMuscles = muscleList(input.primaryMuscles)
+  const secondaryMuscles = muscleList(input.secondaryMuscles)
+  if (!primaryMuscles.length && !allowUnknownMuscles) throw new Error('Выберите хотя бы одну основную группу мышц.')
+  if (primaryMuscles.some((muscle) => secondaryMuscles.includes(muscle))) {
+    throw new Error('Одна группа мышц не может быть одновременно основной и дополнительной.')
+  }
+  return {
+    name: string(input.name, 'Название', 120),
+    primaryMuscles, secondaryMuscles,
+    notes: string(input.notes, 'Заметки', 4000, true),
+    ...(input.equipment === undefined ? {} : { equipment: option(input.equipment, equipmentNames, 'Оборудование') }),
+    ...(input.aliases === undefined ? {} : { aliases: string(input.aliases, 'Другие названия', 240, true) }),
+    prescription: parsePrescription(input.prescription),
+  }
+}
+
+export function parseExercise(value: unknown): Exercise {
+  const input = record(value)
+  if (typeof input.archived !== 'boolean') throw new Error('Некорректное состояние архива.')
+  return { ...parseExerciseDraft(input), id: string(input.id, 'Идентификатор упражнения', 100), archived: input.archived }
+}
+
+export function parseWorkoutDraft(value: unknown): WorkoutDraft {
+  const input = record(value)
+  if (!Array.isArray(input.items) || input.items.length > 100) throw new Error('В шаблоне может быть до 100 упражнений.')
+  const ids = new Set<string>()
+  const items = Array.from(input.items, (raw: unknown) => {
+    const item = record(raw)
+    const id = string(item.id, 'Позиция шаблона', 100)
+    if (ids.has(id)) throw new Error('Позиция шаблона указана повторно.')
+    ids.add(id)
+    return {
+      id,
+      exerciseId: string(item.exerciseId, 'Идентификатор упражнения', 100),
+      prescription: parsePrescription(item.prescription),
+    }
+  })
+  const pending = input.pendingWeights ?? []
+  if (!Array.isArray(pending) || pending.length + items.length > 100) throw new Error('Некорректный список начальных весов.')
+  const orders = new Set<number>()
+  const pendingWeights: PendingWeight[] = pending.map((raw: unknown) => {
+    const row = record(raw)
+    const id = string(row.id, 'Позиция шаблона', 100)
+    const order = number(row.order, 'Порядок позиции', 0, pending.length + items.length - 1, true)
+    if (ids.has(id) || orders.has(order)) throw new Error('Позиция шаблона указана повторно.')
+    ids.add(id)
+    orders.add(order)
+    const plan = record(row.prescription)
+    if (Object.hasOwn(plan, 'baseWeight')) throw new Error('Для отложенной позиции вес вводится вручную.')
+    const prescription = parsePrescription({ ...plan, baseWeight: 0 })
+    if (!('baseWeight' in prescription)) throw new Error('Для этой позиции начальный вес не нужен.')
+    const { baseWeight: _checkedDefault, ...other } = prescription
+    return { id, exerciseId: string(row.exerciseId, 'Упражнение', 100), order, prescription: other }
+  })
+  return {
+    name: string(input.name, 'Название', 120),
+    ...(input.defaultMethod ? {defaultMethod:option(input.defaultMethod,methodNames,'Метод шаблона')} : {}),
+    category: option(input.category, workoutCategories, 'Категория'),
+    notes: string(input.notes, 'Заметки', 4000, true),
+    warmupSeconds: number(input.warmupSeconds, 'Общая разминка', 0, 3600, true),
+    transitionSeconds: number(input.transitionSeconds, 'Переход между упражнениями', 0, 3600, true),
+    items,
+    ...(pendingWeights.length ? { pendingWeights } : {}),
+    ...(input.stages !== undefined ? { stages: parseStages(input.stages) } : {}),
+  }
+}
+
+export function parseWorkoutTemplate(value: unknown): WorkoutTemplate {
+  const input = record(value)
+  return { ...parseWorkoutDraft(input), id: string(input.id, 'Идентификатор шаблона', 100) }
+}
+
+export function estimateWorkoutDuration({ warmupSeconds, transitionSeconds, items, stages }:
+  Pick<WorkoutDraft, 'warmupSeconds' | 'transitionSeconds' | 'items' | 'stages'>) {
+  const preparation = stages ? [...stages.warmup, ...(stages.cooldown ?? [])].reduce((total, item) =>
+    total + (item.kind === 'timer' ? item.amount ?? 0 : 0), 0) : warmupSeconds
+  const fixed = preparation + (stages?.cardio?.seconds ?? 0) + Math.max(0, items.length - 1) * transitionSeconds
+  let minSeconds = fixed
+  let maxSeconds = fixed
+  let workSets = 0
+  for (const { prescription: plan } of items) {
+    const sets = plan.workSets + plan.warmupSets
+    const rest = (sets - 1) * plan.restSeconds
+    const shortest = plan.kind === 'timed' ? plan.durationSeconds : plan.minReps * plan.secondsPerRep
+    const longest = plan.kind === 'timed' ? plan.durationSeconds : plan.maxReps * plan.secondsPerRep
+    minSeconds += plan.workSets * shortest + plan.warmupSets * (plan.warmupSetSeconds ?? shortest) + rest
+    maxSeconds += plan.workSets * longest + plan.warmupSets * (plan.warmupSetSeconds ?? longest) + rest
+    workSets += plan.workSets
+  }
+  return { minSeconds, maxSeconds, workSets }
+}
+
+export function moveWorkoutItem<T>(items: T[], index: number, direction: -1 | 1): T[] {
+  const next = index + direction
+  const current = items[index]
+  const target = items[next]
+  if (!current || !target) return items
+  const reordered = items.slice()
+  reordered[index] = target
+  reordered[next] = current
+  return reordered
+}

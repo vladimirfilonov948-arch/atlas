@@ -1,0 +1,197 @@
+import { mkdirSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { createBackup } from '../../src/data/backup'
+import { defaultLibraryPreferences, defaultPanels, panelNames } from '../../src/domain/libraryPreferences'
+import { createSession, finishSession } from '../../src/domain/sessions'
+import { wellnessDefaults } from '../../src/domain/wellness'
+import { press, plank, template } from '../session-fixtures'
+import { plan, profile } from '../training-fixtures'
+
+const date = '2026-11-29'
+const today = new Date(date + 'T12:00:00')
+const dashboard = '.home-training-stack .widget-grid'
+const visiblePanels = defaultPanels.filter(({ id }) => id !== 'today' && id !== 'next')
+const widths = [320, 375, 390, 430, 768, 1024, 1440]
+
+async function seed(page: Page, theme: 'dark' | 'light', populated: boolean) {
+  await page.clock.setFixedTime(today)
+  let serial = 0
+  const cycle = { ...plan, id: 'cycle', start: '2026-11-16', end: '2027-01-10', weekMode: 'start' as const, overrides: {} }
+  const at = new Date('2026-11-27T12:00:00').getTime()
+  const session = createSession(template, [press, plank], [cycle], at, () => String(++serial), [], true, '2026-11-27')
+  const set = session.exercises[0]!.sets.find(({ kind }) => kind === 'work')!
+  Object.assign(set, { status: 'done', actual: { weight: 20, reps: 10, pain: false, notes: '' }, endedAt: at + 10000 })
+  const backup = createBackup({
+    settings: { theme },
+    libraryPreferences: { ...defaultLibraryPreferences, panels: defaultPanels.map(panel => ({ ...panel, visible: true })) },
+    ...(populated ? {
+      profile, cycles: [cycle], exercises: [press, plank], templates: [template],
+      sessions: [finishSession(session, at + 180000)],
+      planned: [{ id: 'next', cycleId: cycle.id, templateId: template.id, date: '2026-11-30', status: 'planned', source: 'manual', manual: true }],
+      measurements: [78, 79.2, 78.9, 80].map((value, i) => ({ id: 'weight-' + i, date: '2026-11-' + (23 + 2 * i),
+        value, metric: 'weight' as const, createdAt: today.getTime(), notes: '' })),
+      wellness: { ...wellnessDefaults, water: true, calories: true, electrolytes: true },
+      caloriesLog: [{ date, kcal: 2300, protein: 140, fat: 72, carbs: 270, complete: true }],
+      waterLog: [{ id: 'water', date, ml: 750, createdAt: today.getTime() }],
+    } : {}),
+  })
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'layout.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+}
+
+async function capture(page: Page, name: string) {
+  await page.evaluate(async () => { await document.fonts.ready; window.scrollTo(0, 0) })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width)
+  if (!process.env.ATLAS_LAYOUT_SHOTS) return
+  mkdirSync(process.env.ATLAS_LAYOUT_SHOTS, { recursive: true })
+  await page.screenshot({ path: `${process.env.ATLAS_LAYOUT_SHOTS}/${name}.png`, animations: 'disabled', fullPage: true })
+}
+
+async function checkGaps(page: Page, count: number) {
+  const grid = page.locator(dashboard)
+  await expect(grid.locator(':scope > [data-widget]:not([hidden])')).toHaveCount(count)
+  await expect.poll(async () => grid.evaluate((node) => {
+    const cards = Array.from(node.querySelectorAll(':scope > [data-widget]:not([hidden])'), card => card.getBoundingClientRect())
+    const columns = new Map<number, DOMRect[]>()
+    for (const card of cards) columns.set(card.left, [...(columns.get(card.left) ?? []), card])
+    const badGaps = [...columns.values()].flatMap(column => column.slice(1)
+      .map((card, i) => Math.round(card.top - column[i]!.bottom)).filter(gap => gap !== 16))
+    const outOfOrder = [...columns.values()].some(column => column.some((card, i) => i > 0 && card.top < column[i - 1]!.top - 0.1))
+    return { columns: columns.size, badGaps, outOfOrder }
+  })).toEqual({ columns: Math.min(count, page.viewportSize()!.width >= 900 ? 2 : 1), badGaps: [], outOfOrder: false })
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`дашборд с историей и настройки · ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await seed(page, theme, true)
+    const first = page.locator('[data-widget="starter"]')
+    const stack = page.locator('[data-widget="data"], [data-widget="help"], [data-widget="cycle"], [data-widget="athlete"]')
+    await expect(stack).toHaveCount(4)
+    await expect(stack.nth(1)).toContainText('Обучение')
+    await expect(stack.nth(2)).toContainText('Менструальный цикл')
+    await expect(stack.nth(3)).toContainText('Профиль спортсмена')
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 960 })
+      const a = (await first.boundingBox())!
+      const b = (await stack.first().boundingBox())!
+      if (width === 1440) {
+        expect(Math.round(b.x - a.x - a.width)).toBe(16)
+        expect(b.y).toBe(a.y)
+      } else {
+        expect(b.x).toBe(a.x)
+        const lastLeft = (await page.locator('[data-widget="dashboard"]').boundingBox())!
+        expect(Math.round(b.y - lastLeft.y - lastLeft.height)).toBe(16)
+      }
+      await capture(page, `settings-${width}-${theme}`)
+    }
+
+    await page.goto('/dashboard')
+    await expect(page.getByRole('region', { name: 'Актуальный вес' })).toContainText('80 кг')
+    const summaries = page.locator(dashboard).locator(':scope > [data-widget]:not([hidden]) > .widget-content > details > summary')
+    await expect(summaries).toHaveText(visiblePanels.map(({ id }) => panelNames[id]))
+    const strength = summaries.filter({ hasText: 'Силовой прогресс' })
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 960 })
+      await checkGaps(page, visiblePanels.length)
+      await capture(page, `dashboard-filled-${width}-${theme}`)
+    }
+    await strength.focus()
+    await strength.press('Enter')
+    await expect(strength).toHaveAttribute('aria-expanded', 'true')
+    await expect(strength).toBeFocused()
+    await checkGaps(page, visiblePanels.length)
+    await capture(page, `dashboard-expanded-1440-${theme}`)
+    await strength.press('Space')
+    await expect(strength).toHaveAttribute('aria-expanded', 'false')
+    await checkGaps(page, visiblePanels.length)
+
+    for (const summary of await summaries.all())
+      if (await summary.getAttribute('aria-expanded') === 'true') await summary.click()
+    await expect(page.locator(dashboard).locator(':scope > [data-widget]:not([hidden]) > .widget-content > details[open]')).toHaveCount(0)
+    await checkGaps(page, visiblePanels.length)
+    await capture(page, `dashboard-collapsed-1440-${theme}`)
+
+    await page.goto('/analytics')
+    await page.getByText('Сопоставимый объём по способам учёта', { exact: true }).click()
+    await capture(page, `analytics-expanded-1440-${theme}`)
+    await page.getByText('Сопоставимый объём по способам учёта', { exact: true }).click()
+  })
+
+  test(`пустые панели, выключение и пользовательский порядок · ${theme}`, async ({ page }) => {
+    await seed(page, theme, false)
+    await page.goto('/dashboard')
+    await expect(page.getByText('Учёт воды отключён.')).toBeVisible()
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 960 })
+      await checkGaps(page, visiblePanels.length)
+      await capture(page, `dashboard-empty-${width}-${theme}`)
+    }
+
+    await page.goto('/settings')
+    const settings = page.getByRole('region', { name: 'Дашборд' })
+    const preference = (id: keyof typeof panelNames) => settings.getByRole('checkbox', { name: panelNames[id], exact: true })
+    const kept = visiblePanels.slice(0, 6)
+    await expect(preference(kept[0]!.id)).toBeEnabled()
+    for (const { id } of visiblePanels.slice(6)) {
+      await expect(preference(id)).toBeChecked()
+      await preference(id).uncheck()
+      await expect(preference(id)).toBeEnabled()
+    }
+    const caption = settings.getByText(/^Включено /)
+    await expect(caption).toContainText('Включено 6 из')
+    await settings.getByRole('button', { name: 'Питание на сегодня выше' }).click()
+    await expect(settings.getByRole('status')).toHaveText('Порядок сохранён.')
+    await page.goto('/dashboard')
+    await expect(page.locator(dashboard).locator('[data-widget]:not([hidden]) > .widget-content > details > summary').first()).toHaveText(panelNames.nutrition)
+    await checkGaps(page, kept.length)
+    await capture(page, `dashboard-half-1440-${theme}`)
+    await page.goto('/settings')
+    await expect(preference(kept[0]!.id)).toBeEnabled()
+    for (const { id } of kept.slice(0, -1)) await preference(id).uncheck()
+    await expect(caption).toContainText('Включено 1 из')
+    await expect(preference(kept.at(-1)!.id)).toBeEnabled()
+    await page.goto('/dashboard')
+    await checkGaps(page, 1)
+    await capture(page, `dashboard-single-1440-${theme}`)
+    await page.goto('/settings')
+    await expect(preference(kept.at(-1)!.id)).toBeChecked()
+    await preference(kept.at(-1)!.id).uncheck()
+    await expect(caption).toContainText('Включено 0 из')
+    await expect(preference(kept.at(-1)!.id)).toBeEnabled()
+    await page.goto('/dashboard')
+    await checkGaps(page, 0)
+    await expect(page.getByRole('link', { name: 'Настроить панели' })).toBeVisible()
+    await page.getByRole('link', { name: 'Настроить панели' }).click()
+    await expect(preference('starter')).toBeEnabled()
+    await expect(preference('starter')).not.toBeChecked()
+    await preference('starter').check()
+    await expect(settings.getByRole('status')).toHaveText('Видимость сохранена.')
+    await expect(preference('starter')).toBeEnabled()
+    await page.goto('/dashboard')
+    await checkGaps(page, 1)
+    await expect(page.getByRole('link', { name: 'Открыть мастер настройки' })).toBeVisible()
+  })
+}
+
+test('повторное закрытие сохраняет незаписанный черновик питания', async ({ page }) => {
+  await seed(page, 'light', true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/nutrition')
+  const trigger = page.getByRole('button', { name: 'Настройки питания' })
+  await trigger.click()
+  await page.getByLabel('Ручная калорийность поддержания').check()
+  const field = page.getByLabel('Калорийность поддержания, ккал')
+  await field.fill('2601')
+  await trigger.click()
+  await expect(field).toBeHidden()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await trigger.press('Enter')
+  await expect(field).toHaveValue('2601')
+  await capture(page, 'nutrition-draft-390-light')
+})

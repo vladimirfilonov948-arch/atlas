@@ -1,0 +1,288 @@
+import { ArrowDown, ArrowUp } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { atlasRepository, newRecordId } from '../../data/repository'
+import { estimateWorkoutDuration, moveWorkoutItem, parseWorkoutDraft, workoutCategories } from '../../domain/workouts'
+import type { Exercise, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../../domain/workouts'
+import { Choices, Field, errorMessage, formNumber, formText } from '../formFields'
+import { durationLabel, prescriptionLabel } from './labels'
+import { CardioFields, ChecklistFields, readStages } from './WorkoutStagesFields'
+import { workoutStages } from '../../domain/workoutStages'
+import { catalogById, stageReference } from '../../domain/exerciseCatalog'
+import { ExercisePicker } from './ExercisePicker'
+import { PrescriptionFields, readPrescription } from './PrescriptionFields'
+
+interface Props {
+  template?: WorkoutTemplate
+  draft?: WorkoutDraft
+  saveDraft?: (draft: WorkoutDraft) => Promise<WorkoutTemplate>
+  exercises: Exercise[]
+  catalogSelection?: string[]
+  onClose: () => void
+  onSave: (saved: WorkoutTemplate, close: boolean) => void
+  onEditState: (dirty: boolean, busy: boolean) => void
+  requestExit: (action: () => void) => void
+}
+
+import { methods, methodNames } from '../../domain/trainingMethods'
+import type { Method } from '../../domain/trainingMethods'
+
+export function TemplateEditor({ template, draft, saveDraft, exercises, catalogSelection = [], onClose, onSave, onEditState, requestExit }: Props) {
+  const initial = template ?? draft
+  const [queue, setQueue] = useState(() => catalogSelection.filter((id) => catalogById.get(id)?.stage === 'strength'))
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [created, setCreated] = useState<Exercise[]>([])
+  const [creatingBusy, setCreatingBusy] = useState(false)
+  const [firstStages] = useState(() => {
+    const original = workoutStages(initial?.stages, initial?.warmupSeconds ?? 0)
+    const selected = catalogSelection.flatMap((id) => {
+      const row = catalogById.get(id)
+      return row ? stageReference(row) ?? [] : []
+    })
+    const checklist = (phase: 'warmup' | 'cooldown') => selected.filter((row) => row.stage === phase)
+      .map((reference) => ({ name: reference.name, reference, id: newRecordId(), kind: 'check' as const }))
+    return { ...original, warmup: [...original.warmup, ...checklist('warmup')].slice(0, 30),
+      cooldown: [...(original.cooldown ?? []), ...checklist('cooldown')].slice(0, 30),
+      chosenCardio: selected.find((row) => row.stage === 'cardio') }
+  })
+  const sourceId = queue[0]
+  const catalogExercise = sourceId ? catalogById.get(sourceId) : undefined
+  const [method,setMethod] = useState<Method | "">(initial?.defaultMethod ?? "")
+  const [items, setItems] = useState<WorkoutItem[]>(initial?.items ?? [])
+  const itemsRef = useRef(items)
+  const persisted = useRef(template)
+  const lock = useRef(false)
+  const [itemsDirty, setItemsDirty] = useState(false)
+  const [fieldsDirty, setFieldsDirty] = useState(catalogSelection.some((id) => catalogById.get(id)?.stage !== 'strength'))
+  const [itemDirty, setItemDirty] = useState(false)
+  const initialStages = firstStages
+  const templateForm = useRef<HTMLFormElement>(null)
+  const [stages, setStages] = useState<ReturnType<typeof workoutStages>>(initialStages)
+  function updateStages() {
+    setFieldsDirty(true)
+    requestAnimationFrame(() => {
+      if (!templateForm.current) return
+      try { setStages(readStages(new FormData(templateForm.current))) } catch { /* Incomplete input remains in the form. */ }
+    })
+  }
+  const [transition, setTransition] = useState(String(initial?.transitionSeconds ?? 60))
+  const [editingId, setEditingId] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const [itemError, setItemError] = useState<string>()
+  const itemEditor = useRef<HTMLDivElement>(null)
+  const library = new Map([...exercises, ...created].map((exercise) => [exercise.id, exercise]))
+  const available = [...library.values()].filter((exercise) => !exercise.archived && !catalogById.has(exercise.id))
+  const customExercise = sourceId ? library.get(sourceId) : undefined
+  const preparing = catalogExercise ?? customExercise
+  const dirty = itemsDirty || fieldsDirty || itemDirty || queue.length > 0
+  useLayoutEffect(() => onEditState(dirty, busy || creatingBusy), [dirty, busy, creatingBusy, onEditState])
+  const status = busy ? 'Сохранение' : error || itemError ? 'Ошибка сохранения'
+    : dirty ? 'Есть несохранённые изменения' : persisted.current ? 'Сохранено' : undefined
+  const editing = items.find((item) => item.id === editingId)
+  const duration = estimateWorkoutDuration({
+    warmupSeconds: 0,
+    transitionSeconds: Math.max(0, Number(transition)), items,
+    stages,
+  })
+
+  async function write(operation: () => Promise<WorkoutTemplate>, close: boolean) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError(undefined)
+    try {
+      const saved = await operation()
+      persisted.current = saved
+      setItemsDirty(false)
+      onSave(saved, close)
+    } catch (cause) {
+      setError(errorMessage(cause))
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (editing || queue.length || lock.current) return
+    const form = new FormData(event.currentTarget)
+    await write(() => {
+      const prepared = readStages(form)
+      const stages = prepared.warmup.length || prepared.cardio || prepared.cooldown?.length ? prepared : undefined
+      const draft = parseWorkoutDraft({
+        defaultMethod:method || undefined, name: formText(form, 'name'), category: formText(form, 'category'), notes: formText(form, 'notes'),
+        warmupSeconds: 0, transitionSeconds: formNumber(form, 'transitionSeconds'),
+        items: itemsRef.current, stages,
+      })
+      const previous = persisted.current
+      return saveDraft ? saveDraft(draft) : atlasRepository.saveTemplate(draft, previous?.id, previous)
+    }, true)
+  }
+
+  function updateItems(next: WorkoutItem[]) {
+    if (lock.current || next === itemsRef.current) return
+    itemsRef.current = next
+    setItems(next)
+    setItemsDirty(true)
+    const previous = persisted.current
+    if (previous) void write(() => atlasRepository.saveTemplateItems(previous.id, next, previous), false)
+  }
+
+  function addPosition(exerciseId: string, prescription: WorkoutItem['prescription']) {
+    updateItems([...itemsRef.current, { id: newRecordId(), exerciseId, prescription }])
+  }
+
+  function closeItem() {
+    setItemDirty(false)
+    setItemError(undefined)
+    setEditingId(undefined)
+  }
+
+  function saveItem(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault()
+    if (lock.current) return
+    try {
+      const prescription = readPrescription(new FormData(event.currentTarget))
+      updateItems(itemsRef.current.map((item) => item.id === id ? { ...item, prescription } : item))
+      closeItem()
+    } catch (cause) {
+      setItemError(errorMessage(cause))
+    }
+  }
+
+  function saveCatalogItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!sourceId || !preparing || lock.current || itemsRef.current.length >= 100) return
+    try {
+      const prescription = readPrescription(new FormData(event.currentTarget))
+      addPosition(sourceId, prescription)
+      nextCatalogItem()
+    } catch (cause) { setItemError(errorMessage(cause)) }
+  }
+  function nextCatalogItem() {
+    setItemError(undefined)
+    setItemDirty(false)
+    setQueue((current) => current.slice(1))
+  }
+
+  return (
+    <section className="surface calendar-panel workout-editor" aria-labelledby="template-editor">
+      <h2 id="template-editor">{template ? 'Редактировать шаблон' : 'Новый шаблон'}</h2>
+      {pickerOpen && <ExercisePicker exercises={available} limit={100 - items.length}
+        close={() => { if (!creatingBusy) { setItemDirty(false); setPickerOpen(false) } }}
+        choose={(ids) => {
+          setPickerOpen(false)
+          setQueue(ids)
+          requestAnimationFrame(() => itemEditor.current?.focus())
+        }}
+        create={(exercise, selected) => {
+          setCreated((old) => [...old, exercise])
+          setCreatingBusy(false)
+          setItemDirty(false)
+          setPickerOpen(false)
+          addPosition(exercise.id, exercise.prescription)
+          setQueue(selected)
+        }}
+        onEditState={(dirty, saving) => { setItemDirty(dirty); setCreatingBusy(saving) }} />}
+      {preparing && <div className="workout-item-editor" ref={itemEditor} tabIndex={-1}>
+        <h3>Параметры в шаблоне · {preparing.name}</h3>
+        <p className="data-description">Из каталога добавляется описание. Нагрузку для этой программы задай здесь.</p>
+        <form key={sourceId} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={saveCatalogItem}>
+          <fieldset disabled={busy}>
+            <PrescriptionFields compact initialMethod={method} {...(catalogExercise ? { source: catalogExercise, fixed: true } :
+              customExercise ? { value: customExercise.prescription } : {})} />
+            {itemError && <p className="storage-error" role="alert">{itemError}</p>}
+            <div className="data-actions">
+              <button className="data-button data-button-accent">Добавить в программу</button>
+              <button type="button" className="data-button" onClick={() => itemDirty ? requestExit(nextCatalogItem) : nextCatalogItem()}>Пропустить</button>
+            </div>
+          </fieldset>
+        </form>
+      </div>}
+      <form hidden={!!preparing || !!editing} ref={templateForm} className="atlas-form" onSubmit={(event) => void submit(event)}>
+        <fieldset disabled={busy || editing !== undefined || !!preparing}>
+          <details className="template-settings" open={!initial || undefined}><summary>Параметры программы</summary><div className="atlas-fields" onChange={() => setFieldsDirty(true)}>
+            <Field label="Название шаблона"><input name="name" maxLength={120} defaultValue={initial?.name} required /></Field>
+            <Field label="Категория"><Choices name="category" options={workoutCategories} defaultValue={initial?.category ?? 'upper'} /></Field>
+            <Field label="Переход между упражнениями, с"><input name="transitionSeconds" type="number" min={0} max={3600} required value={transition}
+              onChange={(event) => setTransition(event.currentTarget.value)} /></Field>
+          </div>
+          <details className="cycle-notes" onChange={() => setFieldsDirty(true)}>
+            <summary>Заметки к шаблону</summary><Field label="Заметки к шаблону"><textarea name="notes" rows={2} maxLength={4000} defaultValue={initial?.notes} /></Field>
+          </details></details>
+          <header className="template-overview"><h3>{initial?.name || 'Состав программы'}</h3><p>{items.length} упр. · {duration.workSets} раб. подх. · {durationLabel(duration.minSeconds,duration.maxSeconds)}</p></header>
+          <ChecklistFields phase="warmup" initial={initialStages.warmup} onChange={updateStages} />
+          <section className="workout-stage">
+            <h3>II. Силовая тренировка</h3>
+            <details><summary>Метод для программы</summary><Field label="Метод новых упражнений"><Choices value={method} options={{'':'Индивидуально',...methodNames}}
+              onChange={e=>{setFieldsDirty(true);setMethod(e.currentTarget.value as Method | '')}} /></Field>
+              {method && <><p>{methods[method].reps} повторений · {methods[method].rest} отдыха</p>
+                {items.length > 0 && <button className="data-button" type="button" onClick={()=>{
+                  const preset=methods[method]
+                  updateItems(items.map(item=>item.prescription.kind === 'timed' ? item : {...item,prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
+                    minReps:preset.minReps,maxReps:preset.maxReps,workSets:preset.workSets,restSeconds:preset.restSeconds,rir:preset.targetRir}}))
+                }}>Применить к силовым упражнениям шаблона</button>}</>}
+            </details>
+            <button className="data-button workout-add" type="button" disabled={items.length >= 100}
+              onClick={() => setPickerOpen(true)} >Добавить упражнение</button>
+            {items.length >= 100 && <p className="data-description">В шаблоне достигнут предел в 100 упражнений.</p>}
+            {items.length > 0 && <ol className="workout-order">
+              {items.map((item, index) => {
+                const exercise = library.get(item.exerciseId)
+                return (
+                  <li key={item.id} className="workout-order-item">
+                    <div>
+                      <strong>{index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}</strong>
+                      <p className="data-description">{prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
+                    </div>
+                    <div className="data-actions">
+                      <button type="button" className="data-button workout-arrow" disabled={index === 0}
+                        aria-label={`Переместить вверх: ${index + 1}`}
+                        onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, -1))}>
+                        <ArrowUp size={16} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="data-button workout-arrow" disabled={index === items.length - 1}
+                        aria-label={`Переместить вниз: ${index + 1}`}
+                        onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, 1))}>
+                        <ArrowDown size={16} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="data-button" disabled={editing !== undefined} onClick={() => {
+                        setItemError(undefined)
+                        setEditingId(item.id)
+                        requestAnimationFrame(() => itemEditor.current?.focus())
+                      }}>Параметры</button>
+                      <button type="button" className="data-button" onClick={() => updateItems(itemsRef.current.filter((entry) => entry.id !== item.id))}>Убрать</button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>}
+          </section>
+          <CardioFields initial={initialStages.cardio} selected={initialStages.chosenCardio} onChange={updateStages} />
+          <ChecklistFields phase="cooldown" initial={initialStages.cooldown} onChange={updateStages} />
+
+          <div className="data-actions">
+            <button className="data-button data-button-accent" disabled={editing !== undefined}>Сохранить шаблон</button>
+            <button className="data-button" type="button" onClick={onClose}>Отмена</button>
+          </div>
+        </fieldset>
+        {status && <p className="data-feedback" role="status">{status}</p>}
+        {error && <p className="storage-error" role="alert">{error}</p>}
+      </form>
+
+      {editing && <div className="workout-item-editor" ref={itemEditor} tabIndex={-1}>
+        <h3>Параметры в шаблоне · {library.get(editing.exerciseId)?.name ?? 'Упражнение'}</h3>
+        <form key={editing.id} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={(event) => saveItem(event, editing.id)}>
+          <PrescriptionFields compact value={editing.prescription} />
+          {itemError && <p className="storage-error" role="alert">{itemError}</p>}
+          <div className="data-actions">
+            <button className="data-button data-button-accent">Применить параметры</button>
+            <button className="data-button" type="button" onClick={() => itemDirty ? requestExit(closeItem) : closeItem()}>Отмена</button>
+          </div>
+        </form>
+      </div>}
+    </section>
+  )
+}

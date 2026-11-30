@@ -1,0 +1,1291 @@
+import { layoutSections, parseCardLayout, parseCardLayouts } from '../domain/cardLayouts'
+import type { CardLayout, CardLayouts, LayoutDevice, LayoutSection } from '../domain/cardLayouts'
+import { nutritionEvidence } from '../domain/nutritionEvidence'
+import { reviewedWeights, withWorkingWeight } from '../domain/sessionChanges'
+import { baseLoad, defaultPolicy, progressionBasis, progressionKey } from '../domain/progression'
+import { intakeKeys, parseCalories, parsePeriod, parseWater, parseWellness, publicWellness, wellnessDefaults } from '../domain/wellness'
+import type { CaloriesEntry, PeriodEntry, WaterEntry, WellnessSettings } from '../domain/wellness'
+import { buildStarterPlan, parseOnboarding, requiresManual, starterTemplates } from '../domain/starterPrograms'
+import type { Onboarding, ProgramId, StartAnswers } from '../domain/starterPrograms'
+import { parseActivityReference } from '../domain/exerciseMetadata'
+import type { ActivityReference } from '../domain/exerciseMetadata'
+import { catalogById } from '../domain/exerciseCatalog'
+import { defaultLibraryPreferences, parseLibraryPreferences, parseScenario } from '../domain/libraryPreferences'
+import type { HomePanel, LibraryPreferences, PeriodScenario } from '../domain/libraryPreferences'
+import { activeCycle, defaultMetrics, parseMeasurement, parseMeasurementMetric } from '../domain/measurements'
+import type { Measurement, MeasurementMetric } from '../domain/measurements'
+import { currentAdjustment, parseAdjustment } from '../domain/adaptation'
+import { calculateNutrition, defaultNutrition, parseNutritionSettings } from '../domain/nutrition'
+import type { NutritionSettings } from '../domain/nutrition'
+import type { ProgressionLoad, ProgressionPolicy } from '../domain/progression'
+import { ProgressionStore } from './progressionStore'
+import type { ProgressionDecision } from './progressionStore'
+import { dayNumber, dayString, isDate, todayDate } from '../domain/dates'
+import { canRun, generateSchedule, parsePlanned, parseSchedule, suggestedWorkout } from '../domain/schedule'
+import type { CycleSchedule, PlannedWorkout } from '../domain/schedule'
+import { presentPhases, workoutStages } from '../domain/workoutStages'
+import { createSession, weekAtDate, workoutDate } from '../domain/sessions'
+import type { WorkoutSession } from '../domain/sessions'
+import { parseWorkoutSession } from '../domain/sessionValidation'
+import { parseExerciseDraft, parsePrescription, parseWorkoutDraft } from '../domain/workouts'
+import type { Exercise, ExerciseDraft, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../domain/workouts'
+import { cycleWeeks, parseCycle, parsePlan, parseProfile } from '../domain/training'
+import { alignFutureWeeks } from '../domain/training'
+import type { AthleteProfile, CyclePlan, TrainingCycle, WeekType } from '../domain/training'
+import { liveQuery } from 'dexie'
+import { createBackup, validateBackup, withoutPeriods } from './backup'
+import type { AtlasBackup } from './backup'
+import { AtlasDatabase } from './database'
+import { AtlasDataError, isTheme } from './model'
+import type { AtlasData, Theme } from './model'
+
+export const legacyThemeKey = 'atlas.theme'
+const recoveryKey = 'before-import'
+
+export function newRecordId() {
+  // getRandomValues also works when Vite is opened over local HTTP on a phone.
+  return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
+class WorkoutRepositoryError extends AtlasDataError {}
+
+type LegacyStorage = Pick<Storage, 'getItem' | 'removeItem'>
+
+export class AtlasRepository {
+  private readonly progression: ProgressionStore
+  private initialization: Promise<void> | undefined
+
+  constructor(
+    private readonly db: AtlasDatabase,
+    private readonly legacyStorage?: () => LegacyStorage,
+  ) { this.progression = new ProgressionStore(db, newRecordId) }
+
+  private async migrateLegacyTheme() {
+    let storage: LegacyStorage | undefined
+    let theme: string | null | undefined
+    try {
+      storage = this.legacyStorage?.()
+      theme = storage?.getItem(legacyThemeKey)
+    } catch {
+      // On some origins Web Storage is unavailable even when IndexedDB works.
+      return
+    }
+    if (!storage || theme == null) return
+
+    const legacy = storage
+    await this.db.transaction('rw', this.db.settings, async () => {
+      // Re-read after acquiring the lock. Another tab may have migrated or reset it.
+      const value = legacy.getItem(legacyThemeKey)
+      if (isTheme(value) && !await this.db.settings.get('theme')) {
+        await this.db.settings.add({ key: 'theme', value })
+      }
+    })
+    legacy.removeItem(legacyThemeKey)
+  }
+
+  private initialize() {
+    this.initialization ??= this.migrateLegacyTheme().catch((error: unknown) => {
+      this.initialization = undefined
+      throw error
+    })
+    return this.initialization
+  }
+
+  private async run<T>(message: string, operation: () => Promise<T>): Promise<T> {
+    try {
+      await this.initialize()
+      return await operation()
+    } catch (cause) {
+      if (cause instanceof AtlasDataError) throw cause
+      throw new AtlasDataError(message, { cause })
+    }
+  }
+
+  private async readTheme(): Promise<AtlasData['settings']> {
+    const entry = await this.db.settings.get('theme')
+    if (!entry) return {}
+    if (!isTheme(entry.value)) throw new AtlasDataError('В базе повреждена настройка темы.')
+    return { theme: entry.value }
+  }
+
+  getSettings(): Promise<AtlasData['settings']> {
+    return this.run('Не удалось прочитать настройки.', async () => ({ ...await this.readTheme(), ...await this.readCardSettings() }))
+  }
+
+  watchTheme(onTheme: (theme: Theme) => void, onError: (error: AtlasDataError) => void) {
+    let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    const reportError = (cause: unknown) => {
+      if (!cancelled) onError(new AtlasDataError('Не удалось загрузить настройки из локальной базы.', { cause }))
+    }
+    void this.initialize().then(() => {
+      if (cancelled) return
+      const subscription = liveQuery(async (): Promise<{ theme: Theme } | { error: unknown }> => {
+        try {
+          return { theme: (await this.readTheme()).theme ?? 'system' }
+        } catch (error) {
+          // Dexie suppresses DatabaseClosedError from the live query error channel.
+          return { error }
+        }
+      }).subscribe({
+        next: (result) => {
+          if ('error' in result) reportError(result.error)
+          else onTheme(result.theme)
+        },
+        error: reportError,
+      })
+      unsubscribe = () => subscription.unsubscribe()
+    }).catch(reportError)
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }
+
+  private async readCardSettings(): Promise<{ cardLayouts?: CardLayouts }> {
+    const entry = await this.db.settings.get('card-layouts')
+    return entry ? { cardLayouts: parseCardLayouts(entry.value) } : {}
+  }
+
+  watchCardLayouts(onData: (layouts: CardLayouts) => void, onError: (error: unknown) => void) {
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    void this.initialize().then(() => {
+      if (!active) return
+      const subscription = liveQuery(async () => (await this.readCardSettings()).cardLayouts ?? {})
+        .subscribe({ next: onData, error: onError })
+      unsubscribe = () => subscription.unsubscribe()
+    }).catch(error => { if (active) onError(error) })
+    return () => { active = false; unsubscribe?.() }
+  }
+
+  saveCardLayout(section: LayoutSection, device: LayoutDevice, update: CardLayout | ((current: CardLayout) => CardLayout)) {
+    return this.run('Не удалось сохранить композицию.', () => this.db.transaction('rw', this.db.settings, async () => {
+      if (!Object.hasOwn(layoutSections, section) || (device !== 'mobile' && device !== 'desktop')) throw new Error('Неизвестная композиция.')
+      const { cardLayouts = {} } = await this.readCardSettings()
+      const devices = { ...cardLayouts[section] }
+      const items = typeof update === 'function' ? update(devices[device] ?? []) : update
+      if (items.length) devices[device] = parseCardLayout(items)
+      else delete devices[device]
+      if (Object.keys(devices).length) cardLayouts[section] = devices
+      else delete cardLayouts[section]
+      if (Object.keys(cardLayouts).length) await this.db.settings.put({ key: 'card-layouts', value: cardLayouts })
+      else await this.db.settings.delete('card-layouts')
+      return cardLayouts
+    }))
+  }
+
+  saveTheme(value: Theme): Promise<void> {
+    return this.run('Не удалось сохранить тему.', async () => {
+      if (!isTheme(value)) throw new AtlasDataError('Неизвестная тема.')
+      await this.db.settings.put({ key: 'theme', value })
+    })
+  }
+
+  private get dataTables() {
+    return [...this.wellnessTables, this.db.settings, this.db.libraryPreferences, this.db.measurements, this.db.measurementMetrics, this.db.nutritionAdjustments, this.db.nutrition, this.db.profiles, this.db.cycles, this.db.exercises, this.db.templates, this.db.sessions, this.db.planned, ...this.progression.tables]
+  }
+
+  private async readProfile(): Promise<AthleteProfile | undefined> {
+    const entry = await this.db.profiles.get('athlete')
+    return entry ? parseProfile(entry) : undefined
+  }
+
+  private get wellnessTables() {
+    return [this.db.wellness, this.db.periods, this.db.waterLog, this.db.caloriesLog]
+  }
+
+  private async readWellness() {
+    const [settings, periods, waterLog, caloriesLog] = await Promise.all([
+      this.db.wellness.get('wellness'), this.db.periods.toArray(), this.db.waterLog.toArray(), this.db.caloriesLog.toArray(),
+    ])
+    return { settings: settings ? parseWellness(settings) : undefined, periods, waterLog, caloriesLog }
+  }
+
+  watchWellness(onData: (data: Awaited<ReturnType<AtlasRepository['getWellness']>>) => void, onError: (cause: unknown) => void) {
+    const subscription = liveQuery(() => this.db.transaction('r', this.wellnessTables, () => this.readWellness()))
+      .subscribe({ next: (data) => onData({ ...data, settings: data.settings ?? wellnessDefaults }), error: onError })
+    return () => subscription.unsubscribe()
+  }
+
+  getWellness() {
+    return this.run('Не удалось загрузить учёт.', () => this.db.transaction('r', this.wellnessTables, async () => {
+      const data = await this.readWellness()
+      return { ...data, settings: data.settings ?? wellnessDefaults }
+    }))
+  }
+
+  saveWellness(changes: Partial<WellnessSettings>) {
+    return this.run('Не удалось сохранить настройки.', () => this.db.transaction('rw', this.db.wellness, async () => {
+      const saved = await this.db.wellness.get('wellness')
+      await this.db.wellness.put({ ...parseWellness({ ...saved, ...changes }), key: 'wellness' })
+    }))
+  }
+
+  noteHelp(section: string) {
+    return this.run('Не удалось сохранить подсказку.', () => this.db.transaction('rw', this.db.wellness, async () => {
+      const saved = parseWellness(await this.db.wellness.get('wellness') ?? {})
+      await this.db.wellness.put({ ...saved, helpSeen: [...new Set([...saved.helpSeen, section])], key: 'wellness' })
+    }))
+  }
+
+  savePeriod(input: Omit<PeriodEntry, 'id'> & { id?: string }) {
+    const entry = parsePeriod({ ...input, id: input.id ?? newRecordId() })
+    return this.run('Не удалось сохранить запись.', () => this.db.transaction('rw', this.db.periods, this.db.wellness, async () => {
+      if (!(await this.db.wellness.get('wellness'))?.periods) throw new WorkoutRepositoryError('Сначала включи учёт цикла.')
+      if (entry.start > todayDate() || (entry.end && entry.end > todayDate()) || (entry.checkedOn && entry.checkedOn > todayDate()))
+        throw new WorkoutRepositoryError('Укажи фактические даты до сегодняшнего дня включительно.')
+      await this.db.periods.put(entry)
+    }))
+  }
+
+  deletePeriod(id: string) { return this.run('Не удалось удалить запись.', () => this.db.periods.delete(id)) }
+
+  clearPeriods() {
+    return this.run('Не удалось удалить данные цикла.', () => this.db.transaction('rw', this.db.periods, this.db.wellness, this.db.recovery, async () => {
+      await this.db.periods.clear()
+      const settings = await this.db.wellness.get('wellness')
+      if (settings) await this.db.wellness.put({ ...publicWellness(settings), key: 'wellness' })
+      const recovery = await this.db.recovery.get(recoveryKey)
+      if (recovery) await this.db.recovery.put({ ...recovery, backup: withoutPeriods(recovery.backup) })
+    }))
+  }
+
+  saveWater(input: Omit<WaterEntry, 'id'> & { id?: string }) {
+    const entry = parseWater({ ...input, id: input.id ?? newRecordId() })
+    return this.run('Не удалось сохранить воду.', async () => {
+      if (entry.date > todayDate()) throw new WorkoutRepositoryError('Можно записать только уже выпитую воду.')
+      return this.db.transaction('rw',this.db.waterLog,async () => {
+        const old = input.id ? await this.db.waterLog.get(input.id) : undefined
+        return this.db.waterLog.put({...entry,...(old ? old.createdAt === undefined ? {} : {createdAt:old.createdAt} : {createdAt:Date.now()})})
+      })
+    })
+  }
+
+  deleteWater(id: string) { return this.run('Не удалось удалить запись воды.', () => this.db.waterLog.delete(id)) }
+
+  saveCalories(input: CaloriesEntry, operation: 'set' | 'add') {
+    const row = parseCalories(input)
+    return this.run('Не удалось сохранить калории.', () => this.db.transaction('rw', this.db.caloriesLog, async () => {
+      if (row.date > todayDate()) throw new WorkoutRepositoryError('Будущий день пока нельзя записать.')
+      const previous = await this.db.caloriesLog.get(row.date)
+      const next = { ...previous, ...row }
+      for (const key of intakeKeys) if (operation === 'add' && row[key] !== undefined) next[key] = row[key] + (previous?.[key] ?? 0)
+      await this.db.caloriesLog.put(parseCalories(next))
+    }))
+  }
+
+  replaceIntake(date: string, expected: CaloriesEntry | undefined, next?: CaloriesEntry) {
+    return this.run('Не удалось изменить дневной итог.', () => this.db.transaction('rw', this.db.caloriesLog, async () => {
+      const previous = await this.db.caloriesLog.get(date)
+      if (previous?.complete !== expected?.complete || intakeKeys.some(k => previous?.[k] !== expected?.[k]))
+        throw new Error('Запись изменилась. Проверь актуальные значения.')
+      if (date > todayDate() || next && next.date !== date) throw new Error('Проверь дату записи.')
+      if (next) await this.db.caloriesLog.put(parseCalories(next))
+      else await this.db.caloriesLog.delete(date)
+    }))
+  }
+
+  deleteCalories(date: string) { return this.run('Не удалось удалить запись калорий.', () => this.db.caloriesLog.delete(date)) }
+
+  private async readData(): Promise<AtlasData> {
+    const [settings, profile, cycles, exercises, templates, sessions, progressionStates, progressionRecords, progressionHistory, planned, nutrition, measurements, measurementMetrics, nutritionAdjustments, libraryPreferences, onboarding, wellness] = await Promise.all([
+      this.getSettings(), this.readProfile(), this.db.cycles.toArray(), this.db.exercises.toArray(), this.db.templates.toArray(), this.db.sessions.toArray(),
+      this.db.progressionStates.toArray(), this.db.progressionRecords.toArray(), this.db.progressionHistory.toArray(), this.db.planned.toArray(), this.db.nutrition.get('nutrition'), this.db.measurements.toArray(), this.db.measurementMetrics.toArray(), this.db.nutritionAdjustments.toArray(), this.db.libraryPreferences.get('library'), this.db.settings.get('onboarding'), this.readWellness(),
+    ])
+    return {
+      settings, ...(wellness.settings ? { wellness: wellness.settings } : {}),
+      ...(wellness.periods.length ? { periods: wellness.periods } : {}),
+      ...(wellness.waterLog.length ? { waterLog: wellness.waterLog } : {}),
+      ...(wellness.caloriesLog.length ? { caloriesLog: wellness.caloriesLog } : {}),
+      ...(onboarding?.key === 'onboarding' ? { onboarding: parseOnboarding(onboarding.value) } : {}), ...(libraryPreferences ? { libraryPreferences: parseLibraryPreferences(libraryPreferences) } : {}), ...(measurements.length ? { measurements } : {}), ...(measurementMetrics.length ? { measurementMetrics } : {}),
+      ...(nutritionAdjustments.length ? { nutritionAdjustments } : {}), ...(nutrition ? { nutrition: parseNutritionSettings(nutrition.value) } : {}), ...(planned.length ? { planned } : {}), ...(profile ? { profile } : {}), ...(cycles.length ? { cycles } : {}),
+      ...(exercises.length ? { exercises } : {}), ...(templates.length ? { templates } : {}), ...(sessions.length ? { sessions } : {}),
+      ...(progressionStates.length ? { progressionStates } : {}),
+      ...(progressionRecords.length ? { progressionRecords } : {}),
+      ...(progressionHistory.length ? { progressionHistory } : {}),
+    }
+  }
+
+  private get nutritionTables() {
+    return [this.db.wellness, this.db.caloriesLog, this.db.periods, this.db.nutrition, this.db.profiles, this.db.cycles, this.db.planned, this.db.sessions, this.db.measurements, this.db.nutritionAdjustments, this.db.libraryPreferences]
+  }
+
+  private readNutritionData() {
+    return this.db.transaction('r', this.nutritionTables, async () => {
+      // Start Dexie reads in the live-query scope, before awaiting legacy storage initialization.
+      const [saved, profile, cycles, planned, sessions, measurements, adjustments, library, wellness, caloriesLog, periods] = await Promise.all([
+        this.db.nutrition.get('nutrition'), this.readProfile(), this.db.cycles.toArray(),
+        this.db.planned.toArray(), this.db.sessions.toArray(), this.db.measurements.toArray(), this.db.nutritionAdjustments.toArray(), this.db.libraryPreferences.get('library'),
+        this.db.wellness.get('wellness'), this.db.caloriesLog.toArray(), this.db.periods.toArray(),
+      ])
+      const settings = saved ? parseNutritionSettings(saved.value) : defaultNutrition
+      return { settings: { ...settings, showOnHome: library?.panels.find(({ id }) => id === 'nutrition')?.visible ?? settings.showOnHome }, profile, cycles, planned, sessions, measurements, adjustments, wellness, caloriesLog, periods }
+    })
+  }
+
+  getNutritionData() {
+    return this.run('Не удалось загрузить данные питания.', () => this.readNutritionData())
+  }
+
+  watchNutrition(onData: (data: Awaited<ReturnType<AtlasRepository['getNutritionData']>>) => void, onError: (error: unknown) => void) {
+    const subscription = liveQuery(() => this.readNutritionData().then(
+      (data) => ({ data }),
+      (error: unknown) => ({ error }),
+    )).subscribe({
+      next: (result) => { if ('data' in result) onData(result.data); else onError(result.error) },
+      error: onError,
+    })
+    return () => subscription.unsubscribe()
+  }
+
+  saveNutrition(input: NutritionSettings) {
+    return this.run('Не удалось сохранить настройки питания.', () =>
+      this.db.transaction('rw', this.db.nutrition, this.db.libraryPreferences, async () => {
+        const value = parseNutritionSettings(input)
+        const preferences = await this.db.libraryPreferences.get('library')
+        await this.db.nutrition.put({ key: 'nutrition', value })
+        if (preferences && preferences.panels.find(({ id }) => id === 'nutrition')?.visible !== value.showOnHome) {
+          await this.db.libraryPreferences.put({ ...preferences,
+            panels: preferences.panels.map((panel) => panel.id === 'nutrition' ? { ...panel, visible: value.showOnHome } : panel) })
+        }
+      }))
+  }
+
+  resetNutrition() {
+    return this.run('Не удалось сбросить настройки питания.', () => this.db.nutrition.delete('nutrition'))
+  }
+
+  watchMeasurements(onData: (data: { measurements: Measurement[]; metrics: MeasurementMetric[]; cycles: TrainingCycle[]; profile?: AthleteProfile | undefined }) => void,
+    onError: (error: unknown) => void) {
+    const subscription = liveQuery(async () => {
+      const [measurements, metrics, cycles, profile] = await Promise.all([
+        this.db.measurements.toArray(), this.db.measurementMetrics.toArray(), this.db.cycles.toArray(), this.readProfile(),
+      ])
+      const saved = new Map(metrics.map((metric) => [metric.id, metric]))
+      return { measurements, metrics: [...defaultMetrics.map((metric) => saved.get(metric.id) ?? metric),
+        ...metrics.filter((metric) => !defaultMetrics.some(({ id }) => metric.id === id))], cycles, profile }
+    }).subscribe({ next: onData, error: onError })
+    return () => subscription.unsubscribe()
+  }
+
+  saveMeasurements(inputs: Array<Pick<Measurement, 'metric' | 'date' | 'value' | 'notes'> & { id?: string }>) {
+    return this.run('Не удалось сохранить замер.', () =>
+      this.db.transaction('rw', [this.db.measurements, this.db.measurementMetrics], async () => {
+        const rows = []
+        for (const input of inputs) {
+          const prior = input.id ? await this.db.measurements.get(input.id) : undefined
+          if (input.id && (!prior || prior.metric !== input.metric)) throw new Error('Замер уже изменён или удалён.')
+          if (input.metric !== 'weight' && !defaultMetrics.some(({ id }) => id === input.metric) && !await this.db.measurementMetrics.get(input.metric)) {
+            throw new Error('Показатель уже удалён.')
+          }
+          if (input.date > todayDate()) throw new Error('Замер можно записать за сегодня или прошедший день.')
+          rows.push(parseMeasurement({ ...input, id: input.id ?? newRecordId(), createdAt: prior?.createdAt ?? Date.now() }))
+        }
+        await this.db.measurements.bulkPut(rows)
+        return rows
+      }))
+  }
+
+  deleteMeasurement(id: string) {
+    return this.run('Не удалось удалить замер.', () => this.db.measurements.delete(id))
+  }
+
+  saveMeasurementMetric(input: Omit<MeasurementMetric, 'id'> & { id?: string }) {
+    return this.run('Не удалось сохранить показатель.', () =>
+      this.db.transaction('rw', [this.db.measurements, this.db.measurementMetrics], async () => {
+        const metric = parseMeasurementMetric({ ...input, id: input.id ?? newRecordId() })
+        const current = await this.db.measurementMetrics.get(metric.id)
+        if (current && current.unit !== metric.unit && await this.db.measurements.where('metric').equals(metric.id).count()) {
+          throw new Error('Для другой единицы измерения создай отдельный показатель.')
+        }
+        await this.db.measurementMetrics.put(metric)
+        return metric
+      }))
+  }
+
+  deleteMeasurementMetric(id: string) {
+    return this.run('Не удалось удалить показатель.', () =>
+      this.db.transaction('rw', [this.db.measurements, this.db.measurementMetrics], async () => {
+        if (defaultMetrics.some((metric) => metric.id === id)) throw new Error('Встроенный показатель можно скрыть.')
+        if (await this.db.measurements.where('metric').equals(id).count()) throw new Error('У показателя есть замеры. Его можно скрыть.')
+        await this.db.measurementMetrics.delete(id)
+      }))
+  }
+
+  saveNutritionAdjustment(cycleId: string, action: 'apply' | 'decline' | 'reverse', step = 100) {
+    return this.run('Не удалось сохранить решение по питанию.', () =>
+      this.db.transaction('rw', this.nutritionTables, async () => {
+        const data = await this.readNutritionData()
+        const today = todayDate()
+        const date = dayString(dayNumber(today) + 1)
+        const cycle = activeCycle(data.cycles, today)
+        const tomorrow = activeCycle(data.cycles, date)
+        if (!cycle || cycle.id !== cycleId || tomorrow?.id !== cycle.id) throw new WorkoutRepositoryError('Цикл уже закончился или изменился.')
+        const pending = data.adjustments.find((row) => row.cycleId === cycleId && row.cycleType === cycle.type && row.date === date)
+        if (action === 'reverse' && pending) {
+          await this.db.nutritionAdjustments.delete(pending.id)
+          return
+        }
+        if (pending) throw new WorkoutRepositoryError('Решение на эту дату уже сохранено.')
+        const report = nutritionEvidence({ ...data, today }, cycle, today)
+        const input = { ...data, today }
+        const before = calculateNutrition(input, date)
+        if ('problem' in before || before.day.calories === undefined) throw new WorkoutRepositoryError('Исходная цель сейчас недоступна.')
+        if (action !== 'reverse' && !report.direction) throw new WorkoutRepositoryError(report.message)
+        if (action === 'apply' && (!Number.isInteger(step) || step < 50 || step > 150)) throw new WorkoutRepositoryError('Шаг должен быть от 50 до 150 ккал.')
+        const current = currentAdjustment(data.adjustments, cycle, today)?.offset ?? 0
+        if (action === 'reverse' && !current) throw new WorkoutRepositoryError('Активной корректировки нет.')
+        const delta = action === 'apply' ? report.direction * step : action === 'reverse' ? -current : 0
+        const after = before.day.average + delta
+        const ceiling = Math.round(before.energy.maintenance * (cycle.type === 'bulk' ? 1.1 : 1))
+        const floor = Math.round(before.energy.maintenance * (cycle.type === 'cut' ? 0.85 : 1))
+        if (action === 'apply' && (after > ceiling || after < floor || Math.abs(current + delta) > 300 || before.day.goal.adjustment === 0)) {
+          throw new WorkoutRepositoryError('Этот шаг выходит за границы цели цикла. Сохрани прежние значения или выбери меньший шаг.')
+        }
+        const row = parseAdjustment({ id: newRecordId(), cycleId, cycleType: cycle.type, date, before: before.day.average,
+          after, offset: current + delta, reason: action === 'reverse' ? 'Пользователь вернул исходную цель.' : report.message,
+          kind: action === 'apply' ? 'applied' : action === 'decline' ? 'declined' : 'reversed' })
+        const validated = calculateNutrition({ ...input, adjustments: [...data.adjustments, row] }, date)
+        if ('problem' in validated || validated.day.calories === undefined || (action === 'apply' && validated.budget === undefined)) {
+          throw new WorkoutRepositoryError('С этим шагом не сходится безопасный расчёт калорий или БЖУ.')
+        }
+        await this.db.nutritionAdjustments.add(row)
+      }))
+  }
+
+  getStarterContext() {
+    return this.run('Не удалось загрузить настройку.', () => this.db.transaction('r', this.dataTables, async () => {
+      const [state, profile, savedNutrition, cycles, ...counts] = await Promise.all([
+        this.db.settings.get('onboarding'), this.readProfile(), this.db.nutrition.get('nutrition'), this.db.cycles.toArray(),
+        ...this.dataTables.filter((table) => table !== this.db.settings && table !== this.db.wellness).map((table) => table.count()),
+      ])
+      const onboarding = state?.key === 'onboarding' ? parseOnboarding(state.value) : undefined
+      const hadData = counts.some((count) => count > 0) || !!await this.db.settings.get('theme')
+      return { onboarding, profile, cycles, nutrition: savedNutrition?.value ?? defaultNutrition, hadData }
+    }))
+  }
+
+  saveOnboarding(input: Onboarding) {
+    return this.run('Не удалось сохранить анкету.', () =>
+      this.db.settings.put({ key: 'onboarding', value: parseOnboarding(input) }))
+  }
+
+  applyStarter(id: ProgramId, input: StartAnswers, copyOnly = false, allowOverlap = false) {
+    const answers = parseOnboarding({ step: 4, answers: input }).answers
+    return this.run('Не удалось применить программу.', () => this.db.transaction('rw', this.dataTables, async () => {
+      const profile = await this.readProfile()
+      const stored = await this.db.settings.get('onboarding')
+      const prior = stored?.key === 'onboarding' ? stored.value.answers : undefined
+      if (requiresManual(answers) || (profile?.age !== undefined && profile.age < 18) ||
+        (copyOnly && prior && requiresManual(prior))) throw new WorkoutRepositoryError('Для этих условий доступна ручная настройка.')
+      const today = todayDate()
+      const plan = copyOnly ? undefined : buildStarterPlan(id, answers, today,
+        (await this.db.nutrition.get('nutrition'))?.value ?? defaultNutrition, profile)
+      if (plan && !allowOverlap && !await this.db.cycles.get(plan.cycle.id) && (await this.db.cycles.toArray())
+        .some((cycle) => cycle.end >= plan.cycle.start && cycle.start <= plan.cycle.end)) {
+        throw new WorkoutRepositoryError('Подтверди создание отдельного цикла с пересекающимися датами.')
+      }
+      const templates = plan?.templates ?? starterTemplates(id, answers)
+      for (const template of templates) {
+        if (!await this.db.templates.get(template.id)) await this.persistTemplate(template, undefined, undefined, template.id)
+      }
+      let cycleId: string | undefined
+      if (plan) {
+        const saved = await this.db.cycles.get(plan.cycle.id)
+        if (!saved) {
+          await this.db.cycles.add(plan.cycle)
+          await this.reconcileSchedule(plan.cycle, plan.cycle.schedule!, today)
+        }
+        cycleId = plan.cycle.id
+        if (!profile && plan.profile) await this.db.profiles.add({ ...plan.profile, id: 'athlete' })
+        await this.db.settings.put({ key: 'onboarding', value: { step: 4, answers, program: id, dismissed: true } })
+      }
+      return { templateIds: templates.map(({ id }) => id), cycleId }
+    }))
+  }
+
+  setStarterWeights(templateId: string, values: Array<{ id: string; weight: number }>, removed: string[] = []) {
+    return this.run('Не удалось сохранить стартовые веса.', () => this.db.transaction('rw',
+      [this.db.templates, this.db.exercises, ...this.progression.tables], async () => {
+        const current = await this.db.templates.get(templateId)
+        if (!current?.pendingWeights?.length) throw new WorkoutRepositoryError('Начальные веса уже изменены.')
+        const weights = new Map(values.map((row) => [row.id, row.weight]))
+        const discard = new Set(removed)
+        const items = [...current.items]
+        const pending = [...current.pendingWeights].sort((a, b) => a.order - b.order)
+        let dropped = 0
+        for (const { id, exerciseId, order, prescription } of pending) {
+          if (discard.has(id)) { dropped++; continue }
+          const weight = weights.get(id)
+          if (weight === undefined) throw new WorkoutRepositoryError('Заполните вес или уберите позицию.')
+          items.splice(order - dropped, 0, { id, exerciseId, prescription: parsePrescription({ ...prescription, baseWeight: weight }) })
+        }
+        const { pendingWeights: _pending, ...base } = current
+        return this.persistTemplate(parseWorkoutDraft({ ...base, items }), current)
+      }))
+  }
+
+  getProfile() {
+    return this.run('Не удалось загрузить профиль.', () => this.readProfile())
+  }
+
+  async saveProfile(input: AthleteProfile): Promise<void> {
+    const profile = parseProfile(input)
+    return this.run('Не удалось сохранить профиль.', async () => {
+      await this.db.profiles.put({ ...profile, id: 'athlete' })
+    })
+  }
+
+  resetProfile(): Promise<void> {
+    return this.run('Не удалось сбросить профиль.', () => this.db.profiles.delete('athlete'))
+  }
+
+  getCycles() {
+    return this.run('Не удалось загрузить тренировочные циклы.', async () => {
+      const cycles = await this.db.cycles.toArray()
+      return cycles.sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name, 'ru'))
+    })
+  }
+
+  async saveCycle(input: CyclePlan, id?: string): Promise<TrainingCycle> {
+    const plan = parsePlan(input)
+    return this.run('Не удалось сохранить цикл.', () =>
+      this.db.transaction('rw', [this.db.cycles, this.db.planned, this.db.templates], async () => {
+        const previous = id === undefined ? undefined : await this.db.cycles.get(id)
+        if (id !== undefined && !previous) throw new Error('Цикл удалён в другой вкладке.')
+        const overrides = previous?.overrides ?? {}
+        // Keep dated overrides, including weeks outside the updated range.
+        const schedule = plan.schedule ?? previous?.schedule
+        const changed = previous && (previous.start !== plan.start || previous.end !== plan.end ||
+          previous.startWeight !== plan.startWeight || previous.targetWeight !== plan.targetWeight)
+        const baseline = previous?.baseline ?? (changed && previous?.startWeight !== undefined && previous.targetWeight !== undefined ? {
+          start: previous.start, end: previous.end, startWeight: previous.startWeight, targetWeight: previous.targetWeight,
+        } : undefined)
+        const cycle = { ...plan, ...(previous?.alignedFrom ? { alignedFrom: previous.alignedFrom } : {}),
+          weekMode: previous ? previous.weekMode ?? 'calendar' as const : plan.weekMode ?? 'start' as const, id: id ?? newRecordId(), overrides, ...(baseline ? { baseline } : {}), ...(schedule ? { schedule } : {}) }
+        if (cycle.schedule) {
+          const first = cycle.schedule.first < cycle.start ? cycle.start : cycle.schedule.first > cycle.end ? cycle.end : cycle.schedule.first
+          cycle.schedule = { ...cycle.schedule, first }
+          await this.reconcileSchedule(cycle, cycle.schedule)
+        }
+        await this.db.cycles.put(parseCycle(cycle))
+        return cycle
+      }),
+    )
+  }
+
+  alignCycle(expected: TrainingCycle) {
+    return this.run('Не удалось изменить границы недель.', () => this.db.transaction('rw',this.db.cycles,async () => {
+      const current = await this.db.cycles.get(expected.id)
+      if (!current || JSON.stringify(current) !== JSON.stringify(expected)) throw new Error('Цикл изменился. Обнови предпросмотр.')
+      await this.db.cycles.put(alignFutureWeeks(current,todayDate()))
+    }))
+  }
+
+  setWeekType(id: string, date: string, type: WeekType | undefined): Promise<void> {
+    return this.run('Не удалось сохранить тип недели. Проверьте, что неделя входит в цикл.', () =>
+      this.db.transaction('rw', this.db.cycles, async () => {
+        const current = await this.db.cycles.get(id)
+        if (!current || !cycleWeeks(current).some((week) => week.monday === date)) {
+          throw new Error('Неделя отсутствует в цикле.')
+        }
+        const overrides = { ...current.overrides }
+        if (type === undefined) delete overrides[date]
+        else overrides[date] = type
+        await this.db.cycles.put(parseCycle({ ...current, overrides }))
+      }),
+    )
+  }
+
+  deleteCycle(id: string): Promise<void> {
+    return this.run('Не удалось удалить цикл.', () =>
+      this.db.transaction('rw', this.db.cycles, this.db.planned, async () => {
+        const rows = await this.db.planned.where('cycleId').equals(id).toArray()
+        for (const row of rows) {
+          if (row.sessionId) {
+            const { cycleId: _cycle, ...remaining } = row
+            await this.db.planned.put(remaining)
+          } else await this.db.planned.delete(row.id)
+        }
+        await this.db.cycles.delete(id)
+      }))
+  }
+
+  private async readLibraryPreferences() {
+    const saved = await this.db.libraryPreferences.get('library')
+    if (saved) return parseLibraryPreferences(saved)
+    const nutrition = await this.db.nutrition.get('nutrition')
+    return nutrition?.value.showOnHome === false ? { ...defaultLibraryPreferences,
+      panels: defaultLibraryPreferences.panels.map((panel) => panel.id === 'nutrition' ? { ...panel, visible: false } : panel),
+    } : defaultLibraryPreferences
+  }
+
+  watchLibraryPreferences(onData: (data: LibraryPreferences) => void, onError: (error: unknown) => void) {
+    const subscription = liveQuery(() => this.readLibraryPreferences()).subscribe({ next: onData, error: onError })
+    return () => subscription.unsubscribe()
+  }
+
+  private changeLibraryPreferences(change: (current: LibraryPreferences) => LibraryPreferences) {
+    return this.run('Не удалось сохранить настройки библиотеки.', () => this.db.transaction('rw', this.db.libraryPreferences, this.db.nutrition, async () => {
+      const next = parseLibraryPreferences(change(await this.readLibraryPreferences()))
+      await this.db.libraryPreferences.put({ key: 'library', ...next })
+      return next
+    }))
+  }
+
+  savePeriodScenario(input: Omit<PeriodScenario, 'id'>, id?: string) {
+    const scenario = parseScenario({ ...input, id: id ?? newRecordId() })
+    return this.changeLibraryPreferences((current) => {
+      if (id && !current.scenarios.some((item) => item.id === id)) throw new Error('Сценарий уже удалён.')
+      return { ...current, scenarios: id ? current.scenarios.map((item) => item.id === id ? scenario : item) : [...current.scenarios, scenario] }
+    })
+  }
+
+  deletePeriodScenario(id: string) {
+    return this.changeLibraryPreferences((current) => ({ ...current, scenarios: current.scenarios.filter((item) => item.id !== id) }))
+  }
+
+  saveActivity(input: Omit<ActivityReference, 'id'>, id?: string) {
+    const item = parseActivityReference({ ...input, id: id ?? newRecordId() })
+    return this.changeLibraryPreferences((current) => {
+      if (id && !current.activities.some((entry) => entry.id === id)) throw new Error('Активность уже удалена.')
+      return { ...current, activities: id ? current.activities.map((entry) => entry.id === id ? item : entry) : [...current.activities, item] }
+    })
+  }
+
+  deleteActivity(id: string) {
+    return this.changeLibraryPreferences((current) => ({ ...current, activities: current.activities.filter((item) => item.id !== id) }))
+  }
+
+  setCatalogHidden(id: string, hidden: boolean) {
+    if (!catalogById.has(id)) throw new Error('Упражнение отсутствует в каталоге.')
+    return this.changeLibraryPreferences((current) => ({
+      ...current, hiddenCatalog: hidden ? [...new Set([...current.hiddenCatalog, id])] : current.hiddenCatalog.filter((item) => item !== id),
+    }))
+  }
+
+  saveHomePanels(panels: HomePanel[]) {
+    return this.changeLibraryPreferences((current) => ({ ...current, panels }))
+  }
+
+  getWorkoutLibrary() {
+    return this.run('Не удалось загрузить тренировки.', () =>
+      this.db.transaction('r', this.db.exercises, this.db.templates, async () => {
+        const [exercises, templates] = await Promise.all([this.db.exercises.toArray(), this.db.templates.toArray()])
+        const byName = (a: Exercise | WorkoutTemplate, b: Exercise | WorkoutTemplate) => a.name.localeCompare(b.name, 'ru')
+        return { exercises: exercises.sort(byName), templates: templates.sort(byName) }
+      }),
+    )
+  }
+
+  async saveExercise(input: ExerciseDraft, id?: string): Promise<Exercise> {
+    const draft = parseExerciseDraft(input)
+    return this.run('Не удалось сохранить упражнение.', () =>
+      this.db.transaction('rw', this.db.exercises, async () => {
+        const current = id === undefined ? undefined : await this.db.exercises.get(id)
+        if (id !== undefined && !current) throw new WorkoutRepositoryError('Упражнение уже удалено.')
+        const exercise = { ...draft, id: id ?? newRecordId(), archived: current?.archived ?? false }
+        await this.db.exercises.put(exercise)
+        return exercise
+      }),
+    )
+  }
+
+  setExerciseArchived(id: string, archived: boolean): Promise<void> {
+    return this.run('Не удалось изменить состояние упражнения.', async () => {
+      if (!await this.db.exercises.update(id, { archived })) throw new WorkoutRepositoryError('Упражнение уже удалено.')
+    })
+  }
+
+  deleteExercise(id: string, confirmedTemplateIds: string[] = []): Promise<void> {
+    return this.run('Не удалось удалить упражнение.', () =>
+      this.db.transaction('rw', [this.db.exercises, this.db.templates, this.db.planned, ...this.progression.tables], async () => {
+        const linked = await this.db.templates.filter((template) => template.items.some((item) => item.exerciseId === id)).toArray()
+        if (linked.some((template) => !confirmedTemplateIds.includes(template.id))) {
+          throw new WorkoutRepositoryError('Упражнение используется в шаблонах. Откройте окно удаления заново, чтобы проверить список.')
+        }
+        for (const template of linked) {
+          const next = { ...template, items: template.items.filter((item) => item.exerciseId !== id) }
+          await this.progression.templateChanged(template, next)
+          await this.db.templates.put(next)
+        }
+        await this.db.planned.filter((row) => row.status === 'planned' && !!row.extras?.includes(id)).modify((row) => {
+          row.extras = row.extras!.filter((entry) => entry !== id)
+          if (!row.extras.length) delete row.extras
+        })
+        await this.db.exercises.delete(id)
+      }),
+    )
+  }
+
+  deleteTemplate(id: string, replacement?: string): Promise<void> {
+    return this.run('Не удалось удалить шаблон.', () =>
+      this.db.transaction('rw', [this.db.templates, this.db.cycles, this.db.planned, ...this.progression.tables], async () => {
+        if (replacement && (replacement === id || !await this.db.templates.get(replacement))) {
+          throw new WorkoutRepositoryError('Выберите существующий шаблон для замены.')
+        }
+        const rows = await this.db.planned.where('templateId').equals(id).toArray()
+        for (const row of rows) {
+          if (row.status !== 'planned') continue
+          const { positions: _positions, extras: _extras, ...plan } = row
+          await this.db.planned.put(replacement ? { ...plan, templateId: replacement, manual: true }
+            : { ...plan, status: 'cancelled', manual: true, hidden: true })
+        }
+        const cycles = await this.db.cycles.toArray()
+        for (const cycle of cycles) {
+          if (!cycle.schedule?.templates.includes(id)) continue
+          const templates = cycle.schedule.templates.flatMap((templateId) => templateId === id ? replacement ? [replacement] : [] : [templateId])
+          const { schedule, ...current } = cycle
+          await this.db.cycles.put(templates.length ? { ...current, schedule: { ...schedule, templates } } : current)
+        }
+        const previous = await this.db.templates.get(id)
+        if (previous) await this.progression.templateChanged(previous)
+        await this.db.templates.delete(id)
+      }),
+    )
+  }
+
+  private async persistTemplate(
+    draft: WorkoutDraft, current: WorkoutTemplate | undefined, expected?: WorkoutDraft, id?: string,
+  ): Promise<WorkoutTemplate> {
+    if (expected && JSON.stringify(current && parseWorkoutDraft(current)) !== JSON.stringify(parseWorkoutDraft(expected))) {
+      throw new WorkoutRepositoryError('Шаблон изменился в другом окне. Откройте его заново, чтобы избежать перезаписи.')
+    }
+    const retained = new Map(current?.items.map((item) => [item.id, item.exerciseId]))
+    const exercises = await this.db.exercises.bulkGet(draft.items.map((item) => item.exerciseId))
+    for (const [index, item] of draft.items.entries()) {
+      const exercise = exercises[index]
+      const source = catalogById.get(item.exerciseId)
+      if (!exercise && source?.stage === 'strength') {
+        const pending = await this.db.exercises.get(source.id)
+        if (!pending) await this.db.exercises.add({ ...parseExerciseDraft({ ...source, prescription: item.prescription }),
+          id: source.id, archived: false })
+        continue
+      }
+      if (!exercise) throw new WorkoutRepositoryError('В шаблоне есть удалённое упражнение. Уберите его из списка.')
+      if (exercise.archived && retained.get(item.id) !== item.exerciseId) {
+        throw new WorkoutRepositoryError('Архивное упражнение нельзя добавить в шаблон.')
+      }
+    }
+    const template = { ...draft, id: current?.id ?? id ?? newRecordId() }
+    if (current) await this.progression.templateChanged(current, template)
+    await this.db.templates.put(template)
+    return template
+  }
+
+  async saveTemplate(input: WorkoutDraft, id?: string, expected?: WorkoutDraft): Promise<WorkoutTemplate> {
+    const draft = parseWorkoutDraft(input)
+    return this.run('Не удалось сохранить шаблон.', () =>
+      this.db.transaction('rw', [this.db.exercises, this.db.templates, ...this.progression.tables], async () => {
+        const current = id === undefined ? undefined : await this.db.templates.get(id)
+        if (id !== undefined && !current) throw new WorkoutRepositoryError('Шаблон уже удалён.')
+        return this.persistTemplate(draft, current, expected)
+      }),
+    )
+  }
+
+  saveTemplateItems(id: string, items: WorkoutItem[], expected: WorkoutDraft): Promise<WorkoutTemplate> {
+    return this.run('Не удалось сохранить состав шаблона.', () =>
+      this.db.transaction('rw', [this.db.exercises, this.db.templates, ...this.progression.tables], async () => {
+        const current = await this.db.templates.get(id)
+        if (!current) throw new WorkoutRepositoryError('Шаблон уже удалён.')
+        return this.persistTemplate(parseWorkoutDraft({ ...current, items }), current, expected)
+      }),
+    )
+  }
+
+  copyTemplate(id: string): Promise<WorkoutTemplate> {
+    return this.run('Не удалось скопировать шаблон.', () =>
+      this.db.transaction('rw', this.db.templates, async () => {
+        const current = await this.db.templates.get(id)
+        if (!current) throw new WorkoutRepositoryError('Шаблон уже удалён.')
+        const copy = {
+          ...current, id: newRecordId(), name: `${current.name.slice(0, 112)} (копия)`,
+          items: current.items.map((item) => ({ ...item, id: newRecordId() })),
+        }
+        await this.db.templates.add(copy)
+        return copy
+      }),
+    )
+  }
+
+  getActiveSession() {
+    return this.run('Не удалось прочитать активную тренировку.', () => this.db.sessions.get({ activeKey: 'current' }))
+  }
+
+  getSession(id: string) {
+    return this.run('Не удалось прочитать тренировку.', () => this.db.sessions.get(id))
+  }
+
+  getSessionHistory() {
+    return this.run('Не удалось загрузить историю.', async () => {
+      const entries = await this.db.sessions.filter((session) => session.endedAt !== null).toArray()
+      return entries.sort((a, b) => workoutDate(b).localeCompare(workoutDate(a)) || b.startedAt - a.startedAt || a.id.localeCompare(b.id))
+    })
+  }
+
+  getScheduleData() {
+    return this.run('Не удалось прочитать расписание.', () =>
+      this.db.transaction('r', [this.db.planned, this.db.templates, this.db.exercises, this.db.cycles, this.db.sessions], async () => {
+        const [allPlans, templates, exercises, cycles, sessions] = await Promise.all([
+          this.db.planned.toArray(), this.db.templates.toArray(),
+          this.db.exercises.toArray(), this.db.cycles.toArray(), this.db.sessions.toArray(),
+        ])
+        return { planned: allPlans.filter((row) => !row.hidden), allPlans, templates, exercises, cycles, sessions }
+      }))
+  }
+
+  watchSchedule(onData: (data: Awaited<ReturnType<AtlasRepository['getScheduleData']>>) => void, onError: (error: unknown) => void) {
+    const subscription = liveQuery(() => this.getScheduleData()).subscribe({ next: onData, error: onError })
+    return () => subscription.unsubscribe()
+  }
+
+  private async reconcileSchedule(cycle: TrainingCycle, settings: CycleSchedule, today = todayDate()) {
+    const templates = await this.db.templates.toArray()
+    if (!settings.rotation && settings.templates.some((id) => !templates.some((template) => template.id === id && canRun(template)))) {
+      throw new WorkoutRepositoryError('Для расписания нужны существующие непустые шаблоны.')
+    }
+    const existing = await this.db.planned.where('cycleId').equals(cycle.id).toArray()
+    const protectedRows = existing.filter((row) => row.manual || row.trialWeights || row.status !== 'planned' || row.date < today)
+    const ids = new Set(protectedRows.map((row) => row.id))
+    const proposals = generateSchedule(cycle, settings, today, templates)
+    const byId = new Map(proposals.map((row) => [row.id, row.date]))
+    const existingById = new Map(existing.map((row) => [row.id, row]))
+    const occupied = new Map<string, number>()
+    for (const row of protectedRows) {
+      if (!row.hidden && row.source === 'automatic' && byId.get(row.id) !== row.date) {
+        occupied.set(row.date, (occupied.get(row.date) ?? 0) + 1)
+      }
+    }
+    const generated = proposals.filter((row) => {
+      if (ids.has(row.id)) return false
+      if (existingById.get(row.id)?.date === row.date) return true
+      const count = occupied.get(row.date) ?? 0
+      if (!count) return true
+      occupied.set(row.date, count - 1)
+      return false
+    })
+    const generatedIds = new Set(generated.map((row) => row.id))
+    await this.db.planned.bulkDelete(existing.filter((row) => !ids.has(row.id) && !generatedIds.has(row.id)).map((row) => row.id))
+    await this.db.planned.bulkPut(generated)
+  }
+
+  saveSchedule(cycleId: string, input: CycleSchedule, frequency?: number): Promise<void> {
+    return this.run('Не удалось сохранить расписание.', () =>
+      this.db.transaction('rw', [this.db.cycles, this.db.planned, this.db.templates], async () => {
+        const cycle = await this.db.cycles.get(cycleId)
+        const schedule = parseSchedule(input)
+        if (!cycle || schedule.first < cycle.start || schedule.first > cycle.end) {
+          throw new WorkoutRepositoryError('Первая тренировка должна входить в даты цикла.')
+        }
+        const updated = parseCycle({ ...cycle, frequency: frequency ?? cycle.frequency, schedule })
+        await this.reconcileSchedule(updated, schedule)
+        await this.db.cycles.put(updated)
+      }))
+  }
+
+  savePlanned(input: Pick<PlannedWorkout, 'date' | 'cycleId' | 'templateId' | 'positions' | 'extras'>, expected?: PlannedWorkout,
+    options: { allowSameDay?: boolean; requestId?: string; shiftFuture?: boolean; reuseSame?: boolean; refreshRotation?: boolean } = {}) {
+    return this.run('Не удалось сохранить занятие.', () =>
+      this.db.transaction('rw', [this.db.cycles, this.db.planned, this.db.templates, this.db.exercises], async () => {
+        const retry = !expected && options.requestId ? await this.db.planned.get(options.requestId) : undefined
+        if (retry && !retry.hidden && retry.templateId === input.templateId && retry.date === input.date && retry.cycleId === input.cycleId) return retry
+        if (retry) throw new WorkoutRepositoryError('Это предложение уже обработано.')
+        const previous = expected && await this.db.planned.get(expected.id)
+        if (expected && (!previous || JSON.stringify(previous) !== JSON.stringify(expected) || previous.status !== 'planned')) {
+          throw new WorkoutRepositoryError('Запись изменилась. Откройте расписание заново.')
+        }
+        const template = await this.db.templates.get(input.templateId)
+        const cycle = input.cycleId ? await this.db.cycles.get(input.cycleId) : undefined
+        if (input.cycleId && (!cycle || input.date < cycle.start || input.date > cycle.end)) {
+          throw new WorkoutRepositoryError('Дата должна входить в тренировочный цикл.')
+        }
+        const extras = await this.db.exercises.bulkGet(input.extras ?? [])
+        if (extras.some((item) => !item) || (input.positions?.length ?? template?.items.length ?? 0) + extras.length > 100) {
+          throw new WorkoutRepositoryError('Проверьте дополнительные упражнения. Допустимо до 100 упражнений в занятии.')
+        }
+        if (!template || (input.positions?.some((id) => !template.items.some((item) => item.id === id))) ||
+          !presentPhases(workoutStages(template.stages, template.warmupSeconds), Boolean((input.positions?.length ?? template.items.length) + extras.length)).length) {
+          throw new WorkoutRepositoryError('Выберите непустую программу.')
+        }
+        const clash = await this.db.planned.filter((row) => row.date === input.date && row.cycleId === input.cycleId &&
+          row.id !== previous?.id && !row.hidden && (row.status === 'planned' || row.status === 'active') &&
+          (input.cycleId !== undefined || row.templateId === input.templateId)).first()
+        if (clash && !previous && options.reuseSame && clash.templateId === input.templateId) return clash
+        if (clash && !options.allowSameDay) throw new WorkoutRepositoryError('На эту дату уже есть занятие. Если это отдельная тренировка, подтвердите добавление второго занятия.')
+        const plan = parsePlanned({ ...(previous?.templateId === input.templateId && previous?.trialWeights?.positions.some(({ id }) => !input.positions || input.positions.includes(id)) ? {
+          trialWeights: { ...previous.trialWeights, positions: previous.trialWeights.positions.filter(({ id }) => !input.positions || input.positions.includes(id)) },
+        } : {}), ...input, id: previous?.id ?? options.requestId ?? newRecordId(), status: 'planned',
+          source: previous?.source ?? (options.requestId?.startsWith('auto:') ? 'automatic' : 'manual'), manual: true })
+        await this.db.planned.put(plan)
+        if (previous && cycle && options.shiftFuture) await this.shiftFuturePlans(cycle, previous, plan.date)
+        if (cycle?.schedule?.rotation && options.refreshRotation) await this.reconcileSchedule(cycle, cycle.schedule)
+        return plan
+      }))
+  }
+
+  private async shiftFuturePlans(cycle: TrainingCycle, moved: PlannedWorkout, destination: string) {
+    const delta = dayNumber(destination) - dayNumber(moved.date)
+    if (!delta || destination < cycle.start || destination > cycle.end) return
+    const rows = await this.db.planned.where('cycleId').equals(cycle.id).toArray()
+    const occupied = new Map<string, number>()
+    for (const row of rows) occupied.set(row.date, (occupied.get(row.date) ?? 0) + 1)
+    const threshold = moved.date > todayDate() ? moved.date : todayDate()
+    const candidates = rows.filter((row) => row.date > threshold && row.source === 'automatic' && !row.manual && row.status === 'planned' && row.id !== moved.id)
+      .sort((a, b) => delta > 0 ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
+    for (const row of candidates) {
+      const date = dayString(dayNumber(row.date) + delta)
+      if (date < todayDate() || date < cycle.start || date > cycle.end || occupied.get(date)) continue
+      occupied.set(row.date, (occupied.get(row.date) ?? 1) - 1)
+      occupied.set(date, 1)
+      // The user approved moving these dates. Preserve them on the next generation.
+      await this.db.planned.put({ ...row, date, manual: true })
+    }
+  }
+
+  confirmNextWorkout(sessionId: string, cycleId: string, date: string, templateId: string, expected?: PlannedWorkout, requestId?: string) {
+    if (expected && expected.date === date && expected.templateId === templateId) {
+      return this.run('Не удалось подтвердить занятие.', async () => {
+        const row = await this.db.planned.get(expected.id)
+        if (!row || row.status !== 'planned' || row.date !== date || row.templateId !== templateId) {
+          throw new WorkoutRepositoryError('Расписание изменилось. Откройте предложение заново.')
+        }
+        return row
+      })
+    }
+    const preserve = expected?.templateId === templateId
+    return this.savePlanned({ cycleId, date, templateId,
+      ...(preserve && expected.positions ? { positions: expected.positions } : {}),
+      ...(preserve && expected.extras ? { extras: expected.extras } : {}),
+    }, expected, { requestId: requestId ?? 'next:' + sessionId, reuseSame: true, refreshRotation: !expected })
+  }
+
+  async nextWorkoutFor(session: WorkoutSession) {
+    const data = await this.getScheduleData()
+    const linked = data.planned.find((plan) => plan.sessionId === session.id)
+    const date = workoutDate(session)
+    const today = todayDate()
+    const cycle = data.cycles.find((item) => item.id === (linked?.cycleId ?? session.week?.cycleId))
+      ?? data.cycles.filter((item) => item.start <= date && date <= item.end).sort((a, b) => b.start.localeCompare(a.start))[0]
+    if (!cycle || cycle.end < today) return { ...data, cycle, suggestion: undefined }
+    return { ...data, cycle, suggestion: suggestedWorkout(cycle, session, data.allPlans, data.templates, today) }
+  }
+
+  saveWorkoutDraftWithExercises(input: WorkoutDraft, additions: Exercise[]): Promise<WorkoutTemplate> {
+    const draft = parseWorkoutDraft(input)
+    return this.run('Не удалось сохранить заготовку.', () =>
+      this.db.transaction('rw', this.db.exercises, this.db.templates, async () => {
+        const used = new Set(draft.items.map((item) => item.exerciseId))
+        for (const exercise of additions.filter((item) => used.has(item.id))) {
+          const saved = await this.db.exercises.get(exercise.id)
+          if (!saved) await this.db.exercises.add({ ...parseExerciseDraft(exercise), id: exercise.id, archived: false })
+        }
+        return this.persistTemplate(draft, undefined)
+      }))
+  }
+
+  updatePlannedStatus(expected: PlannedWorkout, action: 'skipped' | 'cancelled' | 'delete') {
+    return this.run('Не удалось изменить расписание.', () =>
+      this.db.transaction('rw', this.db.planned, async () => {
+        const current = await this.db.planned.get(expected.id)
+        if (!current || current.sessionId || JSON.stringify(current) !== JSON.stringify(expected)) {
+          throw new WorkoutRepositoryError('Запись изменилась или связана с результатом.')
+        }
+        if (action === 'delete' && current.source === 'manual') await this.db.planned.delete(current.id)
+        else await this.db.planned.put({ ...current, manual: true, status: action === 'delete' ? 'cancelled' : action,
+          ...(action === 'delete' ? { hidden: true } : {}) })
+      }))
+  }
+
+  private async resolvePlan(template: WorkoutTemplate, now: number, guided: boolean, date: string | undefined, plan?: PlannedWorkout, preview = false) {
+    if (template.pendingWeights?.length) {
+      throw new WorkoutRepositoryError('Укажите стартовые веса в разделе «Тренировки».')
+    }
+    const original = plan?.positions ? plan.positions.flatMap((id) => template.items.filter((item) => item.id === id)) : template.items
+    const [library, cycles, states, extraExercises] = await Promise.all([
+      this.db.exercises.bulkGet(original.map((entry) => entry.exerciseId)),
+      plan?.cycleId ? this.db.cycles.get(plan.cycleId).then((cycle) => cycle ? [cycle] : []) : this.db.cycles.toArray(),
+      this.db.progressionStates.where('templateId').equals(template.id).toArray(),
+      this.db.exercises.bulkGet(plan?.extras ?? []),
+    ])
+    const extraIds = extraExercises.filter((exercise) => exercise !== undefined)
+    const positions = new Set(template.items.map(({ id }) => id))
+    const items = [...original, ...extraIds.map((exercise, index) => {
+      let id = `extra-${index}`
+      while (positions.has(id)) id = '_' + id
+      return { id, exerciseId: exercise.id, prescription: exercise.prescription }
+    })]
+    const phases = presentPhases(workoutStages(template.stages, template.warmupSeconds), !!items.length)
+    if (!phases.length) throw new WorkoutRepositoryError('Добавьте хотя бы один этап тренировки.')
+    let index = 0
+    const makeId = preview ? () => String(++index) : newRecordId
+    const session = createSession({ ...template, items }, [...library, ...extraIds].filter((entry) => entry !== undefined), cycles,
+      now, makeId, states, guided || (!items.length && phases.length > 0), date)
+    if (plan?.trialWeights) session.exercises = session.exercises.map((exercise) => {
+      const trial = plan.trialWeights?.positions.find(({ id }) => id === exercise.origin?.positionId)
+      return trial ? withWorkingWeight(exercise, trial.weight) : exercise
+    })
+    for (const exercise of session.exercises.slice(original.length)) delete exercise.origin
+    return session
+  }
+
+  previewPlanned(id: string) {
+    return this.run('Не удалось рассчитать план занятия.', () =>
+      this.db.transaction('r', [this.db.planned, this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
+        const plan = await this.db.planned.get(id)
+        if (!plan || plan.status !== 'planned') return
+        const template = await this.db.templates.get(plan.templateId)
+        if (!template) return
+        return this.resolvePlan(template, Date.now(), true, plan.date, plan, true)
+      }))
+  }
+
+  startSession(templateId: string, now = Date.now(), guided = false, date?: string, plannedId?: string,
+    options: { move?: boolean; shiftFuture?: boolean; requestId?: string; expected?: PlannedWorkout } = {}): Promise<WorkoutSession> {
+    return this.run('Не удалось начать тренировку.', () =>
+      this.db.transaction('rw', [this.db.sessions, this.db.planned, this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
+        const plan = plannedId ? await this.db.planned.get(plannedId) : undefined
+        if (plannedId && (!plan || plan.templateId !== templateId)) throw new WorkoutRepositoryError('Запись расписания изменилась.')
+        if (plan?.sessionId) {
+          const linked = await this.db.sessions.get(plan.sessionId)
+          if (linked) return linked
+        }
+        if (options.requestId) {
+          const prior = await this.db.sessions.get(options.requestId)
+          if (prior) return prior
+        }
+        const current = await this.db.sessions.get({ activeKey: 'current' })
+        if (current) return current
+        if (plan && options.expected && JSON.stringify(plan) !== JSON.stringify(options.expected)) {
+          throw new WorkoutRepositoryError('Занятие изменилось в календаре. Откройте его заново.')
+        }
+        if (plan && plan.status !== 'planned') throw new WorkoutRepositoryError('Занятие закрыто.')
+        const assigned = options.move && date ? date : plan?.date ?? date
+        if (assigned !== undefined && (!isDate(assigned) || assigned > todayDate(new Date(now)))) {
+          throw new WorkoutRepositoryError('Будущую тренировку можно запланировать на календаре.')
+        }
+        const template = await this.db.templates.get(templateId)
+        if (!template) throw new WorkoutRepositoryError('Шаблон уже удалён.')
+        const resolved = await this.resolvePlan(template, now, guided, assigned, plan)
+        const session = options.requestId ? { ...resolved, id: options.requestId } : resolved
+        await this.db.sessions.add(parseWorkoutSession(session))
+        if (plan) {
+          const moved = assigned !== undefined && assigned !== plan.date
+          await this.db.planned.put({ ...plan, ...(moved ? { date: assigned, manual: true } : {}), status: 'active', sessionId: session.id })
+          const cycle = moved && options.shiftFuture && plan.cycleId ? await this.db.cycles.get(plan.cycleId) : undefined
+          if (cycle && assigned) await this.shiftFuturePlans(cycle, plan, assigned)
+        }
+        return session
+      }),
+    )
+  }
+
+  saveSession(input: WorkoutSession, expectedRevision: number): Promise<WorkoutSession> {
+    return this.run('Не удалось сохранить тренировку.', () =>
+      this.db.transaction('rw', [this.db.sessions, this.db.planned, this.db.cycles, this.db.templates, this.db.exercises, ...this.progression.tables], async () => {
+        const saved = await this.db.sessions.get(input.id)
+        if (!saved) throw new WorkoutRepositoryError('Тренировка уже удалена.')
+        if (saved.revision !== expectedRevision) {
+          throw new WorkoutRepositoryError('Тренировка изменена в другом окне. Откройте сохранённую версию заново.')
+        }
+        if (saved.endedAt !== null && input.endedAt !== saved.endedAt) {
+          throw new WorkoutRepositoryError('Завершённую тренировку нельзя запустить повторно.')
+        }
+        const linked = await this.db.planned.get({ sessionId: input.id })
+        const moved = workoutDate(input) !== workoutDate(saved)
+        if (moved && (saved.endedAt === null || !isDate(input.date) || input.date > todayDate())) {
+          throw new WorkoutRepositoryError('Укажите сегодняшнюю или прошедшую дату завершённой тренировки.')
+        }
+        const week = moved ? weekAtDate(await this.db.cycles.toArray(), workoutDate(input)) : input.week
+        const session = parseWorkoutSession({ ...input, week, revision: expectedRevision + 1 })
+        if (linked && saved.endedAt === null && session.endedAt !== null) {
+          await this.db.planned.put({ ...linked, status: 'completed' })
+        }
+        await this.db.sessions.put(session)
+        await this.progression.sessionSaved(saved, session)
+        return session
+      }),
+    )
+  }
+
+  deleteSession(id: string, expectedRevision: number): Promise<void> {
+    return this.run('Не удалось удалить тренировку.', () =>
+      this.db.transaction('rw', [this.db.sessions, this.db.planned, this.db.progressionRecords], async () => {
+        const saved = await this.db.sessions.get(id)
+        if (!saved) return
+        if (saved.revision !== expectedRevision) throw new WorkoutRepositoryError('Тренировка изменена в другом окне.')
+        const linked = await this.db.planned.get({ sessionId: id })
+        if (linked) {
+          const { sessionId: _session, ...plan } = linked
+          await this.db.planned.put({ ...plan, status: 'cancelled', manual: true })
+        }
+        await this.progression.sessionDeleted(id)
+        await this.db.sessions.delete(id)
+      }),
+    )
+  }
+
+  carrySessionWeights(sessionId: string, revision: number, ids: string[], scope: 'next' | 'program' | 'cancel-next') {
+    return this.run('Не удалось перенести изменения.', () => this.db.transaction('rw',
+      [this.db.sessions, this.db.planned, this.db.templates, this.db.exercises, ...this.progression.tables], async () => {
+        const session = await this.db.sessions.get(sessionId)
+        if (!session || session.endedAt === null || session.revision !== revision) throw new WorkoutRepositoryError('Результат изменился. Открой итоги заново.')
+        const plans = await this.db.planned.where('templateId').equals(session.templateId).toArray()
+        if (scope === 'cancel-next') {
+          for (const plan of plans.filter((entry) => entry.status === 'planned' && entry.trialWeights?.sourceId === sessionId)) {
+            const { trialWeights, ...rest } = plan
+            await this.db.planned.put(rest)
+          }
+          return
+        }
+        const candidates = reviewedWeights(session).filter(({ positionId }) => ids.includes(positionId))
+        if (!candidates.length || candidates.length !== new Set(ids).size) throw new WorkoutRepositoryError('Укажи позиции с сопоставимыми подходами.')
+        const template = await this.db.templates.get(session.templateId)
+        if (!template) throw new WorkoutRepositoryError('Программа уже удалена.')
+        for (const { exercise, positionId, weight } of candidates) {
+          const item = template.items.find(({ id }) => id === positionId)
+          if (!item || item.exerciseId !== exercise.exerciseId || progressionBasis(item.prescription) !== progressionBasis(exercise.base)) {
+            throw new WorkoutRepositoryError('Позиция уже изменена. Проверь актуальный шаблон.')
+          }
+          if (scope === 'program') {
+            const state = await this.db.progressionStates.get(progressionKey(template.id, positionId))
+            await this.progression.updatePosition(template.id, positionId, progressionBasis(item.prescription), state?.generation,
+              state?.policy ?? defaultPolicy, { ...baseLoad(item.prescription, state?.reps), weight })
+          }
+        }
+        if (scope === 'next') {
+          const earliest = todayDate() > workoutDate(session) ? todayDate() : workoutDate(session)
+          const upcoming = plans.filter((plan) => !plan.hidden && plan.status === 'planned' && plan.date >= earliest)
+            .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0]
+          if (!upcoming) throw new WorkoutRepositoryError('Сначала запланируй ближайшее занятие с этой программой.')
+          if ((upcoming.manual || upcoming.trialWeights) && upcoming.trialWeights?.sourceId !== sessionId)
+            throw new WorkoutRepositoryError('У ближайшего занятия уже закреплены свои параметры.')
+          if (upcoming.positions && candidates.some(({ positionId }) => !upcoming.positions?.includes(positionId)))
+            throw new WorkoutRepositoryError('В ближайшем занятии нет одной из выбранных позиций.')
+          await this.db.planned.put(parsePlanned({ ...upcoming, trialWeights: {
+            sourceId: sessionId, positions: candidates.map(({ positionId, weight }) => ({ id: positionId, weight })),
+          } }))
+        }
+      }))
+  }
+
+  getProgression(session: WorkoutSession) {
+    return this.run('Не удалось загрузить рекомендации.', () => this.progression.forSession(session))
+  }
+
+  getPositionProgression(templateId: string, positionId: string) {
+    return this.run('Не удалось загрузить состояние позиции.', () => this.progression.forPosition(templateId, positionId))
+  }
+
+  decideProgression(decisions: ProgressionDecision[]) {
+    return this.run('Не удалось сохранить решение по прогрессии.', () =>
+      this.db.transaction('rw', [this.db.templates, this.db.exercises, this.db.sessions, ...this.progression.tables],
+        () => this.progression.decide(decisions)),
+    )
+  }
+
+  undoAutomaticProgression(id: string) {
+    return this.run('Не удалось отменить изменение.', () =>
+      this.db.transaction('rw', [this.db.templates, this.db.exercises, ...this.progression.tables],
+        () => this.progression.undoAutomatic(id)),
+    )
+  }
+
+  reviewProgression(id: string) {
+    return this.run('Не удалось пересмотреть рекомендацию.', () =>
+      this.db.transaction('rw', [this.db.templates, this.db.sessions, ...this.progression.tables],
+        () => this.progression.review(id)),
+    )
+  }
+
+  updatePositionProgression(
+    templateId: string, positionId: string, basis: string, generation: string | undefined, policy: ProgressionPolicy,
+    load?: ProgressionLoad, reset = false,
+  ) {
+    return this.run('Не удалось сохранить состояние прогрессии.', () =>
+      this.db.transaction('rw', [this.db.templates, this.db.exercises, ...this.progression.tables],
+        () => this.progression.updatePosition(templateId, positionId, basis, generation, policy, load, reset)),
+    )
+  }
+
+  getProgressionHistory() {
+    return this.run('Не удалось загрузить историю прогрессии.', () => this.progression.history())
+  }
+
+  deleteProgressionChange(id: string) {
+    return this.run('Не удалось удалить запись истории.', () => this.progression.deleteHistory(id))
+  }
+
+  exportBackup(includePeriods = false): Promise<AtlasBackup> {
+    return this.run('Не удалось экспортировать данные.', () =>
+      this.db.transaction('r', this.dataTables, async () => { const backup = createBackup(await this.readData()); return includePeriods ? backup : withoutPeriods(backup) }),
+    )
+  }
+
+  getLastExport() {
+    return this.run('Не удалось прочитать дату экспорта.', async () => {
+      const entry = await this.db.settings.get('last-export')
+      return entry?.key === 'last-export' ? entry.value : undefined
+    })
+  }
+
+  recordBackupExport(date: string) {
+    return this.run('Не удалось сохранить дату экспорта.', () => this.db.settings.put({ key: 'last-export', value: date }))
+  }
+
+  getRecoveryBackup(includePeriods = false): Promise<AtlasBackup | undefined> {
+    return this.run('Не удалось прочитать копию перед импортом.', async () => {
+      const recovery = await this.db.recovery.get(recoveryKey)
+      return recovery ? validateBackup(includePeriods ? recovery.backup : withoutPeriods(recovery.backup)) : undefined
+    })
+  }
+
+  async importBackup(input: unknown): Promise<void> {
+    const backup = validateBackup(input)
+    return this.run('Не удалось импортировать данные. Замена записей не выполнена.', () =>
+      this.db.transaction('rw', [...this.dataTables, this.db.recovery], async () => {
+        const lastExport = await this.db.settings.get('last-export')
+        const previous = createBackup(await this.readData())
+        await this.db.recovery.put({ key: recoveryKey, backup: previous })
+        await Promise.all(this.dataTables.map((table) => table.clear()))
+        if (backup.data.wellness) await this.db.wellness.put({ ...backup.data.wellness, key: 'wellness' })
+        if (backup.data.periods?.length) await this.db.periods.bulkAdd(backup.data.periods)
+        if (backup.data.waterLog?.length) await this.db.waterLog.bulkAdd(backup.data.waterLog)
+        if (backup.data.caloriesLog?.length) await this.db.caloriesLog.bulkAdd(backup.data.caloriesLog)
+        const { theme, cardLayouts } = backup.data.settings
+        if (cardLayouts) await this.db.settings.add({ key: 'card-layouts', value: cardLayouts })
+        if (theme !== undefined) await this.db.settings.add({ key: 'theme', value: theme })
+        if (lastExport) await this.db.settings.add(lastExport)
+        if (backup.data.onboarding) await this.db.settings.add({ key: 'onboarding', value: backup.data.onboarding })
+        if (backup.data.libraryPreferences) await this.db.libraryPreferences.add({ key: 'library', ...backup.data.libraryPreferences })
+        if (backup.data.measurements?.length) await this.db.measurements.bulkAdd(backup.data.measurements)
+        if (backup.data.measurementMetrics?.length) await this.db.measurementMetrics.bulkAdd(backup.data.measurementMetrics)
+        if (backup.data.nutritionAdjustments?.length) await this.db.nutritionAdjustments.bulkAdd(backup.data.nutritionAdjustments)
+        if (backup.data.nutrition) await this.db.nutrition.add({ key: 'nutrition', value: backup.data.nutrition })
+        if (backup.data.profile) await this.db.profiles.add({ ...backup.data.profile, id: 'athlete' })
+        if (backup.data.cycles?.length) await this.db.cycles.bulkAdd(backup.data.cycles.map(parseCycle))
+        if (backup.data.exercises?.length) await this.db.exercises.bulkAdd(backup.data.exercises)
+        if (backup.data.templates?.length) await this.db.templates.bulkAdd(backup.data.templates)
+        if (backup.data.planned?.length) await this.db.planned.bulkAdd(backup.data.planned)
+        if (backup.data.sessions?.length) await this.db.sessions.bulkAdd(backup.data.sessions)
+        if (backup.data.progressionStates?.length) await this.db.progressionStates.bulkAdd(backup.data.progressionStates)
+        if (backup.data.progressionRecords?.length) await this.db.progressionRecords.bulkAdd(backup.data.progressionRecords)
+        if (backup.data.progressionHistory?.length) await this.db.progressionHistory.bulkAdd(backup.data.progressionHistory)
+      }),
+    )
+  }
+
+  clearUserData(): Promise<void> {
+    return this.run('Не удалось удалить локальные данные.', () =>
+      this.db.transaction('rw', [...this.dataTables, this.db.recovery], async () => {
+        await Promise.all(this.dataTables.map((table) => table.clear()))
+        await this.db.recovery.clear()
+      }),
+    )
+  }
+}
+
+export const atlasRepository = new AtlasRepository(new AtlasDatabase(), () => window.localStorage)

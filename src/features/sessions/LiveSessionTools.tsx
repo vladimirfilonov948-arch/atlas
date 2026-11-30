@@ -1,0 +1,199 @@
+import { StepCounter } from '../../components/StepCounter'
+import { removableSet, restoreGentle, removeStageItem } from '../../domain/sessionChanges'
+import { profileAxes, profileGroups, trainingProfile } from '../../domain/trainingProfile'
+import { exerciseVolume, sessionStats } from '../../domain/sessions'
+import { volumeLabel } from './sessionLabels'
+import type { WellnessSettings, feelings } from '../../domain/wellness'
+import { Link } from 'react-router-dom'
+import { workoutDate } from '../../domain/sessions'
+import { useState } from 'react'
+import { MoveDown, MoveUp, Settings2 } from 'lucide-react'
+import { newRecordId } from '../../data/repository'
+import { addSessionSet, changeStageLength, finishExerciseNow, gentleLoad, remainingTraining, removePendingSet } from '../../domain/sessionChanges'
+import { removeExercise, sessionDuration, snapshotExercise, updateExercise } from '../../domain/sessions'
+import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
+import { moveWorkoutItem } from '../../domain/workouts'
+import type { Exercise } from '../../domain/workouts'
+import { Choices, Field } from '../formFields'
+import { timeLabel } from './sessionLabels'
+import { phases } from '../../domain/workoutStages'
+
+type Change = (fn: (current: WorkoutSession) => WorkoutSession) => void
+type Stage = 'warmup' | 'cardio' | 'cooldown'
+
+export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling }: {
+  counts:boolean; closeCounts:()=>void; session: WorkoutSession; current?: SessionExercise | undefined; set?: SessionSet | undefined;
+  settings?: WellnessSettings | undefined; feeling?: keyof typeof feelings | undefined; library: Exercise[]; now: number; change: Change; blocked: boolean; suggestGentle?: boolean | undefined
+}) {
+  const [undo, setUndo] = useState<{exerciseId:string; row:SessionSet; index:number; added:boolean}>()
+  const [pick, setPick] = useState('')
+  const estimate = remainingTraining(session, now)
+  const fact = sessionStats(session)
+  const profile = fact.work ? trainingProfile([{ ...session, endedAt: now }], [], workoutDate(session), 'all') : undefined
+  const flow = session.flow
+  const phase = flow?.phase
+  const stages = (phase === 'cardio' ? ['cardio', 'cooldown'] : phase === 'cooldown' ? ['cooldown']
+    : phase === 'strength' ? ['cardio', 'cooldown'] : ['warmup', 'cardio', 'cooldown']) as Stage[]
+  const changeRest = (seconds: number) => current && change((latest) => updateExercise(latest, current.id,
+    (row) => ({ ...row, adjusted: { ...row.adjusted, restSeconds: seconds } })))
+
+  function setGoal(goal:number) {
+    if (!current || !set) return
+    change(latest => updateExercise(latest,current.id,exercise => ({...exercise,sets:exercise.sets.map(row => {
+      if (row.id !== set.id || row.status !== 'pending' || row.target.minReps === undefined) return row
+      const value=Math.max(1,Math.min(1000,goal))
+      return {...row,target:{...row.target,goalReps:value,minReps:Math.min(value,row.target.minReps),maxReps:Math.max(value,row.target.maxReps ?? value)}}
+    })})))
+  }
+  function addSet(kind: 'work' | 'warmup', id: string) {
+    const setId = newRecordId()
+    const example = addSessionSet(session, id, kind, setId).exercises.find(e => e.id === id)?.sets.find(s => s.id === setId)
+    if (!example) return
+    setUndo({exerciseId:id,row:example,index:0,added:true})
+    change((latest) => {
+      const added = addSessionSet(latest, id, kind, setId)
+      if (added.flow?.review !== id) return added
+      const { review, ...rest } = added.flow
+      return { ...added, flow: rest }
+    })
+  }
+  function add(replace: boolean) {
+    const exercise = library.find((source) => source.id === pick)
+    if (!exercise) return
+    change((latest) => {
+      if (latest.exercises.length >= 100 || latest.flow?.setRun) return latest
+      const item = snapshotExercise(exercise, exercise.prescription, newRecordId(), newRecordId, latest.week)
+      const position = replace && current ? latest.exercises.findIndex(({ id }) => id === current.id) : -1
+      const previous = position < 0 ? undefined : latest.exercises[position]
+      const exercises = [...latest.exercises]
+      if (previous) {
+        const finished = finishExerciseNow(latest, previous.id, Date.now()).exercises[position]!
+        exercises.splice(position, 1, { ...finished, skipped: !finished.sets.some(({ status }) => status === 'done') }, item)
+      } else exercises.push(item)
+      if (!latest.flow || (phase !== 'strength' && phase !== 'warmup')) return latest
+      const { review, ...rest } = latest.flow
+      const transition = phase === 'warmup' && rest.transition ? 'strength' : rest.transition
+      return { ...latest, exercises, selectedId: item.id, rest: null, flow: {
+        ...rest, ...(transition ? { transition } : {}), exerciseAt: sessionDuration(latest, Date.now()),
+      } }
+    })
+    setPick('')
+  }
+
+  return <div className="live-tools">
+    {counts && current && phase === 'strength' && !flow?.transition && <div className="set-counters">
+      {(['warmup','work'] as const).map(kind => {
+        const rows = current.sets.filter(s => s.kind === kind)
+        const removable = [...rows].reverse().find(s => removableSet(session,s))
+        return <StepCounter key={kind} label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} disabled={blocked}
+          note={'Выполнено ' + rows.filter(s => s.status === 'done').length + (!removable && rows.length ? ' · записанные и начатые защищены' : '')}
+          plus={current.sets.length < 120 ? () => addSet(kind,current.id) : undefined}
+          minus={removable ? () => {
+            setUndo({exerciseId:current.id,row:removable,index:current.sets.indexOf(removable),added:false})
+            change(latest => removePendingSet(latest,current.id,removable.id,false,Date.now()))
+          } : undefined} />
+      })}
+      {undo && undo.exerciseId === current.id && <div className="session-line" role="status">Количество подходов изменено
+        <button className="data-button" type="button" disabled={blocked || (undo.added ? !current.sets.some(s => s.id === undo.row.id && removableSet(session,s)) : current.sets.length >= 120)} onClick={() => {
+          change(latest => undo.added ? removePendingSet(latest,current.id,undo.row.id,false,Date.now()) : updateExercise(latest,current.id,e => {
+            if (e.sets.some(s => s.id === undo.row.id) || e.sets.length >= 120) return e
+            const sets = [...e.sets]; sets.splice(undo.index,0,undo.row); return {...e,sets}
+          })); setUndo(undefined)
+        }}>Отменить</button></div>}
+      {set && set.target.minReps !== undefined && <StepCounter label="Цель по повторениям" value={set.target.goalReps ?? set.target.minReps}
+        disabled={blocked || !!flow?.setRun} min={1} max={1000} exact={setGoal} minus={() => setGoal((set.target.goalReps ?? set.target.minReps!)-1)} plus={() => setGoal((set.target.goalReps ?? set.target.minReps!)+1)} />}
+      <button className="data-button" type="button" onClick={closeCounts}>Готово</button>
+    </div>}
+    {feeling === 'severe' && <p className="starter-inset">При выраженных или необычных симптомах отложи интенсивную нагрузку и обратись за медицинской консультацией. <Link to={'/calendar?date=' + workoutDate(session)}>К календарю</Link></p>}
+    {suggestGentle && !session.gentle && <p className="starter-inset">Ориентируйся на самочувствие. Обычная программа остаётся доступна. Щадящий режим можно выбрать в настройках занятия.</p>}
+    {session.gentle && <p className="data-description">Щадящий режим на это занятие {session.exercises.some(e => e.beforeGentle) && <button className="data-button" disabled={blocked || !!flow?.setRun} onClick={() => change(restoreGentle)}>Восстановить оставшийся план</button>}</p>}
+    <details className="guide-fields live-more"><summary><Settings2 size={16} aria-hidden="true" /> Настроить занятие</summary>
+          <p className="data-description" aria-label="Осталось по плану">{estimate.exercises} упр. · {estimate.work} раб. · {estimate.warmup} разм. · ≈ {timeLabel(estimate.seconds * 1000)} · {estimate.progress}%</p>
+    {fact.work > 0 && <details className="guide-fields"><summary>Нагрузка · {fact.reps} повторений</summary>
+      {session.exercises.map((exercise) => {
+        const volume = exerciseVolume(exercise)
+        return volume === undefined ? null : <p key={exercise.id}>{exercise.name} · {volumeLabel(exercise, volume)}</p>
+      })}
+      {profile && profileAxes.filter((axis) => profile.groups[axis].direct || profile.groups[axis].indirect).map((axis) =>
+        <p key={axis}>{profileGroups[axis].name} · прямые {Number(profile.groups[axis].direct.toFixed(1))} · косвенные {profile.groups[axis].indirect}</p>)}
+    </details>}
+    {session.plannedSeconds !== undefined && <p className="data-description">План занятия · {timeLabel(session.plannedSeconds * 1000)}</p>}
+      <fieldset disabled={blocked}>
+        <div className="atlas-fields">
+          <Field label="План занятия, мин"><input type="number" min={1} max={1440} placeholder="Без ограничения"
+            value={session.plannedSeconds === undefined ? '' : session.plannedSeconds / 60} onChange={(event) => {
+              const value = event.currentTarget.valueAsNumber
+              if (event.currentTarget.value === '') change(({ plannedSeconds, ...rest }) => rest)
+              else if (Number.isInteger(value) && value >= 1 && value <= 1440) change((latest) => ({ ...latest, plannedSeconds: value * 60 }))
+            }} /></Field>
+          {current && <Field label="Отдых между подходами, с"><input type="number" min={0} max={3600}
+            key={current.id + ':' + current.adjusted.restSeconds} defaultValue={current.adjusted.restSeconds}
+            onBlur={(event) => { const value = event.currentTarget.valueAsNumber; if (Number.isInteger(value) && value >= 0 && value <= 3600) changeRest(value) }} /></Field>}
+        </div>
+        {current && <button className="data-button" type="button" onClick={() => changeRest(Math.min(3600, current.adjusted.restSeconds + 30))}>Отдых +30 с</button>}
+        {current && set && <>
+          <div className="data-actions">
+            <button className="data-button" type="button" onClick={() => change((latest) => removePendingSet(latest, current.id, set.id, true, Date.now()))}>Пропустить подход</button>
+            {!flow?.setRun && !Object.values(set.draft).some(Boolean) && <button className="data-button" type="button" onClick={() => change((latest) => removePendingSet(latest, current.id, set.id, false, Date.now()))}>Убрать подход</button>}
+            <button className="data-button" type="button" onClick={() => change((latest) => finishExerciseNow(latest, current.id, Date.now()))}>Завершить упражнение досрочно</button>
+          </div>
+        </>}
+        {(phase === 'strength' || phase === 'warmup') && !flow?.setRun && <>
+          <Field label="Упражнение из моей библиотеки"><Choices value={pick} options={{ '': 'Выбрать упражнение', ...Object.fromEntries(library.map(({ id, name }) => [id, name])) }}
+            onChange={(event) => setPick(event.currentTarget.value)} /></Field>
+          <div className="data-actions">
+            <button className="data-button" type="button" disabled={!pick} onClick={() => add(false)}>Добавить упражнение</button>
+            {current && <button className="data-button" type="button" disabled={!pick} onClick={() => add(true)}>Заменить текущее</button>}
+          </div>
+          {current && current.sets.every(s => removableSet(session,s)) && <button className="data-button" type="button"
+            onClick={() => change(latest => latest.exercises.find(e=>e.id===current.id)?.sets.every(s=>removableSet(latest,s)) ? removeExercise(latest,current.id) : latest)}>Убрать упражнение из занятия</button>}
+          {session.exercises.length > 1 && <details><summary>Порядок упражнений</summary>
+            {session.exercises.map((exercise, index) => <div className="session-line" key={exercise.id}><span>{exercise.name}</span><div className="data-actions">
+              {([-1, 1] as const).map((direction) => <button className="data-button" type="button" key={direction}
+                aria-label={exercise.name + (direction < 0 ? ' раньше' : ' позже')}
+                disabled={index + direction < 0 || index + direction >= session.exercises.length}
+                onClick={() => change((latest) => ({ ...latest, exercises: moveWorkoutItem(latest.exercises, index, direction) }))}>
+                {direction < 0 ? <MoveUp size={15} /> : <MoveDown size={15} />}</button>)}
+            </div></div>)}
+          </details>}
+        </>}
+        {flow && stages.filter((stage) => flow.times[stage] === undefined).map((stage) => {
+          const items = stage === 'cardio' ? [{ id: undefined, name: 'Кардио', amount: flow.plan.cardio?.seconds }]
+            : (flow.plan[stage] ?? []).filter((item) => item.kind === 'timer' && !flow.warmupDone.includes(item.id))
+          const rows = items.length ? items : [{ id: undefined, name: phases[stage], amount: undefined }]
+          return rows.map(({ id, name, amount }) => <div className="live-stage" key={id ?? stage}>
+            <Field label={name + ', с'}><input type="number" min={1} max={stage === 'cardio' ? 36000 : 3600}
+              key={String(amount)} defaultValue={amount} onBlur={(event) => {
+                const seconds = event.currentTarget.valueAsNumber
+                if (Number.isInteger(seconds) && seconds >= 1 && seconds <= (stage === 'cardio' ? 36000 : 3600) && seconds !== amount)
+                  change((latest) => changeStageLength(latest, stage, seconds, newRecordId(), id))
+              }} /></Field>
+            {amount !== undefined && removeStageItem(session,stage,id) !== session && <button className="data-button" type="button" onClick={() => change(s => removeStageItem(s,stage,id))}>Убрать этап</button>}
+            {amount !== undefined && <button type="button" className="data-button" onClick={() => change(latest => changeStageLength(latest,stage,Math.max(1,amount-30),newRecordId(),id))}>−30 с</button>}
+            <button type="button" className="data-button" onClick={() => change((latest) => changeStageLength(latest, stage, (amount ?? 0) + 30, newRecordId(), id))}>
+              {amount !== undefined ? '+30 с' : 'Добавить · 30 с'}</button>
+          </div>)
+        })}
+        {!session.gentle && !flow?.setRun && <details>
+          <summary>Щадящая нагрузка</summary>
+          <form className="atlas-form" key={[settings?.gentleSets, settings?.gentlePercent, settings?.gentleRest].join(":")} onSubmit={(event) => {
+            event.preventDefault()
+            const input = new FormData(event.currentTarget)
+            change((latest) => gentleLoad(latest, { sets: Number(input.get('sets')), percent: Number(input.get('percent')), rest: Number(input.get('rest')) }))
+          }}>
+            <div className="atlas-fields">
+              <Field label="Убрать рабочих подходов"><input name="sets" type="number" min={0} max={10} defaultValue={settings?.gentleSets ?? 1} required /></Field>
+              <Field label="Снизить нагрузку, %"><input name="percent" type="number" min={0} max={50} defaultValue={settings?.gentlePercent ?? 10} required /></Field>
+              <Field label="Добавить к отдыху, с"><input name="rest" type="number" min={0} max={600} defaultValue={settings?.gentleRest ?? 30} required /></Field>
+            </div>
+            <button className="data-button">Применить на это занятие</button>
+          </form>
+        </details>}
+        <label className="starter-check"><input type="checkbox" checked={session.carryChanges !== false} onChange={(event) => {
+          const carry = event.currentTarget.checked
+          change((latest) => ({ ...latest, carryChanges: carry }))
+        }} /> Учитывать изменения текущей тренировки в следующих занятиях</label>
+      </fieldset>
+    </details>
+  </div>
+}
