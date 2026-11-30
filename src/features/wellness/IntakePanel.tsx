@@ -3,7 +3,7 @@ import type { Widget } from '../../components/PersonalizedCards'
 import type { LayoutController } from '../../components/useCardLayout'
 import { PanelEmpty } from '../../components/ui'
 import { StepCounter } from '../../components/StepCounter'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Droplets, Flame, Info } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -16,10 +16,10 @@ import { Choices, Field, errorMessage } from '../formFields'
 import { formatNutrition as fmt } from '../nutrition/NutritionSummary'
 import { useWellness } from './useWellness'
 
-interface Props { layout?: LayoutController; extraCards?: Widget[]; week?:import('react').ReactNode; date: string; today: string; training: boolean; target?: number | undefined;
+interface Props { onEditState?: (dirty: boolean, busy: boolean) => void; layout?: LayoutController; extraCards?: Widget[]; week?:import('react').ReactNode; date: string; today: string; training: boolean; target?: number | undefined;
   macros?: Partial<Record<IntakeKey,number>> | undefined; duration?: number | undefined; home?: 'water' | 'calories' | 'recovery' | undefined }
 
-export function IntakePanel({ date, today, training, target, macros, duration, home, week, layout, extraCards }: Props) {
+export function IntakePanel({ date, today, training, target, macros, duration, home, week, layout, extraCards, onEditState }: Props) {
   const size = useCardSize()
   const { data, error } = useWellness()
   const [failure, setFailure] = useState<string>()
@@ -31,6 +31,9 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
   const [waterId, setWaterId] = useState<string>()
   const [remove, setRemove] = useState<{ kind: 'water' | 'calories'; id: string }>()
   const lock = useRef(false)
+  const [intakeDirty, setIntakeDirty] = useState(false)
+  useLayoutEffect(() => { onEditState?.(intakeDirty, busy && editing) }, [intakeDirty, busy, editing, onEditState])
+  useLayoutEffect(() => () => onEditState?.(false, false), [onEditState])
   if (!data) return error ? <p role="alert" className="storage-error">{error}</p> : null
   const { settings, waterLog, caloriesLog } = data
   const waterEntries = waterLog.filter((entry) => entry.date === date)
@@ -106,7 +109,11 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
     </details>}
   </section>
   function write(next: CaloriesEntry | undefined) {
-    void save(() => atlasRepository.replaceIntake(date, calories, next), () => {setUndo({date, before: calories, after: next});setEditing(false)})
+    void save(() => atlasRepository.replaceIntake(date, calories, next), () => {
+      setUndo({ date, before: calories, after: next })
+      setIntakeDirty(false)
+      setEditing(false)
+    })
   }
   function correct(key: IntakeKey, value?: number) {
     const next = { ...calories, date, complete: calories?.complete ?? false }
@@ -132,14 +139,19 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
     })}
     {target !== undefined && calories?.kcal !== undefined && <p>Отклонение от ориентира · {fmt.format(calories.kcal-target)} ккал</p>}
     {calories && <p>{calories.complete ? 'Дневной итог отмечен как завершённый' : 'Промежуточная запись'}</p>}
-    {home ? <Link to="/nutrition">Открыть питание</Link> : <form className="atlas-form" hidden={!editing} key={date + calAction + JSON.stringify(calories)} onSubmit={event => {
+    {home ? <Link to="/nutrition">Открыть питание</Link> : <form className="atlas-form" hidden={!editing} key={date + calAction + JSON.stringify(calories)} onChange={event => {
+      if (!(event.target instanceof HTMLInputElement)) return
+      const inputs = event.currentTarget.querySelectorAll('input')
+      setIntakeDirty(Array.from(inputs).some(input => input.type === 'checkbox' ? input.checked !== input.defaultChecked :
+        input.validity.badInput || input.value !== input.defaultValue))
+    }} onSubmit={event => {
       event.preventDefault()
       const input = new FormData(event.currentTarget)
       const next: CaloriesEntry = { ...calories, date, complete: input.has('complete') }
       for (const k of intakeKeys) if (input.get(k) !== '') next[k] = Number(input.get(k)) + (calAction === 'add' ? calories?.[k] ?? 0 : 0)
       if (intakeKeys.some(k => next[k] !== undefined)) write(next)
     }}><fieldset disabled={disabled}><Field label="Операция"><Choices value={calAction} options={{set:'Установить общий итог',add:'Прибавить к записанному итогу'}}
-      onChange={event => setCalAction(event.currentTarget.value === 'add' ? 'add' : 'set')} /></Field><div className="atlas-fields">
+      onChange={event => { setCalAction(event.currentTarget.value === 'add' ? 'add' : 'set'); setIntakeDirty(false) }} /></Field><div className="atlas-fields">
       {intakeKeys.map(k => <Field key={k} label={k === 'kcal' ? (calAction === 'set' ? 'Всего за день, ккал' : 'Добавить к итогу, ккал') : intakeNames[k] + ', г'}>
         <input type="number" name={k} min="0" step={k === 'kcal' ? 1 : 'any'} max={k === 'kcal' ? 30000 : 5000} defaultValue={calAction === 'set' ? calories?.[k] : undefined} /></Field>)}</div>
       {calories && <details><summary>Очистить показатель</summary>{intakeKeys.filter(k=>calories[k]!==undefined).map(k=><button type="button" key={k} className="data-button" onClick={()=>correct(k)}>{intakeNames[k]}</button>)}</details>}
@@ -199,7 +211,16 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
     </>}
     {failure && !remove && <p role="alert" className="storage-error">{failure}</p>}
     <ConfirmDialog open={!!remove} title="Удалить запись?" confirmLabel="Удалить" error={failure} danger busy={busy} onCancel={() => { setRemove(undefined); setFailure(undefined) }}
-      onConfirm={() => { if (remove) void save(() => remove.kind === 'water' ? atlasRepository.deleteWater(remove.id) : atlasRepository.replaceIntake(date, calories), () => { if (remove.kind === 'calories') setUndo({date,before:calories,after:undefined}); setRemove(undefined) }) }}>
+      onConfirm={() => {
+        if (!remove) return
+        void save(() => remove.kind === 'water' ? atlasRepository.deleteWater(remove.id) : atlasRepository.replaceIntake(date, calories), () => {
+          if (remove.kind === 'calories') {
+            setUndo({ date, before: calories, after: undefined })
+            setIntakeDirty(false)
+          }
+          setRemove(undefined)
+        })
+      }}>
       <p>Дневные показатели будут пересчитаны.</p>
     </ConfirmDialog>
   </div>

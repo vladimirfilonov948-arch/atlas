@@ -1,5 +1,5 @@
 import { catalogById } from '../../domain/exerciseCatalog'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
@@ -47,9 +47,9 @@ export function planInfo(template: WorkoutTemplate, plan: Planned, library: Exer
   }
 }
 
-export function PlanForm({ plan, date, cycle, templates, exercises, next = false, onSaved, onClose }: {
+export function PlanForm({ plan, date, cycle, templates, exercises, next = false, onSaved, onClose, onEditState }: {
   plan?: Planned | undefined; date: string; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
-  exercises: Exercise[]; next?: boolean; onSaved: () => void; onClose: () => void
+  exercises: Exercise[]; next?: boolean; onEditState?: (dirty: boolean, busy: boolean) => void; onSaved: () => void; onClose: () => void
 }) {
   const [day, setDay] = useState(date)
   const [templateId, setTemplate] = useState(plan?.templateId ?? '')
@@ -64,6 +64,16 @@ export function PlanForm({ plan, date, cycle, templates, exercises, next = false
   const lock = useRef(false)
   const template = templates.find(({ id }) => id === templateId)
   const items = template?.items ?? []
+  const allPositions = items.map(({ id }) => id)
+  const originalPositions = plan?.positions ?? allPositions
+  const draftPositions = positions ?? allPositions
+  const originalExtras = plan?.extras ?? []
+  const dirty = day !== date || templateId !== (plan?.templateId ?? '') ||
+    draftPositions.length !== originalPositions.length || draftPositions.some(id => !originalPositions.includes(id)) ||
+    extras.length !== originalExtras.length || extras.some((id, index) => id !== originalExtras[index]) ||
+    pickedExtra !== '' || allowSameDay || shiftFuture
+  useLayoutEffect(() => { onEditState?.(dirty, busy) }, [onEditState, dirty, busy])
+  useLayoutEffect(() => () => onEditState?.(false, false), [onEditState])
   const minimum = next && (!cycle || cycle.start < todayDate()) ? todayDate() : cycle?.start
   const names = new Map(exercises.map(({ id, name }) => [id, name]))
   async function save() {

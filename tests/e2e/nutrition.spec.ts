@@ -2,16 +2,18 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { defaultNutrition } from '../../src/domain/nutrition'
+import { wellnessDefaults } from '../../src/domain/wellness'
 import { profile } from '../training-fixtures'
 import { template } from '../session-fixtures'
 
 const manual = { ...defaultNutrition, mode: 'manual' as const, manualMaintenance: 3000, dayDifference: 350 }
 const warmup = { ...template, items: [], stages: { warmup: [{ id: 'prep', name: 'Плечи', kind: 'check' as const }] } }
 
-async function seedNutrition(page: Page) {
+async function seedNutrition(page: Page, intakeEnabled = false) {
   await page.clock.setFixedTime(new Date(2026, 10, 23, 11))
   await page.goto('/settings')
   const data = createBackup({ settings: { theme: 'dark' }, profile, nutrition: manual, templates: [warmup],
+    ...(intakeEnabled ? { wellness: { ...wellnessDefaults, calories: true } } : {}),
     planned: ['2026-11-23', '2026-11-25', '2026-11-27'].map((date, index) => ({
       id: 'nutrition-plan-' + index, date, templateId: warmup.id, source: 'manual', status: 'planned', manual: true,
     })) })
@@ -89,4 +91,48 @@ test('настраивает питание, скрывает карточку, 
   await expect(settings.getByLabel('Отключить рекомендации при особых потребностях')).toBeChecked()
   await expect(settings.getByLabel('Автоматический расчёт')).toBeChecked()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440)
+})
+
+test('BUG-003 сохраняет черновик при отмене смены даты и отбрасывает его после подтверждения', async ({ page }) => {
+  await seedNutrition(page, true)
+  await page.goto('/nutrition?date=2026-11-22')
+  const date = page.getByLabel('Дата рекомендаций')
+  const edit = page.getByRole('button', { name: 'Внести итоги' })
+  const kcal = page.getByLabel('Всего за день, ккал')
+  const protein = page.getByRole('spinbutton', { name: 'Белки, г', exact: true })
+  const complete = page.getByLabel('Учёт за день завершён')
+  const confirm = page.getByRole('dialog', { name: 'Уйти без сохранения?' })
+  const save = page.getByRole('button', { name: 'Записать итог' })
+  await edit.click()
+  await kcal.fill('1200')
+  await save.click()
+  await expect(edit).toHaveAttribute('aria-expanded', 'false')
+  await date.fill('2026-11-23')
+  await expect(date).toHaveValue('2026-11-23')
+  await edit.click()
+  await kcal.fill('1900')
+  await protein.fill('125.5')
+  await complete.check()
+  const weekDay = page.getByRole('region', { name: 'План питания на неделю' }).getByRole('button', { name: /24 нояб/ })
+  await page.getByText('История питьевой воды и калорий', { exact: true }).click()
+  const historyDay = page.getByRole('link', { name: /^22 нояб/ })
+  for (const changeDate of [() => date.fill('2026-11-24'), () => weekDay.click(), () => historyDay.click()]) {
+    await changeDate()
+    await expect(confirm).toBeVisible()
+    await confirm.getByRole('button', { name: 'Отмена' }).click()
+    await expect(date).toHaveValue('2026-11-23')
+    await expect(edit).toHaveAttribute('aria-expanded', 'true')
+    await expect(kcal).toHaveValue('1900')
+    await expect(protein).toHaveValue('125.5')
+    await expect(complete).toBeChecked()
+  }
+  await historyDay.click()
+  await confirm.getByRole('button', { name: 'Уйти без сохранения' }).click()
+  await expect(date).toHaveValue('2026-11-22')
+  await expect(confirm).toHaveCount(0)
+  await date.fill('2026-11-23')
+  await edit.click()
+  await expect(kcal).toHaveValue('')
+  await expect(protein).toHaveValue('')
+  await expect(complete).not.toBeChecked()
 })

@@ -173,6 +173,8 @@ test('меняет состав, завершает досрочно и реда
   await expect(timed.getByText(/Факт · 40 с/)).toBeVisible()
   await page.getByRole('button', { name: 'Удалить тренировку' }).click()
   await deletion.getByRole('button', { name: 'Удалить' }).click()
+  await expect(page).toHaveURL(/\/workouts\?view=history$/)
+  await expect(page.getByRole('dialog', { name: 'Покинуть редактор?' })).toHaveCount(0)
   await expect(page.getByText('Завершённых тренировок пока нет.')).toBeVisible()
 })
 
