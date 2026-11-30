@@ -4,7 +4,8 @@ import type { Widget } from '../../components/PersonalizedCards'
 import { IntakePanel } from '../wellness/IntakePanel'
 import { sessionDuration, workoutDate } from '../../domain/sessions'
 import { AdaptationPanel } from './AdaptationPanel'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useUnsavedChanges } from '../useUnsavedChanges'
 import type { CSSProperties } from 'react'
 import { Copy, Droplets, Settings2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -127,8 +128,12 @@ export function NutritionPage() {
   const selected = parameters.get('date')
   const [preview, setPreview] = useState<'training' | 'rest'>()
   const [showSettings, setShowSettings] = useState(false)
+  const [intakeEdit, setIntakeEdit] = useState({ dirty: false, busy: false })
+  const reportIntakeEdit = useCallback((dirty: boolean, busy: boolean) => setIntakeEdit({ dirty, busy }), [])
+  const { dialog } = useUnsavedChanges(intakeEdit.dirty, intakeEdit.busy)
   const { data, error, today, reload } = useNutrition()
   const date = isDate(selected) ? selected : today
+  useEffect(() => { setPreview(undefined) }, [date])
   const result = data ? calculateNutrition({ ...data, today }, date, preview) : undefined
   const settings = data?.settings
   const valid = result && !('problem' in result) ? result : undefined
@@ -136,8 +141,7 @@ export function NutritionPage() {
     valid.weekType && `Неделя ${valid.weekType.number} · ${weekTypes[valid.weekType.type].toLowerCase()} нагрузка`].filter(Boolean).join(' · ') : 'Калорийность, БЖУ и вода'
 
   function select(next: string) {
-    if (!isDate(next)) return
-    setPreview(undefined)
+    if (!isDate(next) || next === date) return
     setParameters(next === today ? {} : { date: next }, { replace: true })
   }
 
@@ -178,7 +182,7 @@ export function NutritionPage() {
     </div>
     {error && <p role="alert" className="storage-error">{error}</p>}
     {!result && !error && <p className="data-description">Загрузка расчёта…</p>}
-    {data && <IntakePanel layout={layout} extraCards={details} week={valid && <WeekChart result={valid} select={select} />} key={date} date={date} today={today}
+    {data && <IntakePanel onEditState={reportIntakeEdit} layout={layout} extraCards={details} week={valid && <WeekChart result={valid} select={select} />} key={date} date={date} today={today}
       training={valid ? valid.day.status !== 'rest' : (data.planned.some((row) => row.date === date && row.status === 'planned') || data.sessions.some((row) => workoutDate(row) === date))}
       macros={valid && !preview ? valid.day.macros : undefined} target={valid && (preview ? undefined : valid.day.calories)} duration={data.sessions.filter((row) => workoutDate(row) === date)
         .reduce((sum, row) => sum + sessionDuration(row, Date.now()) / 1000, 0)} />}
@@ -195,5 +199,6 @@ export function NutritionPage() {
     {valid && <>
       {valid.past && <p className="data-description nutrition-past">Оценка на прошедшую дату по нынешним настройкам, профилю и сохранённым тренировкам.</p>}
     </>}
+    {dialog}
   </>
 }

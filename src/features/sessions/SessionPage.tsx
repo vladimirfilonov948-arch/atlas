@@ -95,12 +95,19 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [action, setAction] = useState<Action>()
   const [actionError, setActionError] = useState<string>()
   const [deleting, setDeleting] = useState(false)
+  const [deleted, setDeleted] = useState(false)
   const deleteLock = useRef(false)
   const navigate = useNavigate()
   const now = useClock()
   const { data, error: libraryError } = useStoredData(library)
-  const leaving = useUnsavedChanges(dirty || planDirty || guideDirty, busy || deleting)
+  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty), !deleted && (busy || deleting))
   const history = committed.endedAt !== null
+  useEffect(() => {
+    if (!deleted) return
+    // Navigate after the deletion state has committed and the blocker has been updated.
+    void navigate(history ? '/workouts?view=history' : '/', { replace: true,
+      state: { sessionNotice: history ? 'Тренировка удалена из истории.' : 'Тренировка отменена и удалена.' } })
+  }, [deleted, history, navigate])
   const paused = session.pausedAt !== null
   const finishing = !history && session.endedAt !== null
   const canChange = !history && !paused && !finishing && !deleting
@@ -182,10 +189,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
       try {
         await atlasRepository.deleteSession(committed.id, committed.revision)
         setAction(undefined)
-        // The route blocker observes the deletion lock until this render commits.
-        setDeleting(false)
-        requestAnimationFrame(() => void navigate(history ? '/workouts?view=history' : '/', { replace: true,
-          state: { sessionNotice: history ? 'Тренировка удалена из истории.' : 'Тренировка отменена и удалена.' } }))
+        setDeleted(true)
       } catch (cause) {
         setActionError(errorMessage(cause))
       } finally {

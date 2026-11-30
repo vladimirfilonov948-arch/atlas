@@ -106,6 +106,8 @@ export function CalendarPage() {
   const [editor, setEditor] = useState<{ cycle?: TrainingCycle }>()
   const [deleting, setDeleting] = useState<TrainingCycle>()
   const [cycleEdit, setCycleEdit] = useState({ dirty: false, busy: false })
+  const [planEdit, setPlanEdit] = useState({ dirty: false, busy: false })
+  const reportPlanEdit = useCallback((dirty: boolean, busy: boolean) => setPlanEdit({ dirty, busy }), [])
   const [weekEdit, setWeekEdit] = useState({ dirty: false, busy: false })
   const [scenarioEdit, setScenarioEdit] = useState({ dirty: false, busy: false })
   const reportScenarioEdit = useCallback((dirty: boolean, busy: boolean) => setScenarioEdit({ dirty, busy }), [])
@@ -116,7 +118,7 @@ export function CalendarPage() {
   const deleteLock = useRef(false)
   const [deleteError, setDeleteError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const { request, dialog } = useUnsavedChanges(cycleEdit.dirty || weekEdit.dirty || scenarioEdit.dirty, cycleEdit.busy || weekEdit.busy || scenarioEdit.busy || busy)
+  const { request, dialog } = useUnsavedChanges(cycleEdit.dirty || planEdit.dirty || weekEdit.dirty || scenarioEdit.dirty, cycleEdit.busy || planEdit.busy || weekEdit.busy || scenarioEdit.busy || busy)
   const editorAnchor = useRef<HTMLDivElement>(null)
   const { data, error, reload } = useStoredData(loadCycles)
   const timeline = useMemo(() => data?.map((cycle) => ({ cycle, weeks: cycleWeeks(cycle) })) ?? [], [data])
@@ -159,10 +161,12 @@ export function CalendarPage() {
   }
 
   function switchDay(action: () => void) {
-    if (weekEdit.busy) return
-    if (weekEdit.dirty) request(() => {
-      setWeekEdit({ dirty: false, busy: false })
-      setWeekRevision((value) => value + 1)
+    if (weekEdit.busy || planEdit.busy) return
+    if (weekEdit.dirty || planEdit.dirty) request(() => {
+      if (weekEdit.dirty) {
+        setWeekEdit({ dirty: false, busy: false })
+        setWeekRevision((value) => value + 1)
+      }
       action()
     })
     else action()
@@ -345,7 +349,7 @@ export function CalendarPage() {
               <PlannedCard key={row.id} plan={row} exercises={schedule.exercises} template={schedule.templates.find(({ id }) => id === row.templateId)}
                 cycle={schedule.cycles.find(({ id }) => id === row.cycleId)}
                 onEdit={() => setPlanEditor(row.id)} onChanged={reloadSchedule} onMoved={(date) => {
-                  selectDate(date)
+                  switchDay(() => selectDate(date))
                   reloadSchedule()
                   setNotice('Занятие перенесено.')
                 }} />)}
@@ -356,7 +360,7 @@ export function CalendarPage() {
               const cycle = plan ? schedule.cycles.find(({ id }) => id === plan.cycleId) : chosenWeek?.cycle
               if (!plan && planEditor !== 'new') return null
               return <PlanForm key={planEditor} plan={plan} cycle={cycle} date={day} templates={schedule.templates}
-                exercises={schedule.exercises} onClose={() => setPlanEditor(undefined)} onSaved={() => {
+                exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => setPlanEditor(undefined)} onSaved={() => {
                   setPlanEditor(undefined)
                   reloadSchedule()
                   setNotice('Занятие сохранено.')
@@ -367,7 +371,7 @@ export function CalendarPage() {
             <h3 className="atlas-kicker">Следующая тренировка</h3>
             <PlannedCard plan={future} compact exercises={schedule.exercises} template={schedule.templates.find(({ id }) => id === future.templateId)}
               cycle={schedule.cycles.find(({ id }) => id === future.cycleId)} onMoved={(date) => {
-                selectDate(date)
+                switchDay(() => selectDate(date))
                 reloadSchedule()
               }} />
           </section>}
