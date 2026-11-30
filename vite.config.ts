@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config'
 const disableNodeWebStorage = '--no-experimental-webstorage'
 
 export default defineConfig({
+  base: process.env.ATLAS_BASE_PATH ?? '/',
   define: { __ATLAS_VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version) },
   build: { rollupOptions: { output: {
     manualChunks(id) {

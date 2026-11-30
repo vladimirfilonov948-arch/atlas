@@ -1,17 +1,16 @@
 {
-  "id": "/",
   "name": "АТЛАС",
   "short_name": "АТЛАС",
   "description": "Дневник тренировок, питания и прогресса",
   "lang": "ru",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#19171b",
   "theme_color": "#743047",
   "icons": [
-    { "src": "/atlas-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/atlas-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/atlas-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "./atlas-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./atlas-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./atlas-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
