@@ -717,9 +717,12 @@
 .atlas-schedule .atlas-form { padding-top: 8px; }
 .atlas-month-nav { display: flex; align-items: center; gap: 3px; }
 .atlas-month-nav .data-button { min-height: 38px; padding-inline: 7px; border-color: transparent; }
+@media (width < 768px) {
+  .atlas-month-nav .data-button { min-width: 44px; min-height: 44px; justify-content: center; }
+}
 .atlas-calendar .month-grid { margin-top: 8px; }
 .atlas-calendar .calendar-day {
-  min-height: clamp(37px, 8vw, 74px);
+  min-height: clamp(44px, 8vw, 74px);
   padding: 0;
   box-shadow: none;
 }
@@ -859,6 +862,10 @@
 .insight-dot { fill: var(--line); }
 .insight-dot[role='button'] { cursor: pointer; stroke: transparent; stroke-width: 12px; }
 .insight-dot[role='button']:focus, .insight-dot[role='button']:hover { stroke: var(--focus); stroke-width: 2px; outline: none; }
+.insight-date-target { cursor: pointer; outline: none; }
+.insight-date-target:focus-visible { stroke: var(--focus); stroke-width: 1px; stroke-dasharray: 4 3; }
+.insight-date-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--muted); font-size: 13px; }
+.insight-date-reading:empty { margin: 0; }
 .insight-legend { display: flex; flex-wrap: wrap; gap: 4px 11px; font-size: 11px; color: var(--muted); margin-bottom: 5px; }
 .insight-legend span::before { display: inline-block; content: ''; width: 12px; border-top: 2px solid var(--line); vertical-align: middle; margin-right: 4px; }
 .insight-legend span[data-dashed='true']::before { border-top-style: dashed; }

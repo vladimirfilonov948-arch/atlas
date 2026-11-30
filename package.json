@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "АТЛАС — дневник тренировок, питания и прогресса",
   "scripts": {
     "test": "vitest run",

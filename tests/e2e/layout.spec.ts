@@ -60,6 +60,20 @@ test.describe('Мобильная компоновка', () => {
     })
   }
 
+  test('календарь на 320 px сохраняет семь колонок и области нажатия', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.goto('/calendar')
+    for (const name of ['Предыдущий месяц', 'Следующий месяц']) {
+      const arrow = await page.getByRole('button', { name }).boundingBox()
+      expect(arrow?.width).toBeGreaterThanOrEqual(44)
+      expect(arrow?.height).toBeGreaterThanOrEqual(44)
+    }
+    const days = await page.locator('.calendar-day').evaluateAll((buttons) =>
+      buttons.map((button) => ({ top: button.getBoundingClientRect().top, height: button.getBoundingClientRect().height })))
+    expect(days.filter(({ top }) => top === days[0]?.top)).toHaveLength(7)
+    expect(Math.min(...days.map(({ height }) => height))).toBeGreaterThanOrEqual(44)
+  })
+
   test('меню, настройки и возврат фокуса', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
@@ -83,6 +97,19 @@ test.describe('Мобильная компоновка', () => {
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect(page.getByRole('radio', { name: 'Тёмная' })).toBeChecked()
+  })
+
+  test('в мобильном меню прогрессия подсвечивает тренировки, а сессия — ассистента', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const more = page.getByRole('button', { name: 'Ещё', exact: true })
+    await page.goto('/workouts/progression/program/position')
+    await expect(more).toHaveAttribute('data-section-active', 'true')
+    await more.click()
+    const workouts = page.getByRole('dialog').getByRole('link', { name: 'Тренировки' })
+    await expect(workouts).toHaveAttribute('aria-current', 'page')
+    await page.goto('/workouts/session/session')
+    await expect(more).toHaveAttribute('data-section-active', 'false')
+    await expect(page.locator('.mobile-nav').getByRole('link', { name: 'Ассистент' })).toHaveClass(/\bactive\b/)
   })
 
   test('панель скрывается при имитации экранной клавиатуры', async ({ page }) => {

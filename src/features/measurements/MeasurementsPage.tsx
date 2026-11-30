@@ -235,7 +235,7 @@ export function MeasurementsPage() {
         <div className="insight-block">
           <header className="insight-block-head"><h2>Динамика массы тела</h2>
             <Field label="Период веса"><Choices value={period} options={periods} onChange={(event) => setPeriod(event.target.value as keyof typeof periods)} /></Field></header>
-          <InsightChart key={period} label="График массы тела" lines={lines} />
+          <InsightChart key={period} label="График массы тела" lines={lines} selectByDate unit="кг" />
           {trend.rate !== undefined && <p className="data-description">Темп за последние 14 дней: {signedNumber.format(trend.rate)} кг/нед.</p>}
           <button className="data-button data-button-accent atlas-primary" type="button" onClick={() => { setEditing(undefined); setAdding('weight') }}>
             <Plus size={16} aria-hidden="true" /> Записать вес</button>

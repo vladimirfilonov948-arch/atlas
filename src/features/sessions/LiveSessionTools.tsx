@@ -77,7 +77,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       {(['warmup','work'] as const).map(kind => {
         const rows = current.sets.filter(s => s.kind === kind)
         const removable = [...rows].reverse().find(s => removableSet(session,s))
-        return <StepCounter key={kind} label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} disabled={blocked}
+        return <StepCounter key={kind} label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} unit="подх." disabled={blocked}
           note={'Выполнено ' + rows.filter(s => s.status === 'done').length + (!removable && rows.length ? ' · записанные и начатые защищены' : '')}
           plus={current.sets.length < 120 ? () => addSet(kind,current.id) : undefined}
           minus={removable ? () => {

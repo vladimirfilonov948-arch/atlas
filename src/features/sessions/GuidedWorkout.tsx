@@ -2,7 +2,7 @@ import { StepCounter } from '../../components/StepCounter'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { SessionSetCard } from './SessionSetCard'
 import type { WellnessSettings, feelings } from '../../domain/wellness'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, ArrowRight, Check, CircleCheck, HeartPulse, Timer, Trophy } from 'lucide-react'
@@ -104,6 +104,17 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   const { flow } = session
   const [inspect,setInspect] = useState<string>()
   const [weightEditor,setWeightEditor] = useState<{id:string;raw:string;single:boolean}>()
+  const weightTrigger = useRef<HTMLButtonElement>(null)
+  const restoreWeightFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (weightEditor || !restoreWeightFocus.current) return
+    restoreWeightFocus.current = false
+    if (document.activeElement === document.body) weightTrigger.current?.focus()
+  }, [weightEditor])
+  function closeWeightEditor() {
+    restoreWeightFocus.current = true
+    setWeightEditor(undefined)
+  }
   const [counts, setCounts] = useState(false)
   const [other, setOther] = useState<string>()
   const [entryError, setEntryError] = useState<string>()
@@ -339,6 +350,8 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
       unit="повт." min={1} max={1000} disabled={blocked} exact={setGoal} exactOnly />
     const setIndex = current.sets.indexOf(set) + 1
     const weighted = 'unit' in current.adjusted
+    const needsWarmupWeight = weighted && set.kind === 'warmup' && draftWeight(setWeight ?? '') === undefined
+    const recoverWeight = needsWarmupWeight && !!entryError
     const editor = weightEditor?.id === set.id ? weightEditor : undefined
     const openWeight = () => switchPanel(() => {
       setInspect(undefined)
@@ -356,14 +369,17 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         const adjusted=row.kind==='work' && !editor.single ? withWorkingWeight(entry,weight) : entry
         return {...adjusted,sets:adjusted.sets.map(s=>s.id===row.id?{...s,draft:{...s.draft,weight:String(weight),onlyThisSet:editor.single}}:s)}
       }))
-      setWeightEditor(undefined)
+      if (recoverWeight) setEntryError(undefined)
+      closeWeightEditor()
     }}>
       <Field label={'Фактический вес · ' + weightLabel(current.adjusted)}><input autoFocus inputMode="decimal" required pattern="[0-9]+([.,][0-9]{1,3})?" value={editor.raw}
         onChange={event=>setWeightEditor({...editor,raw:event.currentTarget.value})} /></Field>
       {set.kind==='work' && <label><input type="checkbox" checked={editor.single} onChange={event=>setWeightEditor({...editor,single:event.currentTarget.checked})}/> Только для этого подхода</label>}
       <div className="data-actions"><button className="data-button" disabled={blocked || draftWeight(editor.raw)===undefined || Number(editor.raw.replace(',','.'))>2000}>Сохранить вес</button>
-      <button type="button" className="data-button" onClick={()=>setWeightEditor(undefined)}>Отмена</button></div>
+      <button type="button" className="data-button" onClick={closeWeightEditor}>Отмена</button></div>
     </form>
+    const runWeight = run && weighted && (editor ? weightField : <button ref={weightTrigger} className="data-button"
+      type="button" onClick={openWeight}>Изменить фактический вес</button>)
     const indicators = <><div className="set-strip">        <ol className="guide-sets" aria-label="Подходы">{current.sets.map((entry, i) => <li key={entry.id}
           data-kind={entry.kind} data-status={entry.status} aria-current={entry.id === set.id ? 'step' : undefined}
           aria-label={`${entry.kind === 'warmup' ? 'Разминочный подход' : 'Рабочий подход'} ${i + 1}, ${entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'}`}>
@@ -386,13 +402,17 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         {!ended && (run ? <Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>
           : weighted && 'unit' in current.adjusted ? editor ? weightField : <div className="live-weight">
             <button type="button" className="data-button" aria-label="Уменьшить вес" disabled={blocked} onClick={() => adjustWeight(stepWeight(setWeight || '0', -('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>−</button>
-            <button type="button" className="weight-value" aria-label="Изменить фактический вес" onClick={openWeight}>
+            <button type="button" ref={weightTrigger} className="weight-value" aria-label="Изменить фактический вес"
+              aria-describedby={needsWarmupWeight ? 'guide-weight-hint' : undefined} onClick={openWeight}>
               <small>{set.kind === 'warmup' ? 'Разминочный вес' : 'Рабочий вес'}</small>
               <strong>{setWeight ? weightNumber.format(Number(setWeight.replace(',','.'))) : '—'} <em>{weightUnits[current.adjusted.unit]}</em></strong>
               <small>{current.adjusted.weightBasis === 'perDumbbell' ? 'На одну гантель' : current.adjusted.kind === 'assisted' ? 'Противовес' : ''}</small>
             </button>
             <button type="button" className="data-button" aria-label="Увеличить вес" disabled={blocked} onClick={() => adjustWeight(stepWeight(setWeight || '0', ('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>+</button>
           </div> : current.adjusted.kind === 'timed' && <Hero label="Цель">{timeLabel((plan.seconds ?? 0)*1000)}</Hero>)}
+        {!run && !editor && needsWarmupWeight && <p id="guide-weight-hint" className="guide-weight-hint">
+          Укажите разминочный вес перед началом подхода.
+        </p>}
         {indicators}
         <strong>{set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {current.sets.length}</strong>
         {!run && goal}
@@ -412,7 +432,11 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
             <button type="button" className="data-button" onClick={() => setOther(undefined)}>Вернуться к выбору повторений</button>
             <button className="data-button data-button-accent" disabled={blocked}>Сохранить повторения</button>
           </form>}
-          {back}
+          {entryError && <div className="guide-fields">
+            <p className="storage-error" role="alert">{entryError}</p>
+            {recoverWeight && runWeight}
+          </div>}
+          {current.adjusted.kind !== 'timed' && back}
         </> : run ? main('Закончить подход', () => updateFlow((entry, active) => entry.setRun?.id === set.id
           ? { ...entry, setRun: { ...entry.setRun, elapsed: Math.max(0, active - entry.setRun.at) } } : entry))
           : !counts && !editor && main('Начать подход', () => change((latest) => latest.flow && !latest.flow.setRun && latest.pausedAt === null
@@ -425,7 +449,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         })}>Отменить запуск подхода</button>}
         {!run && session.rest && !resting && <p>Отдых завершён. Следующий подход готов.</p>}
         {!inspecting && !counts && <div className="guide-fields">
-          {run && weighted && (editor ? weightField : <button className="data-button" type="button" onClick={openWeight}>Изменить фактический вес</button>)}
+          {!recoverWeight && runWeight}
           <details key={set.id}><summary>Детали подхода · RIR, техника, боль</summary><div className="atlas-fields">
             <Field label="RIR"><input type="number" inputMode="numeric" min={0} max={10} value={set.draft.rir}
               onChange={(event) => updateDraft({ rir: event.currentTarget.value })} /></Field>
@@ -443,7 +467,6 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         <summary>Предварительная цель · {loadLabel(provisional.proposed, current.base)}</summary>
         <Feedback session={session} exercise={current} history={history} />
       </details>}
-      {entryError && <p className="storage-error" role="alert">{entryError}</p>}
     </>
   }
 

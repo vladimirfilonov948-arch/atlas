@@ -26,6 +26,40 @@ async function seed(page: Page) {
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
 }
 
+test.describe('Значения графика по дате', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test('совпадающие точки доступны касанием и клавиатурой', async ({ page }) => {
+    await seed(page)
+    await page.goto('/measurements')
+    const plot = page.getByRole('group', { name: 'График массы тела' })
+    const chart = page.locator('.insight-chart').filter({ has: plot })
+    const marker = plot.getByRole('button', { name: /^24 нояб/ })
+    await expect(marker).toHaveCount(1)
+    await expect(marker).toHaveAccessibleName(/Взвешивания: 80 кг.*Средняя за 7 дней: 80 кг/)
+    const dot = plot.locator('g[data-tone="fact"] .insight-dot').nth(10)
+    await dot.scrollIntoViewIfNeeded()
+    const box = (await dot.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    const readings = chart.getByRole('status')
+    await expect(readings).toHaveText(/24 нояб.*Взвешивания: 80 кг.*Средняя за 7 дней: 80 кг/)
+    await expect(marker).toHaveCSS('outline-style', 'none')
+
+    const next = plot.getByRole('button', { name: /^25 нояб/ })
+    await marker.press('Tab')
+    await expect(next).toBeFocused()
+    await expect(next).toHaveCSS('stroke-dasharray', /4px,\s*3px/)
+    await next.press('Space')
+    await expect(readings).toContainText('25 нояб')
+    const date = chart.getByRole('combobox', { name: 'Дата на графике' })
+    await date.press('ArrowDown')
+    await expect(readings).toContainText('24 нояб')
+    await date.selectOption('2026-11-14')
+    await expect(readings).toContainText('Взвешивания: 80 кг')
+    await expect(readings).not.toContainText('Средняя за 7 дней')
+  })
+})
+
 test('записывает, редактирует и удаляет вес, использует последнюю запись в питании', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await seed(page)
