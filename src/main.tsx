@@ -16,7 +16,7 @@ import { startOffline } from './app/offline'
 const root = document.getElementById('root')
 if (!root) throw new Error('Отсутствует корневой элемент приложения')
 
-const router = createBrowserRouter(appRoutes)
+const router = createBrowserRouter(appRoutes, { basename: import.meta.env.BASE_URL })
 
 createRoot(root).render(
   <StrictMode>
