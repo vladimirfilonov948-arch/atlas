@@ -387,8 +387,10 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
             onClick={()=>inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : i + 1}</button></li>)}</ol><button type="button" className="data-button" aria-label="Количество подходов" aria-expanded={counts} onClick={()=>switchPanel(()=>{setCorrection(undefined);setWeightEditor(undefined);setInspect(undefined);setCounts(!counts)})}>⚙</button></div>
         </>
     content = <>
-      <h2>{current.name}</h2>
-      <p>{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
+      <header className="guide-exercise-heading">
+        <h2>{current.name}</h2>
+        <p>{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
+      </header>
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}

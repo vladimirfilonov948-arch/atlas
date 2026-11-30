@@ -243,64 +243,66 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
           <details className="cycle-notes" onChange={() => setFieldsDirty(true)}>
             <summary>Заметки к шаблону</summary><Field label="Заметки к шаблону"><textarea name="notes" rows={2} maxLength={4000} defaultValue={initial?.notes} /></Field>
           </details></details>
-          <header className="template-overview"><h3>{initial?.name || 'Состав программы'}</h3><p>{items.length} упр. · {duration.workSets} раб. подх. · {durationLabel(duration.minSeconds,duration.maxSeconds)}</p></header>
-          <ChecklistFields phase="warmup" initial={initialStages.warmup} onChange={updateStages} />
-          <section className="workout-stage">
-            <h3>II. Силовая тренировка</h3>
-            <details><summary>Метод для программы</summary><Field label="Метод новых упражнений"><Choices value={method} options={{'':'Индивидуально',...methodNames}}
-              onChange={e=>{setFieldsDirty(true);setMethod(e.currentTarget.value as Method | '')}} /></Field>
-              {method && <><p>{methods[method].reps} повторений · {methods[method].rest} отдыха</p>
-                {items.length > 0 && <button className="data-button" type="button" onClick={()=>{
-                  const preset=methods[method]
-                  updateItems(items.map(item=>'order' in item || item.prescription.kind === 'timed' ? item : {...item,prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
-                    minReps:preset.minReps,maxReps:preset.maxReps,workSets:preset.workSets,restSeconds:preset.restSeconds,rir:preset.targetRir}}))
-                }}>Применить к силовым упражнениям шаблона</button>}</>}
-            </details>
-            <button className="data-button workout-add" type="button" disabled={items.length >= 100}
-              onClick={() => setPickerOpen(true)} >Добавить упражнение</button>
-            {items.length >= 100 && <p className="data-description">В шаблоне достигнут предел в 100 упражнений.</p>}
-            {items.length > 0 && <ol className="workout-order">
-              {items.map((item, index) => {
-                const exercise = library.get(item.exerciseId)
-                return (
-                  <li key={item.id} className="workout-order-item">
-                    <div>
-                      <strong>{index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}</strong>
-                      <p className="data-description">{'order' in item ? 'Стартовый вес не задан' : prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
-                    </div>
-                    <div className="data-actions">
-                      <button type="button" className="data-button workout-arrow" disabled={index === 0}
-                        aria-label={`Переместить вверх: ${index + 1}`}
-                        onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, -1))}>
-                        <ArrowUp size={16} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="data-button workout-arrow" disabled={index === items.length - 1}
-                        aria-label={`Переместить вниз: ${index + 1}`}
-                        onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, 1))}>
-                        <ArrowDown size={16} aria-hidden="true" />
-                      </button>
-                      {!('order' in item) && <button type="button" className="data-button" disabled={editing !== undefined} onClick={() => {
-                        setItemError(undefined)
-                        setEditingId(item.id)
-                        requestAnimationFrame(() => itemEditor.current?.focus())
-                      }}>Параметры</button>}
-                      <button type="button" className="data-button" onClick={() => {
-                        setReplacing(item.id)
-                        setPickerOpen(true)
-                      }}>Заменить</button>
-                      <button type="button" className="data-button" onClick={() => updateItems(itemsRef.current.filter((entry) => entry.id !== item.id))}>Убрать</button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>}
-          </section>
-          <CardioFields initial={initialStages.cardio} selected={initialStages.chosenCardio} onChange={updateStages} />
-          <ChecklistFields phase="cooldown" initial={initialStages.cooldown} onChange={updateStages} />
+          <div className="template-stages">
+            <header className="template-overview"><h3>{initial?.name || 'Состав программы'}</h3><p>{items.length} упр. · {duration.workSets} раб. подх. · {durationLabel(duration.minSeconds,duration.maxSeconds)}</p></header>
+            <ChecklistFields phase="warmup" initial={initialStages.warmup} onChange={updateStages} />
+            <section className="workout-stage">
+              <h3>II. Силовая тренировка</h3>
+              <details><summary>Метод для программы</summary><Field label="Метод новых упражнений"><Choices value={method} options={{'':'Индивидуально',...methodNames}}
+                onChange={e=>{setFieldsDirty(true);setMethod(e.currentTarget.value as Method | '')}} /></Field>
+                {method && <><p>{methods[method].reps} повторений · {methods[method].rest} отдыха</p>
+                  {items.length > 0 && <button className="data-button" type="button" onClick={()=>{
+                    const preset=methods[method]
+                    updateItems(items.map(item=>'order' in item || item.prescription.kind === 'timed' ? item : {...item,prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
+                      minReps:preset.minReps,maxReps:preset.maxReps,workSets:preset.workSets,restSeconds:preset.restSeconds,rir:preset.targetRir}}))
+                  }}>Применить к силовым упражнениям шаблона</button>}</>}
+              </details>
+              <button className="data-button workout-add" type="button" disabled={items.length >= 100}
+                onClick={() => setPickerOpen(true)} >Добавить упражнение</button>
+              {items.length >= 100 && <p className="data-description">В шаблоне достигнут предел в 100 упражнений.</p>}
+              {items.length > 0 && <ol className="workout-order">
+                {items.map((item, index) => {
+                  const exercise = library.get(item.exerciseId)
+                  return (
+                    <li key={item.id} className="workout-order-item">
+                      <div>
+                        <strong>{index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}</strong>
+                        <p className="data-description">{'order' in item ? 'Стартовый вес не задан' : prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
+                      </div>
+                      <div className="data-actions">
+                        <button type="button" className="data-button workout-arrow" disabled={index === 0}
+                          aria-label={`Переместить вверх: ${index + 1}`}
+                          onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, -1))}>
+                          <ArrowUp size={16} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="data-button workout-arrow" disabled={index === items.length - 1}
+                          aria-label={`Переместить вниз: ${index + 1}`}
+                          onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, 1))}>
+                          <ArrowDown size={16} aria-hidden="true" />
+                        </button>
+                        {!('order' in item) && <button type="button" className="data-button" disabled={editing !== undefined} onClick={() => {
+                          setItemError(undefined)
+                          setEditingId(item.id)
+                          requestAnimationFrame(() => itemEditor.current?.focus())
+                        }}>Параметры</button>}
+                        <button type="button" className="data-button" onClick={() => {
+                          setReplacing(item.id)
+                          setPickerOpen(true)
+                        }}>Заменить</button>
+                        <button type="button" className="data-button" onClick={() => updateItems(itemsRef.current.filter((entry) => entry.id !== item.id))}>Убрать</button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>}
+            </section>
+            <CardioFields initial={initialStages.cardio} selected={initialStages.chosenCardio} onChange={updateStages} />
+            <ChecklistFields phase="cooldown" initial={initialStages.cooldown} onChange={updateStages} />
 
-          <div className="data-actions">
-            <button className="data-button data-button-accent" disabled={editing !== undefined}>Сохранить шаблон</button>
-            <button className="data-button" type="button" onClick={onClose}>Отмена</button>
+            <div className="data-actions">
+              <button className="data-button data-button-accent" disabled={editing !== undefined}>Сохранить шаблон</button>
+              <button className="data-button" type="button" onClick={onClose}>Отмена</button>
+            </div>
           </div>
         </fieldset>
         {status && <p className="data-feedback" role="status">{status}</p>}

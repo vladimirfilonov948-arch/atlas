@@ -135,10 +135,43 @@ test.describe('Мобильная компоновка', () => {
   })
 })
 
-for (const [width, height] of [[768, 1024], [1024, 900], [1440, 900]] as const) {
+for (const [width, height] of [[768, 1024], [1024, 900], [1280, 900], [1440, 900]] as const) {
   test(`${width}px · восемь маршрутов в двух темах`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await checkLayout(page, width, false)
+  })
+}
+
+for (const width of [320, 1920]) {
+  test(`заголовки и карточки примыкают к общей сетке на ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    const starter = page.getByRole('region', { name: 'Персональный старт' })
+    await expect(starter.getByRole('link', { name: 'Подобрать программу' })).toBeVisible()
+    const spacing = await page.locator('.page-heading').evaluate((heading) => {
+      const title = heading.querySelector('h1')!.getBoundingClientRect()
+      const caption = heading.querySelector('p')!.getBoundingClientRect()
+      const firstPanel = heading.nextElementSibling!.getBoundingClientRect()
+      return { titleToCaption: caption.top - title.bottom, headingToPanel: firstPanel.top - heading.getBoundingClientRect().bottom }
+    })
+    expect(spacing).toEqual({ titleToCaption: 4, headingToPanel: 12 })
+    const startButton = (await starter.getByRole('link').boundingBox())!
+    expect(startButton.height).toBeGreaterThanOrEqual(44)
+
+    await page.goto('/settings')
+    const themes = page.locator('.theme-panel')
+    await expect(themes.getByRole('radio', { name: 'Светлая' })).toBeVisible()
+    const alignment = await themes.evaluate((card) => {
+      const title = card.querySelector('legend')!.getBoundingClientRect()
+      const options = card.querySelector('.theme-options')!.getBoundingClientRect()
+      const frame = card.getBoundingClientRect()
+      const toolbar = document.querySelector('.topbar-inner')!
+      const main = document.querySelector('main')!
+      const inset = (node: Element) => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft)
+      return { titleInset: title.top - frame.top, titleToOptions: options.top - title.bottom,
+        horizontalOffset: title.left - options.left, shellOffset: inset(toolbar) - inset(main) }
+    })
+    expect(alignment).toEqual({ titleInset: 13, titleToOptions: 8, horizontalOffset: 0, shellOffset: 0 })
   })
 }
 

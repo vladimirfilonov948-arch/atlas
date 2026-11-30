@@ -46,22 +46,24 @@ export function SettingsPage() {
             <Link className="data-button" to="/start">Открыть мастер настройки</Link>
           </section> },
         { id: 'theme', title: 'Оформление', column: 1, content:
-          <fieldset className="surface theme-panel">
-            <legend>Оформление</legend>
-            <div className="theme-options">
-              {options.map(({ value, label, icon: Icon }) => (
-                <label className="theme-option" key={value}>
-                  <input type="radio" name="theme" value={value} checked={theme === value} disabled={busy}
-                    onChange={() => void changeTheme(value)} />
-                  <Icon size={18} aria-hidden="true" />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-            {theme !== 'system' && <button className="data-button" type="button" disabled={busy}
-              onClick={() => void changeTheme('system')}>Сбросить оформление</button>}
-            {themeNotice && <p className="data-feedback" role="status">{themeNotice}</p>}
-          </fieldset> },
+          <section className="surface theme-panel">
+            <fieldset>
+              <legend>Оформление</legend>
+              <div className="theme-options">
+                {options.map(({ value, label, icon: Icon }) => (
+                  <label className="theme-option" key={value}>
+                    <input type="radio" name="theme" value={value} checked={theme === value} disabled={busy}
+                      onChange={() => void changeTheme(value)} />
+                    <Icon size={18} aria-hidden="true" />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+              {theme !== 'system' && <button className="data-button" type="button" disabled={busy}
+                onClick={() => void changeTheme('system')}>Сбросить оформление</button>}
+              {themeNotice && <p className="data-feedback" role="status">{themeNotice}</p>}
+            </fieldset>
+          </section> },
         { id: 'dashboard', title: 'Настройки дашборда', column: 1, content: <HomePanelSettings /> },
         { id: 'data', title: 'Управление данными', column: 2, content: <DataManagement profileDirty={profileEdit.dirty} profileBusy={profileEdit.busy} onDataChanged={() => {
             setProfileEdit({ dirty: false, busy: false })
