@@ -125,6 +125,8 @@
 .training-side{display:none}
 .training-layout .guide-top{font-size:12px}
 .guide-content{gap:12px}
+.guide-content>.step-counter{padding-inline:8px;border:1px solid var(--edge);border-radius:8px}
+.guide-content>.step-counter .counter-actions>.data-button{padding-inline:8px}
 .guide-primary{position:static}
 .guide-primary .data-button,.assistant-day .atlas-primary,.session-rest .skip-rest,.data-button.data-button-accent{background:var(--action);color:white;border-color:transparent}
 .guide-sets li,.guide-sets button,.set-strip>.data-button{width:44px;height:44px}
@@ -143,9 +145,9 @@
 .rest-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:var(--panel-gap)}
 .session-rest-compact{display:grid;gap:var(--panel-gap);min-width:0}
 .session-rest-compact .rest-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
-.session-rest-compact .rest-controls button{min-width:0;padding-inline:4px;white-space:normal;min-height:44px}
+.session-rest-compact .rest-controls button{justify-content:center;text-align:center;min-width:0;padding-inline:4px;white-space:normal;min-height:44px}
 .session-rest-compact .data-description{margin:0}
-.session-rest-compact > .skip-rest{margin:0}.skip-rest{width:100%;min-height:48px}.assistant-metrics>div,.guide-metrics>*{background:var(--tile)}@media (min-width:900px) {
+.session-rest-compact > .skip-rest{margin:0;justify-content:center;text-align:center}.skip-rest{width:100%;min-height:48px}.assistant-metrics>div,.guide-metrics>*{background:var(--tile)}@media (min-width:900px) {
 .training-layout,.assistant-layout{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)} }@media (min-width:900px) {
 .training-side{display:grid} }@media (min-width:900px) {.training-layout .guide,.assistant-layout .assistant-day,.training-side section{padding:20px} }
 

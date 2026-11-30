@@ -18,6 +18,7 @@ interface Props {
   saveDraft?: (draft: WorkoutDraft) => Promise<WorkoutTemplate>
   exercises: Exercise[]
   catalogSelection?: string[]
+  onExerciseCreated?: (exercise: Exercise) => void
   onClose: () => void
   onSave: (saved: WorkoutTemplate, close: boolean) => void
   onEditState: (dirty: boolean, busy: boolean) => void
@@ -39,7 +40,7 @@ function splitPositions(positions: TemplatePosition[]) {
   return { items, pendingWeights }
 }
 
-export function TemplateEditor({ template, draft, saveDraft, exercises, catalogSelection = [], onClose, onSave, onEditState, requestExit }: Props) {
+export function TemplateEditor({ template, draft, saveDraft, exercises, catalogSelection = [], onExerciseCreated, onClose, onSave, onEditState, requestExit }: Props) {
   const initial = template ?? draft
   const [queue, setQueue] = useState(() => catalogSelection.filter((id) => catalogById.get(id)?.stage === 'strength'))
   const [replacing, setReplacing] = useState<string>()
@@ -208,6 +209,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
         }}
         create={(exercise, selected) => {
           setCreated((old) => [...old, exercise])
+          onExerciseCreated?.(exercise)
           setCreatingBusy(false)
           setItemDirty(false)
           setPickerOpen(false)

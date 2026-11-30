@@ -37,14 +37,6 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
   const changeRest = (seconds: number) => current && change((latest) => updateExercise(latest, current.id,
     (row) => ({ ...row, adjusted: { ...row.adjusted, restSeconds: seconds } })))
 
-  function setGoal(goal:number) {
-    if (!current || !set) return
-    change(latest => updateExercise(latest,current.id,exercise => ({...exercise,sets:exercise.sets.map(row => {
-      if (row.id !== set.id || row.status !== 'pending' || row.target.minReps === undefined) return row
-      const value=Math.max(1,Math.min(1000,goal))
-      return {...row,target:{...row.target,goalReps:value,minReps:Math.min(value,row.target.minReps),maxReps:Math.max(value,row.target.maxReps ?? value)}}
-    })})))
-  }
   function addSet(kind: 'work' | 'warmup', id: string) {
     const setId = newRecordId()
     const example = addSessionSet(session, id, kind, setId).exercises.find(e => e.id === id)?.sets.find(s => s.id === setId)
@@ -100,8 +92,6 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
             const sets = [...e.sets]; sets.splice(undo.index,0,undo.row); return {...e,sets}
           })); setUndo(undefined)
         }}>Отменить</button></div>}
-      {set && set.target.minReps !== undefined && <StepCounter label="Цель по повторениям" value={set.target.goalReps ?? set.target.minReps}
-        disabled={blocked || !!flow?.setRun} min={1} max={1000} exact={setGoal} minus={() => setGoal((set.target.goalReps ?? set.target.minReps!)-1)} plus={() => setGoal((set.target.goalReps ?? set.target.minReps!)+1)} />}
       <button className="data-button" type="button" onClick={closeCounts}>Готово</button>
     </div>}
     {feeling === 'severe' && <p className="starter-inset">При выраженных или необычных симптомах отложи интенсивную нагрузку и обратись за медицинской консультацией. <Link to={'/calendar?date=' + workoutDate(session)}>К календарю</Link></p>}

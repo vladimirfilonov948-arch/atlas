@@ -104,6 +104,14 @@ export function WorkoutsPage() {
     setNotice('Упражнение сохранено.')
   }
 
+  function addCreatedExercise(exercise: Exercise) {
+    updateData((current) => ({
+      ...current,
+      exercises: [...current.exercises.filter(({ id }) => id !== exercise.id), exercise]
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+    }))
+  }
+
   function savedTemplate(template: WorkoutTemplate, close: boolean) {
     updateData((current) => ({
       ...current, templates: [...current.templates.filter(({ id }) => id !== template.id), template]
@@ -256,7 +264,7 @@ export function WorkoutsPage() {
               onSave={savedExercise} onEditState={reportEditState} />}
             {editor?.kind === 'template' && <TemplateEditor key={editorRevision}
               {...(editor.existing ? { template: editor.existing } : {})} exercises={data.exercises} {...(editor.catalogSelection ? { catalogSelection: editor.catalogSelection } : {})} onClose={() => request(closeEditor)} onSave={savedTemplate}
-              onEditState={reportEditState} requestExit={request} />}
+              onExerciseCreated={addCreatedExercise} onEditState={reportEditState} requestExit={request} />}
           </div>
           {!editor && section === 'exercises' && <div className="catalog-chips" role="group" aria-label="Библиотеки упражнений">
             <button type="button" aria-pressed={libraryView === 'catalog'} onClick={() => setLibraryView('catalog')}>Каталог АТЛАСА</button>
