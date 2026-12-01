@@ -152,6 +152,7 @@ export class ProgressionStore {
 
   async forSession(session: WorkoutSession) {
     const rows = await this.db.progressionRecords.where('sourceId').equals(session.id).toArray()
+    const active = await this.db.sessions.get({ activeKey: 'current' })
     const byExercise = new Map(rows.map((row) => [row.sourceExerciseId, row]))
     const previousSessions = session.exercises.length ? await this.db.sessions.filter((row) =>
       row.endedAt !== null && (workoutDate(row) < workoutDate(session) ||
@@ -162,8 +163,9 @@ export class ProgressionStore {
       const previous = this.previousFacts(session, exercise, previousSessions)
       if (!row) {
         const forecast = forecastProgression(session, exercise)
+        const localGoal = !exercise.origin && forecast.status === 'final'
         return { exerciseId: exercise.id, recommendation: forecast.recommendation, available: false, previous,
-          transferable: !exercise.origin && forecast.status === 'final' }
+          localGoal, transferable: !active && localGoal }
       }
       const { item, state } = await this.position(row.templateId, row.positionId)
       const available = !row.sourceDeleted && this.matches(row, item, state)

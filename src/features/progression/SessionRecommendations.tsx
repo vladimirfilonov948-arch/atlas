@@ -146,7 +146,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           </span>}
         </div>
         {performance.completed > 0 && <SetTrend previous={prior} current={actual} target={targetTotal} />}
-        {transferable ? <GoalSetTable goal={goal} plan={exercise.base} /> : <div className="progression-next">
+        {'localGoal' in entry && entry.localGoal ? <GoalSetTable goal={goal} plan={exercise.base} /> : <div className="progression-next">
           <div className="session-line">
             <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
               <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
