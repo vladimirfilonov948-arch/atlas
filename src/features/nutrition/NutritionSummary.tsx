@@ -51,9 +51,9 @@ export function NutritionSummary({ date, home = false }: { date?: string; home?:
       <div><dt>Средняя цель этапа</dt><dd>{formatNutrition.format(result.day.average)} ккал</dd></div>
       <div><dt>Поддержание</dt><dd>{formatNutrition.format(result.energy.maintenance)} ккал</dd></div>
     </dl>}
-    <Link className="return-link nutrition-more" to={home ? '/nutrition' : '/nutrition?date=' + day}>
+    {home && <Link className="return-link nutrition-more" to="/nutrition">
       Подробнее о расчёте питания <ArrowUpRight size={13} aria-hidden="true" />
-    </Link></>}
+    </Link>}</>}
   </section>
 }
 

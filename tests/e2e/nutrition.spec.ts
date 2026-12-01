@@ -183,3 +183,30 @@ test('счётчик называет значение и единицу, воз
   await expect(value).toHaveAccessibleName(/Белки.*5 г/)
   await expect(row.locator('[aria-live="polite"]')).toHaveText('Белки: 5 г')
 })
+
+test('F03: питание в календаре сохраняет числа и размер без ссылки на методику', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seedNutrition(page)
+  await page.goto('/calendar')
+  const card = page.getByRole('region', { name: 'Питание на выбранный день' })
+  const link = { name: 'Подробнее о расчёте питания' }
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(card.getByText('3 200 ккал', { exact: true })).toBeVisible()
+  await expect(card.getByRole('link', link)).toHaveCount(0)
+  await expect(card.getByText(/Б 144 г · Ж /)).toBeVisible()
+  const bottomGap = await card.evaluate((element) => element.getBoundingClientRect().bottom -
+    element.lastElementChild!.getBoundingClientRect().bottom)
+  expect(bottomGap).toBeLessThan(12)
+
+  await page.goto('/settings')
+  await page.getByRole('radio', { name: 'Светлая', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.goto('/calendar')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(card.getByText('3 200 ккал', { exact: true })).toBeVisible()
+  await expect(card.getByRole('link', link)).toHaveCount(0)
+  await page.goto('/nutrition')
+  await page.getByText('Как это рассчитано', { exact: true }).click()
+  await expect(page.getByText(/по формуле Миффлина/)).toBeVisible()
+})
