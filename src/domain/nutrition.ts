@@ -34,7 +34,7 @@ export const defaultNutrition: NutritionSettings = {
 
 export const nutritionLimits = {
   manualMaintenance: [1200, 7000], activityFactor: [1.15, 2.2], proteinPerKg: [1.2, 2.5],
-  fatPerKg: [0.6, 1.5], surplusPercent: [5, 10], deficitPercent: [10, 15], dayDifference: [0, 600], trainingWater: [0, 2],
+  fatPerKg: [0.6, 1.5], surplusPercent: [5, 20], deficitPercent: [10, 15], dayDifference: [0, 600], trainingWater: [0, 2],
 } as const
 
 const settingLabels = {
@@ -106,7 +106,16 @@ export function maintenanceEstimate(profile: NutritionProfile, settings: Nutriti
 }
 
 export function cycleNutritionGoal(cycle: TrainingCycle | undefined, weight: number, today: string, settings: NutritionSettings, experience?: number, height?: number) {
-  if (!cycle || cycle.startWeight === undefined || cycle.targetWeight === undefined) return { adjustment: 0, warnings: [] as string[] }
+  const surplus = settings.surplusPercent
+  const warnings: string[] = []
+  const unapplied = (reason: string) => {
+    if (surplus !== undefined) warnings.push(`Ручной профицит ${surplus}% не применён. ${reason}`)
+  }
+  if (!cycle || cycle.type !== 'bulk') unapplied('Он доступен только на датах цикла массонабора.')
+  if (!cycle || cycle.startWeight === undefined || cycle.targetWeight === undefined) {
+    if (cycle?.type === 'bulk') unapplied('Укажи стартовый и целевой вес цикла.')
+    return { adjustment: 0, warnings }
+  }
   const duration = dayNumber(cycle.end) - dayNumber(cycle.start) + 1
   const upcoming = today < cycle.start
   const remaining = Math.max(1, Math.min(duration, dayNumber(cycle.end) - dayNumber(today) + 1))
@@ -115,7 +124,6 @@ export function cycleNutritionGoal(cycle: TrainingCycle | undefined, weight: num
   const plannedKgPerWeek = (cycle.targetWeight - cycle.startWeight) * 7 / duration
   const requiredPercent = 100 * requiredKgPerWeek / observed
   const plannedPercent = 100 * plannedKgPerWeek / cycle.startWeight
-  const warnings: string[] = []
   let adjustment = 0
   const direction = cycle.type === 'bulk' ? 1 : cycle.type === 'cut' ? -1 : 0
   const limit = direction > 0 ? (experience !== undefined && experience >= 3 ? 0.25 : 0.5) : 0.75
@@ -129,8 +137,12 @@ export function cycleNutritionGoal(cycle: TrainingCycle | undefined, weight: num
     if (!conflicting && !lowTarget && direction * requiredPercent > 0) {
       const min = direction > 0 ? 5 : 10
       const progress = Math.min(1, Math.abs(requiredPercent) / limit)
-      const manual = direction > 0 ? settings.surplusPercent : settings.deficitPercent
+      const lockedSurplus = direction > 0 && surplus !== undefined && surplus > 10 && aggressive
+      if (lockedSurplus) unapplied('Темп цели выше допустимого диапазона.')
+      const manual = direction > 0 ? (lockedSurplus ? undefined : surplus) : settings.deficitPercent
       adjustment = direction * (manual ?? (aggressive ? min : Math.round(min + 5 * progress)))
+    } else if (direction > 0) {
+      unapplied(conflicting ? 'Цель цикла не соответствует массонабору.' : 'Текущий вес уже достиг цели цикла.')
     }
   } else if (Math.abs(requiredPercent) > 0.5 || Math.abs(plannedPercent) > 0.5) {
     warnings.push('Цель по весу требует заметного изменения массы, а этот цикл рассчитан на калорийность около поддержания.')

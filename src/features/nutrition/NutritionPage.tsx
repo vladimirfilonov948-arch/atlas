@@ -155,7 +155,7 @@ export function NutritionPage() {
           <div><dt>Энергозатраты в покое</dt><dd>≈ {fmt.format(Math.round(valid.energy.resting))} ккал по формуле Миффлина – Сан Жеора</dd></div>
           <div><dt>Поддержание</dt><dd>≈ {fmt.format(valid.energy.maintenance)} ккал {settings?.mode === 'manual'
             ? 'по ручной настройке' : `с учётом активности (${activities[valid.profile.activity].toLowerCase()}, ×${fmt.format(valid.energy.factor)})`}</dd></div>
-          <div><dt>Цель цикла</dt><dd>{valid.day.goal.adjustment > 0 ? '+' : ''}{valid.day.goal.adjustment}% к поддержанию · среднее {fmt.format(valid.day.average)} ккал</dd></div>
+          <div><dt>Цель цикла</dt><dd>{valid.day.goal.adjustment > 0 ? '+' : ''}{valid.day.goal.adjustment}% к поддержанию{valid.day.cycle?.type === 'bulk' && settings?.surplusPercent === valid.day.goal.adjustment ? ' (выбрано вручную)' : ''} · среднее {fmt.format(valid.day.average)} ккал</dd></div>
           {valid.day.cycle && 'requiredKgPerWeek' in valid.day.goal && valid.day.goal.requiredKgPerWeek !== undefined &&
             <div><dt>Темп к целевому весу</dt><dd>{fmt.format(valid.day.goal.requiredKgPerWeek)} кг/нед. от актуального веса · {valid.day.goal.remaining} дн. до конца цикла</dd></div>}
           <div><dt>Распределение энергии</dt><dd>{settings?.varyByDay
