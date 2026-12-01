@@ -79,17 +79,19 @@ export function TrainingProfilePanel({ data, compact = false }: { data?: Data | 
         <div className="profile-details" aria-live="polite">
           <p className="atlas-kicker">Выбранная группа</p><h3>{profileGroups[id].name}</h3>
           <dl className="profile-totals">
-            <div><dt>Прямой объём</dt><dd>{amount.format(detail.direct)}</dd></div>
+            <div><dt>Прямые подходы</dt><dd>{detail.directSets}</dd></div>
+            <div><dt>Распределённый эквивалент</dt><dd>{amount.format(detail.direct)}</dd></div>
             <div><dt>Косвенное участие</dt><dd>{amount.format(detail.indirect)}</dd></div>
-            <div><dt>Упражнения</dt><dd>{detail.exercises.size}</dd></div>
+
           </dl>
           {profile.max > 0 && <progress aria-label="Относительная прямая нагрузка" aria-valuetext={`${Math.round(detail.direct / profile.max * 100)}% от максимума периода`} value={detail.direct} max={profile.max} />}
+          <p className="data-description">По мышцам, записанным при старте занятия. Каждый рабочий подход делится поровну между основными мышцами для расчёта эквивалента.</p>
           <ul className="profile-breakdown">{[...detail.muscles].map(([muscle, value]) => <li key={muscle}>
-            <span>{muscles[muscle]}</span><span>{amount.format(value.direct)} прям. · {amount.format(value.indirect)} косв.</span>
+            <span>{muscles[muscle]}</span><span>{value.directSets} прям. · {amount.format(value.direct)} распр. · {amount.format(value.indirect)} косв.</span>
           </li>)}</ul>
           {detail.exercises.size > 0 && <details className="workout-disclosure"><summary>Упражнения выбранной группы</summary>
             <ul className="profile-breakdown">{[...detail.exercises].map(([exerciseId, value]) => <li key={exerciseId}>
-              <span>{value.name}</span><span>{amount.format(value.direct)} прям. · {amount.format(value.indirect)} косв.</span>
+              <span>{value.name}</span><span>{value.directSets} прям. · {amount.format(value.direct)} распр. · {amount.format(value.indirect)} косв.</span>
             </li>)}</ul>
           </details>}
         </div>

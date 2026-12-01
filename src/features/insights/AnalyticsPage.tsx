@@ -13,7 +13,7 @@ import { atlasRepository } from '../../data/repository'
 import { exerciseHistory, recordLabels, strengthForecast, trainingStatistics } from '../../domain/analytics'
 import { dayNumber, dayString, formatDay, todayDate } from '../../domain/dates'
 import { baseLoad, progressionBasis } from '../../domain/progression'
-import { exercisePerformance } from '../../domain/guidedProgression'
+import { exercisePerformance, plannedExerciseGoal } from '../../domain/guidedProgression'
 import { loadLabel } from '../progression/LoadFields'
 import { useStoredData } from '../useStoredData'
 import { activeCycle, dailyWeights, weightTrend } from '../../domain/measurements'
@@ -85,16 +85,17 @@ export function AnalyticsPage() {
     const preview = nearest ? await atlasRepository.previewPlanned(nearest.id) : undefined
     const exercise = preview?.exercises.find((row) => row.exerciseId === selected)
     if (exercise) {
-      const work = exercise.sets.filter((set) => set.kind === 'work')
-      const plan = exercise.adjusted
-      const target = baseLoad(plan, plan.kind === 'timed' ? undefined : work.map((row) => row.target.goalReps ?? row.target.minReps ?? plan.minReps))
-      return { label: loadLabel(target, plan), count: work.length, date: nearest?.date }
+      const { load, count } = plannedExerciseGoal(exercise)
+      const independent = !exercise.origin || exercise.workingWeight !== undefined
+      return { label: loadLabel(load, exercise.adjusted), count, date: nearest?.date,
+        context: independent ? 'Действуют индивидуальные настройки занятия.' :
+          preview?.week ? `${weekTypes[preview.week.type]} неделя · учтены параметры периода.` : undefined }
     }
     if (!fallbackTemplate || !fallbackPosition) return
     const { item, state } = await atlasRepository.getPositionProgression(fallbackTemplate, fallbackPosition)
     if (item) {
       const target = baseLoad(item.prescription, state?.basis === progressionBasis(item.prescription) ? state.reps : undefined)
-      return { label: loadLabel(target, item.prescription), count: item.prescription.workSets }
+      return { label: loadLabel(target, item.prescription), count: item.prescription.workSets, date: undefined, context: undefined }
     }
   }, [nearest, selected, fallbackTemplate, fallbackPosition, data])
   const { data: nextGoal, error: goalError } = useStoredData(loadGoal)
@@ -114,10 +115,11 @@ export function AnalyticsPage() {
   const weights = dailyWeights(measurements?.measurements ?? [], today)
   const trend = weightTrend(weights, today)
   const currentBase = top?.base
-  const previous = top && recent.slice(0, -1).reverse().find((row) =>
-    row.session.id !== top.session.id && row.session.week?.type === top.session.week?.type &&
-    row.session.templateId === top.session.templateId && row.exercise.origin?.positionId === top.exercise.origin?.positionId &&
-    row.sets.length === top.sets.length)
+  const comparablePoints = top ? recent.filter((row) =>
+    row.session.week?.type === top.session.week?.type && row.session.templateId === top.session.templateId &&
+    row.exercise.origin?.positionId === top.exercise.origin?.positionId && row.sets.length === top.sets.length
+  ).filter((row, index, list) => !list.slice(index + 1).some((other) => other.session.id === row.session.id)) : []
+  const previous = comparablePoints.at(-2)
   const delta = top && previous ? top.score - previous.score : 0
   const unit = top ? top.seconds !== undefined ? 'с' : 'unit' in top.exercise.base ? weightUnits[top.exercise.base.unit] : 'повт.' : ''
   const foodDays = useMemo(() => nutrition?.caloriesLog.filter(r => r.complete && r.date >= start && r.date <= end).map(entry => {
@@ -160,11 +162,12 @@ export function AnalyticsPage() {
         <p className="data-description">{stats.percent === undefined ? 'В выбранном периоде нет плана.' : `Выполнено ${stats.percent}% плана`} · пропущено {stats.skipped} · отменено {stats.cancelled}</p>
         <p className="data-description">Кардио {duration(stats.cardio)}</p>
         {Object.keys(stats.volume).length > 0 && <details className="workout-disclosure">
-          <summary>Сопоставимый объём по способам учёта</summary>
+          <summary>Тоннаж по способам учёта</summary>
+          <p>Сумма веса × повторы по подтверждённым рабочим подходам.</p>
           {Object.entries(stats.volume).map(([key, value]) => <p key={key}>{groupTitle(key)} · {fmt.format(value)} × повт.</p>)}
         </details>}
         <div className="insight-block">
-          <h2>Рабочие подходы по группам мышц</h2>
+          <h2>Распределённая нагрузка по мышцам</h2>
           <div className="nutrition-switch">
             <button type="button" className="data-button" aria-pressed={muscleMode === 'direct'} onClick={() => setMuscleMode('direct')}>Основные</button>
             <button type="button" className="data-button" aria-pressed={muscleMode === 'indirect'} onClick={() => setMuscleMode('indirect')}>Дополнительные</button>
@@ -193,6 +196,7 @@ export function AnalyticsPage() {
         {nextGoal && <div className="analytics-next-goal">
           <span className="atlas-kicker">{nextGoal.date ? `Ближайшая цель · ${formatDay(nextGoal.date)}` : 'Цель из шаблона'}</span>
           <strong>{nextGoal.label || 'По плану'} · {nextGoal.count} подх.</strong>
+          {nextGoal.context && <p className="data-description">{nextGoal.context}</p>}
         </div>}
         {goalError && <p className="data-description">{goalError}</p>}
         {top ? <>
@@ -203,11 +207,11 @@ export function AnalyticsPage() {
             Факт {performance.actual} · план {performance.plan} {performance.timed ? 'с' : 'повт.'}
           </p>}
           {currentBase !== undefined && <p className="data-description">Базовая нагрузка на последнем занятии: {fmt.format(currentBase)} {unit}</p>}
-          {recent.length > 1 ? <InsightChart key={selected + ':' + method + ':' + period} label="Фактические результаты упражнения" lines={[
-            { name: 'Фактические результаты', tone: 'accent', interactive: true, points: recent.map((row) => ({
-              date: row.date, value: row.score, note: `${row.sets.length} подх. · ${row.reps} повт.${row.session.week ? ' · ' + weekTypes[row.session.week.type] : ''}`,
+          {comparablePoints.length > 1 ? <InsightChart key={selected + ':' + method + ':' + period} label="Фактические результаты упражнения" lines={[
+            { name: 'Фактические результаты', tone: 'accent', interactive: true, points: comparablePoints.map((row) => ({
+              date: row.date, value: row.score, note: `${row.sets.length} подх. · ${row.seconds === undefined ? row.reps + ' повт.' : fmt.format(row.seconds) + ' с'}${row.session.week ? ' · ' + weekTypes[row.session.week.type] : ''}`,
             })) },
-            { name: 'Базовая нагрузка', tone: 'muted', dashed: true, points: recent.flatMap((row) => row.base === undefined ? [] : [{ date: row.date, value: row.base }]) },
+            { name: 'Базовая нагрузка', tone: 'muted', dashed: true, points: comparablePoints.flatMap((row) => row.base === undefined ? [] : [{ date: row.date, value: row.base }]) },
           ]} /> : <p className="data-description">Первая точка записана. График появится после второго сопоставимого занятия.</p>}
           <details className="workout-disclosure"><summary>Подходы и повторения</summary>
             {recent.slice().reverse().map((row) => <div className="insight-exercise-log" key={row.exercise.id}>

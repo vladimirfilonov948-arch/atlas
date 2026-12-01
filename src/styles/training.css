@@ -44,7 +44,6 @@
 .guide-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(83px, 1fr)); gap: 6px; }
 .guide-metrics > * { padding: 8px 5px; border-radius: 8px; background: var(--canvas); }
 .guide-metrics strong { display: block; font-size: clamp(1rem, 4vw, 1.6rem); }
-.guide-goal { border-top: 1px solid var(--edge); padding-top: 10px; }
 .guide-record, .guide-improved { color: var(--ink) !important; font-weight: 750; }
 .guide-record svg { display: inline; vertical-align: middle; color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .guide-content { animation: none; } }
@@ -183,3 +182,45 @@
 .live-weight .weight-value { gap: var(--space-2); overflow-wrap: anywhere; }
 .live-weight .weight-value small:empty { display: none; }
 .guide-primary .data-button { text-align: center; }
+
+.guide-forecast {
+  display: grid;
+  min-width: 0;
+  gap: var(--panel-gap);
+  padding: var(--atlas-space);
+  border: 1px solid var(--edge);
+  border-radius: var(--atlas-radius);
+  background: var(--tile);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.guide-forecast dl { display: grid; gap: var(--space-4); margin: 0; }
+.guide-forecast dl div { display: flex; justify-content: space-between; gap: var(--space-8); }
+.guide-forecast dd { margin: 0; font-weight: 700; text-align: end; }
+.guide-forecast-next { display: grid; gap: var(--space-4); }
+.guide-forecast-next strong { color: var(--accent); font-size: var(--text-subtitle); }
+.guide-forecast details summary, .session-history-exercise > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+.guide-forecast ol { display: grid; gap: var(--space-8); }
+.guide-forecast ol li { display: grid; gap: var(--space-4); }
+.guide-content > .step-counter:has(.counter-editor) { padding: var(--space-8); }
+.guide-content .counter-editor { gap: var(--space-8); }
+.guide-content .counter-editor .data-button { min-height: 44px; padding-inline: var(--space-8); }
+.training-help > p:last-child { padding-bottom: var(--atlas-space); }
+.finished-layout .session-history-exercise { margin: 0; min-width: 0; }
+.finished-layout .session-history-exercise > .session-exercise { border: 0; padding-inline: 0; }
+.insight-exercise-log:last-child { border-bottom: 0; }
+.guide-position-trigger {
+  min-height: 44px;
+  max-width: 100%;
+  color: inherit;
+  background: none;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.guide-position-trigger svg { display: inline-block; vertical-align: middle; color: var(--muted); }
+.guide-position-dialog { max-height: calc(100dvh - 2 * var(--atlas-space)); overflow-y: auto; }
+.guide-position-dialog > p { margin-block: var(--space-4) var(--space-8); }

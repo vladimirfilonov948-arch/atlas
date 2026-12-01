@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { newRecordId } from '../../data/repository'
+import { activeWorkWeight } from '../../domain/sessionChanges'
 import { changeExercisePlan } from '../../domain/sessions'
 import type { SessionExercise } from '../../domain/sessions'
 import { number } from '../../domain/validation'
@@ -34,7 +35,7 @@ export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
           defaultValue={Math.max(1, exercise.sets.filter((set) => set.kind === 'work').length)} /></Field>
         <Field label="Отдых, с"><input type="number" name="rest" min={0} max={3600} required defaultValue={plan.restSeconds} /></Field>
         {'baseWeight' in plan && <Field label={`Плановый вес, ${weightLabel(plan)}`}>
-          <input type="number" name="weight" min={0} max={2000} step="any" required defaultValue={plan.baseWeight} />
+          <input type="number" name="weight" min={0} max={2000} step="any" required defaultValue={activeWorkWeight(exercise)} />
         </Field>}
         {plan.kind === 'timed' ? <Field label="Длительность подхода, с">
           <input type="number" name="seconds" min={1} max={3600} required defaultValue={plan.durationSeconds} />

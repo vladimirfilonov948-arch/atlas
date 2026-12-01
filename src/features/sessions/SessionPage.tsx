@@ -28,6 +28,7 @@ import { prescriptionLabel } from '../workouts/labels'
 import { sessionDate, timeLabel, volumeLabel } from './sessionLabels'
 import { SessionRecommendations } from '../progression/SessionRecommendations'
 import { GuidedSummary, GuidedWorkout } from './GuidedWorkout'
+import { ProgressionPreview } from './ProgressionPreview'
 import { SessionPlanForm } from './SessionPlanForm'
 import { SessionRest } from './SessionRest'
 import { SessionSetCard } from './SessionSetCard'
@@ -154,7 +155,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   function confirmSet(exercise: SessionExercise, set: SessionSet) {
     try {
-      const actual = confirmActual(exercise.adjusted, set.draft)
+      const weight = set.draft.weight || (set.status === 'pending' && set.kind === 'work' ? String(set.target.weight ?? '') : '')
+      const actual = confirmActual(exercise.adjusted, { ...set.draft, weight })
       const at = Date.now()
       change((latest) => {
         const currentSet = latest.exercises.find((entry) => entry.id === exercise.id)?.sets.find((entry) => entry.id === set.id)
@@ -246,6 +248,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     let warmup = 0
     let work = 0
     const volume = history ? exerciseVolume(exercise) : undefined
+    const savedExercise = !history && committed.exercises.find(({ id }) => id === exercise.id)
     const editable = canChange && !exercise.skipped && !planOpen
     return (
       <section className="surface calendar-panel session-exercise" aria-label={exercise.name}>
@@ -278,6 +281,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
               closePlan()
             }} />}
         </>}
+        {savedExercise && <ProgressionPreview session={committed} exercise={savedExercise} />}
         <div className="session-sets">
           {exercise.sets.map((set) => renderSet(exercise,set,set.kind === 'warmup' ? ++warmup : ++work,history ? deleting : !editable))}
         </div>
@@ -311,7 +315,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   </ConfirmDialog>
 
   if (session.flow && !history && !advanced) return <>
-    <GuidedWorkout session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry} onDraftDirty={setGuideDirty}
+    <GuidedWorkout committed={committed} session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry} onDraftDirty={setGuideDirty}
       renderSet={(exercise,set)=>renderSet(exercise,set,exercise.sets.filter(s=>s.kind===set.kind).indexOf(set)+1,busy || paused)} change={change} wellness={wellness?.settings} feeling={feeling || undefined} suggestGentle={period?.kind === 'actual' || feeling === 'discomfort'} library={data?.exercises.filter((item) => !item.archived) ?? []} onAdvanced={() => setAdvanced(true)} onFinish={() => {
         if (early) queueAction({ kind: 'finish' })
         else change((latest) => finishSession(latest, Date.now()))
@@ -407,7 +411,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
         <>
           {session.exercises.some((exercise) => exerciseVolume(exercise) !== undefined) &&
             <p className="data-description">Объём считается по рабочим подходам с внешним или дополнительным весом. Значения для разных единиц и способов учёта показаны отдельно по упражнениям.</p>}
-          {session.exercises.map((exercise) => <div className="session-history-exercise" key={exercise.id}>{renderExercise(exercise)}</div>)}
+          {session.exercises.map((exercise) => <details className="surface atlas-panel session-history-exercise" key={exercise.id} open={!session.flow}>
+            <summary>{exercise.name} · подходы и результаты</summary>{renderExercise(exercise)}</details>)}
         </>
       ) : (
         <div className="session-workspace">

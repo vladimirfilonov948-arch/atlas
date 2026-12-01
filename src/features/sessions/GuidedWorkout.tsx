@@ -2,12 +2,12 @@ import { StepCounter } from '../../components/StepCounter'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { SessionSetCard } from './SessionSetCard'
 import type { WellnessSettings, feelings } from '../../domain/wellness'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, ArrowRight, Check, CircleCheck, HeartPulse, Timer, Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
-import { comparePerformance, exercisePerformance, guidedRecommendation } from '../../domain/guidedProgression'
+import { comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
   exerciseVolume, updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
@@ -17,15 +17,16 @@ import type { SessionSet, SessionExercise, SetDraft, WorkoutSession } from '../.
 import { advancePhase, cardioTime, enterPhase, phaseOrder, presentPhases, phases } from '../../domain/workoutStages'
 import type { GuidedFlow } from '../../domain/workoutStages'
 import { Choices, Field, errorMessage } from '../formFields'
-import { loadLabel } from '../progression/LoadFields'
 import { useStoredData } from '../useStoredData'
 import { actualLabel, targetLabel, timeLabel, volumeLabel, weightLabel } from './sessionLabels'
 import { LiveSessionTools } from './LiveSessionTools'
-import { activeWorkWeight, draftWeight, followSetWeight, withWorkingWeight } from '../../domain/sessionChanges'
+import { draftWeight, followSetWeight, withWorkingWeight } from '../../domain/sessionChanges'
 import { methodNames } from '../../domain/trainingMethods'
 import { muscles, weightUnits } from '../../domain/workouts'
 import type { Exercise } from '../../domain/workouts'
 import { SessionRest } from './SessionRest'
+import { SessionPlanForm } from './SessionPlanForm'
+import { ProgressionPreview } from './ProgressionPreview'
 
 const loadHistory = () => atlasRepository.getSessionHistory()
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
@@ -46,6 +47,7 @@ const pending = (exercise: SessionExercise) => exercise.skipped ? [] : exercise.
 
 interface Props {
   session: WorkoutSession & { flow: GuidedFlow }
+  committed: WorkoutSession
   now: number
   busy: boolean
   error: string | undefined
@@ -74,34 +76,49 @@ function Feedback({ session, exercise, history }: {
 }) {
   const stat = exercisePerformance(exercise)
   const prior = comparePerformance(session, exercise, history)
-  const recommendation = guidedRecommendation(session, exercise)
   const maxWeight = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done')
     .flatMap((set) => set.actual?.weight === undefined ? [] : [set.actual.weight])
-  const reps = exercise.sets.reduce((sum, set) => sum + (set.kind === 'work' ? set.actual?.reps ?? 0 : 0), 0)
+  const weights = [...new Set(maxWeight)]
+  const amount = exercise.sets.reduce((sum, set) => sum + (set.kind === 'work' && set.status === 'done'
+    ? (stat.timed ? set.actual?.seconds : set.actual?.reps) ?? 0 : 0), 0)
   const unit = stat.timed ? 'с' : 'повт.'
   return <>
     {prior?.record && <p className="guide-record"><Trophy size={23} aria-hidden="true" /> Новый личный рекорд</p>}
-    <p className="guide-improved">Упражнение завершено</p><Hero label="Выполнено">{stat.timed ? stat.actual : reps} {unit}</Hero>
+    <p className="guide-improved">{stat.completed === stat.required ? 'Упражнение завершено' : 'Упражнение закончено досрочно'}</p><Hero label="Выполнено">{amount} {unit}</Hero>
     <div className="guide-metrics">
       <span>Рабочие подходы<strong>{stat.completed}/{stat.required}</strong></span>
-      {maxWeight.length > 0 && <span>Рабочий вес<strong>{activeWorkWeight(exercise)} {weightLabel(exercise.adjusted)}</strong></span>}
-      {exerciseVolume(exercise)!==undefined && <span>Объём<strong>{volumeLabel(exercise,exerciseVolume(exercise)!)}</strong></span>}
+      {weights.length === 1 && <span>Рабочий вес<strong>{weights[0]} {weightLabel(exercise.adjusted)}</strong></span>}
+      {exerciseVolume(exercise)!==undefined && <span>Тоннаж<strong>{volumeLabel(exercise,exerciseVolume(exercise)!)}</strong></span>}
     </div>
     <details><summary>Сравнить с планом</summary><p>План · {stat.plan} {unit} · Время {timeLabel(session.flow?.exerciseTimes[exercise.id] ?? 0)}</p>
-    {maxWeight.length>0 && <p>Наибольший подтверждённый вес · {Math.max(...maxWeight)} {weightLabel(exercise.adjusted)}</p>}</details>
+    {weights.length > 0 && <p>Тоннаж · сумма веса × повторы каждого подтверждённого рабочего подхода.</p>}</details>
     {stat.comparable ? <p className={stat.delta > 0 ? 'guide-improved' : undefined}>
       {stat.delta === 0 ? 'План выполнен' : <>{percent.format(stat.delta)} {unit} к плану
         {stat.percent !== null && <> · {percent.format(stat.percent)}%</>}</>}
     </p> : <p>Сопоставление с планом ограничено составом подходов или нагрузкой.</p>}
     {prior && <p>Предыдущая сопоставимая тренировка · {prior.previous} {unit} · {percent.format(prior.delta)} {unit}</p>}
     {session.week?.type === 'light' && <p>Лёгкая неделя · базовая цель сохранена</p>}
-    <p className="guide-goal"><strong>Следующая цель · {loadLabel(recommendation.proposed, exercise.base)}</strong><br />
-      {recommendation.reason}</p>
+    <ProgressionPreview session={session} exercise={exercise} />
   </>
 }
 
-export function GuidedWorkout({ session, now, busy, error, retry, change, onFinish, onAdvanced, renderSet, library, suggestGentle, wellness, feeling, onDraftDirty }: Props) {
+export function GuidedWorkout({ session, committed, now, busy, error, retry, change, onFinish, onAdvanced, renderSet, library, suggestGentle, wellness, feeling, onDraftDirty }: Props) {
   const { flow } = session
+  const [positionEditor, setPositionEditor] = useState<string>()
+  const [positionDirty, setPositionDirty] = useState(false)
+  const positionDialog = useRef<HTMLDialogElement>(null)
+  const positionTitle = useId()
+  const [addedWarmup, setAddedWarmup] = useState<string>()
+  useLayoutEffect(() => {
+    const dialog = positionDialog.current
+    if (positionEditor && dialog && !dialog.open) dialog.showModal()
+    if (!positionEditor && dialog?.open) dialog.close()
+  }, [positionEditor])
+  function closePosition() {
+    setPositionDirty(false)
+    setPositionEditor(undefined)
+  }
+  const [removeFact, setRemoveFact] = useState<{ exerciseId: string; setId: string }>()
   const [inspect,setInspect] = useState<string>()
   const [weightEditor,setWeightEditor] = useState<{id:string;raw:string;single:boolean}>()
   const weightTrigger = useRef<HTMLButtonElement>(null)
@@ -141,7 +158,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   const [correctionDirty, setCorrectionDirty] = useState(false)
   const weightDirty = weightEditor?.id === set?.id && weightEditor !== undefined &&
     (weightEditor.raw !== (set?.draft.weight || String(set?.target.weight ?? '')) || weightEditor.single !== !!set?.draft.onlyThisSet)
-  useEffect(() => { onDraftDirty(correctionDirty || weightDirty) }, [onDraftDirty, correctionDirty, weightDirty])
+  useEffect(() => { onDraftDirty(correctionDirty || weightDirty || positionDirty) }, [onDraftDirty, correctionDirty, weightDirty, positionDirty])
   useEffect(() => () => onDraftDirty(false), [onDraftDirty])
   const exerciseKey = (paused ? 'paused:' : '') + flow.phase + ':' + (flow.transition ?? '') + ':' + (current?.id ?? '')
   const panelKey = exerciseKey + ':' + (set?.id ?? '')
@@ -155,7 +172,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
     setEntryError(undefined)
   }, [panelKey])
   function switchPanel(action: () => void) {
-    if (correctionDirty || weightDirty) setDiscard({ action })
+    if (correctionDirty || weightDirty || positionDirty) setDiscard({ action })
     else action()
   }
   const editorRoot = useRef<HTMLDivElement>(null)
@@ -197,6 +214,13 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   const next = session.exercises.find((item, i) => i > index && pending(item).length)
     ?? session.exercises.find((item) => pending(item).length)
   const setWeight = set && (set.draft.weight || (set.target.weight === undefined ? '' : String(set.target.weight)))
+  useEffect(() => {
+    if (!addedWarmup || busy) return
+    setAddedWarmup(undefined)
+    if (!error && addedWarmup === set?.id && current && 'unit' in current.adjusted) {
+      setWeightEditor({ id: addedWarmup, raw: setWeight ?? '', single: false })
+    }
+  }, [addedWarmup, busy, current, error, set?.id, setWeight])
   const workoutStats = sessionStats(session)
   function adjustWeight(raw: string) {
     if (!current || !set) return
@@ -209,8 +233,8 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
       return { ...next, sets: next.sets.map((row) => row.id === set.id ? { ...row, draft: { ...row.draft, weight: raw } } : row) }
     }))
   }
-  const reviewStats = current && exercisePerformance(current)
-  const provisional = current && reviewStats && reviewStats.completed > 0 ? guidedRecommendation(session, current) : undefined
+  const savedExercise = committed.exercises.find(({ id }) => id === current?.id)
+  const preview = savedExercise && <ProgressionPreview session={committed} exercise={savedExercise} />
   const weightNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 
   function updateFlow(update: (current: GuidedFlow, active: number) => GuidedFlow) {
@@ -253,8 +277,10 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   }
 
   const adjustingSets = counts && !flow.review && run?.elapsed === undefined
-  const sessionTools = !paused && (<LiveSessionTools counts={!!adjustingSets} closeCounts={()=>setCounts(false)} session={session} current={current} set={set} library={library} now={now} change={change}
+  const sessionTools = !paused && (<LiveSessionTools onWarmupAdded={setAddedWarmup} counts={!!adjustingSets} closeCounts={()=>setCounts(false)} session={session} current={current} set={set} library={library} now={now} change={change}
       suggestGentle={suggestGentle} settings={wellness} feeling={feeling} blocked={blocked || correctionDirty || weightDirty} />)
+  const editedPosition = session.exercises.find(({ id }) => id === positionEditor)
+  const requestPosition = () => current && switchPanel(() => setPositionEditor(current.id))
   let content: ReactNode
   if (paused) {
     content = <><h2>Тренировка на паузе</h2><Hero label="Активное время">{workoutClock(elapsed)}</Hero>
@@ -316,7 +342,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         : <button className="data-button" type="button" disabled={blocked} onClick={complete}>Пропустить кардио</button>}
     </>
   } else if (flow.review && current) {
-    content = <><h2>{current.name}</h2><Feedback session={session} exercise={current} history={history} />
+    content = <><h2>{current.name}</h2>{savedExercise && <Feedback session={committed} exercise={savedExercise} history={history} />}
       {next ? main('Следующее упражнение · ' + next.name, () => change((latest) => {
         if (!latest.flow || latest.flow.review !== current.id) return latest
         const { review: _review, ...prior } = latest.flow
@@ -330,7 +356,8 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
   } else if (!set) {
     content = <><h2>{current.name}</h2><p>Подходы отмечены</p>
       {main('Завершить упражнение', () => updateFlow((entry, active) => ({ ...entry, review: current.id,
-        exerciseTimes: { ...entry.exerciseTimes, [current.id]: Math.max(0, active - entry.exerciseAt) } })))}</>
+        exerciseTimes: { ...entry.exerciseTimes, [current.id]: Math.max(0, active - entry.exerciseAt) } })))}
+      {preview}</>
   } else {
     const { goalReps, seconds: targetSeconds, ...plan } = set.target
     const seconds = run ? (run.elapsed ?? Math.max(0, elapsed - run.at)) / 1000 : 0
@@ -355,7 +382,8 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
       unit="повт." min={1} max={1000} disabled={blocked} exact={setGoal} exactOnly />
       : targetSeconds !== undefined && <StepCounter key={set.id} label="Цель по времени" value={targetSeconds}
         unit="с" min={1} max={3600} disabled={blocked} exact={setTimeGoal} exactOnly />
-    const setIndex = current.sets.indexOf(set) + 1
+    const sameKind = current.sets.filter((entry) => entry.kind === set.kind)
+    const setIndex = sameKind.indexOf(set) + 1
     const weighted = 'unit' in current.adjusted
     const needsWarmupWeight = weighted && set.kind === 'warmup' && draftWeight(setWeight ?? '') === undefined
     const recoverWeight = needsWarmupWeight && !!entryError
@@ -389,19 +417,22 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
       type="button" onClick={openWeight}>Изменить фактический вес</button>)
     const indicators = <><div className="set-strip">        <ol className="guide-sets" aria-label="Подходы">{current.sets.map((entry, i) => <li key={entry.id}
           data-kind={entry.kind} data-status={entry.status} aria-current={entry.id === set.id ? 'step' : undefined}
-          aria-label={`${entry.kind === 'warmup' ? 'Разминочный подход' : 'Рабочий подход'} ${i + 1}, ${entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'}`}>
+          aria-label={`${entry.kind === 'warmup' ? 'Разминочный подход' : 'Рабочий подход'} ${current.sets.filter((row) => row.kind === entry.kind).indexOf(entry) + 1}, ${entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'}`}>
           <button type="button" aria-label={'Управление подходом ' + (i+1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
             onClick={()=>inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : i + 1}</button></li>)}</ol><button type="button" className="data-button" aria-label="Количество подходов" aria-expanded={counts} onClick={()=>switchPanel(()=>{setCorrection(undefined);setWeightEditor(undefined);setInspect(undefined);setCounts(!counts)})}>⚙</button></div>
         </>
     content = <>
       <header className="guide-exercise-heading">
-        <h2>{current.name}</h2>
+        <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
+          disabled={blocked} onClick={requestPosition}>{current.name} <Pencil size={14} aria-hidden /></button>}</h2>
         <p>{run && <strong className="guide-set-target">{repGoal !== undefined ? `Цель · ${repGoal} повт. · ` : 'Цель · '}</strong>}{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
       </header>
       {!run && goal}
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
+        {weightField || (needsWarmupWeight && <button className="data-button" type="button" ref={weightTrigger}
+          disabled={blocked} onClick={openWeight}>Указать разминочный вес</button>)}
         <SessionRest rest={session.rest} now={now} paused={false} onChange={rest => {
           const update = () => change(latest => ({ ...latest, rest }))
           if (rest) update()
@@ -424,7 +455,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
           Укажите разминочный вес перед началом подхода.
         </p>}
         {indicators}
-        <strong>{set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {current.sets.length}</strong>
+        <strong>{set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {sameKind.length}</strong>
         {(ended ? <>
           {current.adjusted.kind === 'timed'
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',
@@ -472,10 +503,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         </div>}
       </>}
       {current.sets.filter(s=>s.id===inspect).map(s=>renderSet(current,s))}
-      {provisional && <details className="guide-fields">
-        <summary>Предварительная цель · {loadLabel(provisional.proposed, current.base)}</summary>
-        <Feedback session={session} exercise={current} history={history} />
-      </details>}
+      {preview}
     </>
   }
 
@@ -488,11 +516,11 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
     <div className="guide-content" key={flow.phase + (flow.transition ?? '') + (flow.review ?? '')}>{content}</div>
     <div className="live-facts">{flow.phase === 'strength' && current && completed.filter(item => item.exercise.id === current.id).map(({ row }) =>
       <button type="button" className="fact-row" key={row.id} aria-expanded={correction?.id === row.id} onClick={() => inspectSet(row)}>
-        <span>✓ Подход {current.sets.indexOf(row) + 1}</span>
+        <span>✓ {row.kind === 'warmup' ? 'Разминка' : 'Подход'} {current.sets.filter((set) => set.kind === row.kind).indexOf(row) + 1}</span>
         <strong>{actualLabel(current.adjusted, row.actual!)}</strong><Pencil size={15} aria-hidden />
       </button>)}</div>
-    {correction && editing && <div ref={editorRoot} tabIndex={-1} role="region" aria-label="Исправление подхода" onKeyDown={event => { if (event.key === 'Escape') closeCorrection() }}><SessionSetCard inline open history disabled={blocked}
-      exercise={editing.exercise} set={{ ...editing.row, draft: correction.draft }} index={editing.exercise.sets.indexOf(editing.row) + 1}
+    {correction && editing && <div ref={editorRoot} tabIndex={-1} role="region" aria-label="Исправление подхода" onKeyDown={event => { if (event.key === 'Escape') closeCorrection() }}><SessionSetCard inline open history allowInlineRemove disabled={blocked}
+      exercise={editing.exercise} set={{ ...editing.row, draft: correction.draft }} index={editing.exercise.sets.filter((set) => set.kind === editing.row.kind).indexOf(editing.row) + 1}
       error={correction.error} onOpen={closeCorrection} onDraft={patch => {
         setCorrectionDirty(true)
         setCorrection({ id: editing.row.id, draft: { ...correction.draft, ...patch } })
@@ -504,7 +532,35 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
             row.status === 'done' ? { ...row, actual, draft: correction.draft } : row))
           closeCorrection()
         } catch (cause) { setCorrection({ ...correction, error: errorMessage(cause) }) }
-      }} onTargetWeight={() => {}} onUndo={() => {}} onSkip={() => {}} onRemove={() => {}} /></div>}
+      }} onTargetWeight={() => {}} onUndo={() => {}} onSkip={() => {}} onRemove={() => setRemoveFact({ exerciseId: editing.exercise.id, setId: editing.row.id })} /></div>}
+    <ConfirmDialog open={removeFact !== undefined} title="Удалить записанный подход?" confirmLabel="Удалить"
+      busy={blocked} danger error={undefined} onCancel={() => setRemoveFact(undefined)} onConfirm={() => {
+        if (!removeFact) return
+        change((latest) => {
+          const updated = updateExercise(latest, removeFact.exerciseId, (exercise) => ({
+            ...exercise, sets: exercise.sets.filter((row) => row.id !== removeFact.setId || row.status !== 'done'),
+          }))
+          if (updated.rest?.setId !== removeFact.setId) return updated
+          const { setId: _source, ...rest } = updated.rest
+          return { ...updated, rest }
+        })
+        setRemoveFact(undefined)
+        closeCorrection()
+      }}>
+      <p>Подход будет удалён из результатов упражнения.</p>
+    </ConfirmDialog>
+    <dialog ref={positionDialog} className="confirm-dialog guide-position-dialog" aria-labelledby={positionTitle}
+      onCancel={(event) => { event.preventDefault(); switchPanel(closePosition) }}>
+      {editedPosition && <>
+        <h2 id={positionTitle}>{editedPosition.name}</h2>
+        <p className="data-description">План текущей тренировки</p>
+        <SessionPlanForm key={editedPosition.id} exercise={editedPosition} onDirty={() => setPositionDirty(true)}
+          onClose={() => switchPanel(closePosition)} onSave={(next) => {
+            change((latest) => updateExercise(latest, editedPosition.id, () => next))
+            closePosition()
+          }} />
+      </>}
+    </dialog>
     <ConfirmDialog open={!!discard} title="Перейти без сохранения?" confirmLabel="Не сохранять"
       busy={false} danger error={undefined} onCancel={() => setDiscard(undefined)} onConfirm={() => {
         setDiscard(undefined)
