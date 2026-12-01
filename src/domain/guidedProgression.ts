@@ -1,108 +1,185 @@
+import { activeWorkWeight } from './sessionChanges'
 import { workoutDate } from './sessions'
-import { comparableSessions, evaluateProgression, targetsEqual } from './progression'
-import type { SessionExercise, WorkoutSession } from './sessions'
+import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, progressionEvidence, targetsEqual } from './progression'
+import type { Recommendation } from './progression'
+import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
+
+const sameWeight = (left: number | undefined, right: number | undefined) =>
+  left === right || (left !== undefined && right !== undefined && Math.abs(left - right) <= 1e-8)
+
+const goalAmount = (target: SetTarget, timed: boolean) =>
+  (timed ? target.seconds : target.goalReps ?? target.minReps) ?? 0
 
 export function exercisePerformance(exercise: SessionExercise) {
   const required = exercise.origin?.required ?? exercise.sets.filter((set) => set.kind === 'work')
   const timed = exercise.base.kind === 'timed'
-  let plan = 0
-  let actual = 0
-  let completed = 0
-  let comparable = !!required.length && !exercise.skipped
-  for (const { id, target } of required) {
-    const set = exercise.sets.find((entry) => entry.id === id)
-    const amount = timed ? set?.actual?.seconds : set?.actual?.reps
-    plan += (timed ? target.seconds : target.goalReps ?? target.minReps) ?? 0
-    if (set?.status === 'done' && amount !== undefined) {
-      completed++
-      actual += amount
-      if (!targetsEqual(target, set.target) || (target.weight !== undefined && Math.abs((set.actual?.weight ?? Infinity) - target.weight) > 1e-8)) comparable = false
-    } else comparable = false
+  const sets = new Map(exercise.sets.map((set) => [set.id, set]))
+  const rows = required.map(({ id, target }) => {
+    const set = sets.get(id)
+    const actual = set?.kind === 'work' && set.status === 'done' ? set.actual : undefined
+    return { id, baseline: target, target: set?.target, status: set?.status, actual,
+      amount: timed ? actual?.seconds : actual?.reps }
+  })
+  const completedRows = rows.filter(({ amount }) => amount !== undefined)
+  const matched = completedRows.filter(({ baseline, actual }) => sameWeight(baseline.weight, actual?.weight))
+  const liveMatched = completedRows.filter(({ target, actual }) => target && sameWeight(target.weight, actual?.weight))
+  const comparable = rows.length > 0 && !exercise.skipped && matched.length === rows.length &&
+    rows.every(({ baseline, target }) => target && targetsEqual(baseline, target))
+  const plan = rows.reduce((sum, { baseline }) => sum + goalAmount(baseline, timed), 0)
+  const actual = completedRows.reduce((sum, row) => sum + row.amount!, 0)
+  const matchedPlan = matched.reduce((sum, row) => sum + goalAmount(row.baseline, timed), 0)
+  const matchedActual = matched.reduce((sum, row) => sum + row.amount!, 0)
+  const livePlan = liveMatched.reduce((sum, row) => sum + goalAmount(row.target!, timed), 0)
+  const liveActual = liveMatched.reduce((sum, row) => sum + row.amount!, 0)
+  const extras = exercise.sets.filter(({ id, kind }) => kind === 'work' && !rows.some((row) => row.id === id))
+  const liveTotal = exercise.sets.reduce((sum, set) => sum + (set.kind === 'work' && set.status !== 'skipped' ? goalAmount(set.target, timed) : 0), 0)
+  const remainingPlan = rows.reduce((sum, row) =>
+    sum + (row.status === 'pending' && row.target ? goalAmount(row.target, timed) : 0), 0)
+  return { rows, extras, plan, actual, liveTotal, comparison: matchedPlan ? matchedActual / matchedPlan * 100 : null, completed: completedRows.length, required: rows.length, timed, comparable,
+    matched: matched.length, matchedPlan, matchedActual, liveMatched: liveMatched.length, livePlan, liveActual, remainingPlan,
+    delta: actual - plan, percent: comparable && plan ? Math.round((actual - plan) / plan * 1000) / 10 : null }
+}
+
+export function forecastProgression(session: WorkoutSession, exercise: SessionExercise) {
+  // The strict evaluator remains the gate for automatic increases. The forecast
+  // can use confirmed evidence even when a session's load differs from its origin.
+  const strict = evaluateProgression({ ...session, endedAt: session.endedAt ?? session.startedAt }, exercise)
+  const performance = exercisePerformance(exercise)
+  const { rows, timed, completed, required } = performance
+  const base = exercise.base
+  const manual = base.progression === 'manual'
+  const linked = exercise.origin !== undefined
+  const policy = exercise.origin?.policy ?? defaultPolicy
+  const partial = session.endedAt === null && completed < required
+  const sourceNotice = linked ? '' : ' Ориентир для упражнения этого занятия. Чтобы перенести цель, задайте её в редакторе будущего занятия или шаблона.'
+  const evidence = { sessionId: session.id, revision: session.revision, signature: progressionEvidence(exercise) }
+  const done = rows.filter(({ amount }) => amount !== undefined)
+  const limited = done.some(({ actual }) => !actual?.technique || (!timed && actual.rir === undefined))
+
+  const mixedWeights = 'baseWeight' in base && done.length > 1 &&
+    done.some(({ actual }) => !sameWeight(actual?.weight, done[0]?.actual?.weight))
+  const mixedTonnage = mixedWeights && performance.actual > 0 && done.every(({ actual }) => actual?.weight !== undefined)
+    ? done.reduce((sum, { actual, amount }) => sum + actual!.weight! * amount!, 0) : undefined
+
+  function result(
+    kind: Recommendation['kind'], reason: string, proposed = strict.current, canAutoApply = false,
+    status: 'insufficient' | 'interim' | 'final' | 'limited' = kind === 'insufficient' ? 'insufficient' : kind === 'warning' ? 'limited' : partial ? 'interim' : 'final',
+  ) {
+    const recommendation: Recommendation = {
+      ...strict, kind, reason: reason + (linked || kind === 'insufficient' || kind === 'warning' ? '' : sourceNotice), proposed,
+      confidence: limited || partial || status === 'insufficient' || status === 'limited' ? 'предварительная' : 'подтверждённая',
+    }
+    return { recommendation, performance, status, evidence, canAutoApply: linked && !partial && canAutoApply,
+      mixedCalculation: mixedTonnage === undefined || kind !== 'reps' && kind !== 'manual' ? undefined :
+        { tonnage: mixedTonnage, reps: performance.actual, average: mixedTonnage / performance.actual } }
   }
-  return { plan, actual, completed, required: required.length, timed, comparable,
-    delta: actual - plan, percent: plan ? Math.round((actual - plan) / plan * 1000) / 10 : null }
+
+  if (strict.kind === 'warning') return result('warning', strict.reason)
+  if (session.gentle || session.carryChanges === false) {
+    return result('hold', 'Изменения этой тренировки сохранены только в её результатах.', strict.current, false, 'limited')
+  }
+  if (strict.reason.startsWith('Некорректные')) return result(strict.kind, strict.reason)
+  if (session.week?.type === 'light' || (session.week?.type === 'medium' && !policy.allowMedium)) {
+    return result('hold', session.week.type === 'light' ? 'Лёгкая неделя. Базовая нагрузка сохраняется.' :
+      'Средняя неделя отключена для оценки в этой позиции.', strict.current, false, 'limited')
+  }
+  if (exercise.skipped || !completed || (linked && (required < base.workSets ||
+    rows.some(({ status }) => status !== 'pending' && status !== 'done') ||
+    done.length !== rows.filter(({ status }) => status === 'done').length || (!partial && completed < required)))) {
+    return result('insufficient', 'Для базовой цели нужны подтверждённые обязательные подходы исходной позиции.')
+  }
+  if (done.some(({ actual, target }) => actual?.technique === 'poor' || actual?.technique === 'fair' ||
+    (actual?.rir !== undefined && actual.rir < (target?.rir ?? 0)))) {
+    return result('warning', 'Нагрузка сохранена. Отмечены отклонения техники или низкий RIR.')
+  }
+
+  const explanation = partial ? 'Если оставшиеся обязательные подходы подтвердят этот результат. ' : ''
+  const confirmation = limited ? ' Для изменения нагрузки требуется ручное подтверждение: RIR или техника оценены не во всех подходах.' : ''
+  const samePlan = rows.every(({ baseline, target }) => target && targetsEqual(baseline, target))
+  if (base.kind === 'timed') {
+    if (manual) return result('manual', 'Ручной режим. Базовая длительность сохранена.')
+    const step = base.durationStep
+    if (!step || base.durationSeconds < policy.minSeconds || base.durationSeconds > policy.maxSeconds) {
+      return result('insufficient', 'Проверьте шаг и границы длительности.')
+    }
+    const seconds = Math.min(policy.maxSeconds, base.durationSeconds + step)
+    if (seconds > base.durationSeconds && done.every(({ amount, target }) =>
+      amount! >= Math.max(base.durationSeconds, target?.seconds ?? 0))) {
+      return result('increase', explanation + 'Достигнута цель по времени.' +
+        (limited ? ' Для изменения длительности требуется подтверждение оценки техники.' : ''),
+      { seconds }, samePlan && strict.kind === 'increase')
+    }
+    return result('hold', 'Базовая длительность сохранена.')
+  }
+
+  const goals = linked ? strict.current.reps ?? [] :
+    Array.from({ length: Math.min(50, required) }, (_, index) => strict.current.reps?.[index] ?? base.minReps)
+  const weighted = 'baseWeight' in base
+  const workingWeight = done[0]?.actual?.weight
+  if (weighted && done.some(({ actual }) => actual?.weight === undefined)) {
+    return result('insufficient', 'Вес указан не во всех подходах. Проверьте факты и задайте цель вручную.')
+  }
+  if (linked && weighted && session.week && rows.some(({ baseline }) => !sameWeight(baseline.weight, base.baseWeight))) {
+    return result('hold', 'Вес исходного плана недели отличается от базового. Базовая цель сохранена.', strict.current, false, 'limited')
+  }
+  if (weighted && mixedTonnage !== undefined) {
+    if ((linked && partial) || !performance.actual) {
+      return result('insufficient', 'Рабочие веса различаются. Для оценки нужны все обязательные подходы.')
+    }
+    const average = mixedTonnage / performance.actual
+    // Round toward the easier achievable load relative to the configured weight grid.
+    const steps = (average - base.baseWeight) / base.weightStep
+    const rounded = base.kind === 'assisted' ? Math.ceil(steps - 1e-8) : Math.floor(steps + 1e-8)
+    const weight = Math.min(2000, Math.max(0, Math.round((base.baseWeight + rounded * base.weightStep) * 1e9) / 1e9))
+    return result(manual ? 'manual' : 'reps', explanation + 'Смешанные веса. Тоннаж обязательных подходов разделён на число повторений. ' +
+      'Оценка округлена к более лёгкой нагрузке по настроенному шагу и требует ручного подтверждения.',
+      { ...strict.current, weight, reps: goals.map(() => base.minReps) })
+  }
+
+  const observed = { ...strict.current, ...(weighted && workingWeight !== undefined ? { weight: workingWeight } : {}) }
+  const changedWeight = weighted && !sameWeight(workingWeight, base.baseWeight)
+  const reachesGoal = done.every(({ amount, target }) => amount! >= (base.progression === 'linear'
+    ? Math.max(base.minReps, target?.goalReps ?? target?.minReps ?? base.minReps) : base.maxReps))
+  if (!manual && weighted && workingWeight !== undefined && reachesGoal && base.weightStep > 0) {
+    const raw = workingWeight + (base.kind === 'assisted' ? -base.weightStep : base.weightStep)
+    const weight = Math.min(2000, Math.max(0, Math.round(raw * 1e9) / 1e9))
+    if (weight !== workingWeight) {
+      const proposed = { ...observed, weight, reps: goals.map(() => base.minReps) }
+      return result('increase', explanation + 'Цель достигнута на подтверждённом рабочем весе.' + confirmation, proposed,
+        !changedWeight && samePlan && strict.kind === 'increase' && strict.proposed.weight === weight)
+    }
+  }
+
+  const reps = goals.map((goal, index) => {
+    const amount = rows[index]?.amount
+    return amount === undefined ? goal : Math.min(base.maxReps, Math.max(base.minReps, goal, amount))
+  })
+  if (manual) return result('manual', explanation + 'Ручной режим. Ориентир рассчитан по подтверждённым подходам.',
+    { ...observed, reps })
+  const changedReps = reps.some((value, index) => value !== goals[index])
+  if (changedWeight) return result('reps', explanation + 'Цель опирается на фактический рабочий вес. Для переноса требуется ручное подтверждение.',
+    { ...observed, reps })
+  if (changedReps || !linked && goals.length !== strict.current.reps?.length) {
+    return result('reps', explanation + 'Цели повторений уточнены по подтверждённым подходам.', { ...observed, reps },
+      samePlan && (!weighted || rows.every(({ baseline }) => sameWeight(baseline.weight, workingWeight))))
+  }
+  return result('hold', explanation + 'Текущая цель сохраняется по подтверждённым подходам.',
+    linked ? strict.current : { ...observed, reps })
 }
 
 export function guidedRecommendation(session: WorkoutSession, exercise: SessionExercise) {
-  const strict = evaluateProgression({ ...session, endedAt: session.endedAt ?? session.startedAt }, exercise)
-  if (session.gentle || session.carryChanges === false) return { ...strict, kind: 'hold' as const, proposed: strict.current,
-    confidence: 'предварительная' as const, reason: 'Изменения этой тренировки сохранены только в её результатах.' }
-  const stats = exercisePerformance(exercise)
-  const policy = exercise.origin?.policy
-  const facts = exercise.origin?.required.map(({ id, target }) => ({
-    set: exercise.sets.find((set) => set.id === id), target,
-  })) ?? []
-  const limited = facts.some(({ set }) => !set?.actual?.technique || (!stats.timed && set.actual.rir === undefined))
-  const confidence = limited || !stats.comparable ? 'предварительная' : 'подтверждённая'
-  const base = exercise.base
-  if (strict.kind === 'warning' || strict.kind === 'manual' || !exercise.origin ||
-    session.week?.type === 'light' || (session.week?.type === 'medium' && !policy?.allowMedium) ||
-    stats.required < base.workSets) return { ...strict, confidence } as const
-  if (facts.some(({ set, target }) => {
-    const actual = set?.actual
-    return actual?.technique === 'fair' || (actual?.rir !== undefined && actual.rir < (target.rir ?? 0))
-  })) {
-    return { ...strict, kind: 'warning', proposed: strict.current, confidence,
-      reason: 'Вес и цель сохранены. В подходах отмечены отклонения техники или низкий RIR.' } as const
-  }
-  if (base.kind === 'timed') {
-    if (!stats.comparable) return { ...strict, confidence } as const
-    return { ...strict, ...(limited ? { kind: 'hold' as const, reason: 'Время учтено. Цель сохранена до оценки техники.' } : {}), confidence } as const
-  }
-  if ('baseWeight' in base && facts.some(({ target }) => target.weight === undefined ||
-    (base.kind === 'assisted' ? target.weight > base.baseWeight + 1e-8 : target.weight + 1e-8 < base.baseWeight))) {
-    return { ...strict, kind: 'hold', proposed: strict.current, confidence: 'предварительная',
-      reason: 'План недели отличается от базовой нагрузки. Базовая цель сохранена.' } as const
-  }
-  const goals = strict.current.reps ?? []
-  const knownReps = (index: number) => {
-    const set = facts[index]?.set
-    const actual = set?.actual
-    if (!actual || set?.status !== 'done') return 0
-    if (!('baseWeight' in base)) return actual.reps ?? 0
-    if (actual.weight === undefined) return 0
-    return (base.kind === 'assisted' ? actual.weight <= base.baseWeight + 1e-8 : actual.weight + 1e-8 >= base.baseWeight) ? actual.reps ?? 0 : 0
-  }
-  const reps = goals.map((goal, index) =>
-    Math.min(base.maxReps, Math.max(goal, knownReps(index))))
-  if (!stats.comparable) {
-    if (exercise.workingWeight !== undefined && stats.completed > 0 && (session.endedAt === null || stats.completed === stats.required) && reps.some((value, index) => value !== goals[index])) {
-      return { ...strict, kind: 'reps', proposed: { ...strict.current, reps },
-        confidence: 'предварительная', reason: 'Повторения учтены по фактической нагрузке. Базовый вес пока сохраняется.' } as const
-    }
-    const canPreview = session.endedAt === null && stats.completed > 0 &&
-      facts.every(({ set, target }) => set?.kind === 'work' && targetsEqual(set.target, target) &&
-        (set.status === 'pending' || (set.status === 'done' && set.actual?.reps !== undefined &&
-          (target.weight === undefined || Math.abs((set.actual.weight ?? Infinity) - target.weight) <= 1e-8))))
-    return canPreview ? { ...strict, kind: 'reps', proposed: { ...strict.current, reps }, confidence: 'предварительная',
-      reason: 'Промежуточная цель по выполненным подходам. Итог зависит от оставшихся подходов.' } as const
-      : { ...strict, kind: 'insufficient', proposed: strict.current, confidence,
-        reason: stats.completed === stats.required
-          ? 'Фактическая нагрузка или условия подходов отличаются от плана.'
-          : strict.reason } as const
-  }
-  if (strict.kind === 'insufficient' && (!limited || strict.reason.startsWith('Некорректные'))) {
-    return { ...strict, confidence: 'предварительная' } as const
-  }
-  if (strict.kind === 'increase' && policy?.autoWeight) return { ...strict, confidence } as const
-
-  const changed = reps.some((value, index) => value !== goals[index])
-  if (!changed && strict.kind === 'increase') return { ...strict, confidence } as const
-  return {
-    ...strict, kind: changed ? 'reps' as const : 'hold' as const,
-    proposed: { ...strict.current, reps },
-    reason: limited
-      ? 'Повторения учтены. Для повышения веса нужны RIR и оценка техники.'
-      : changed ? 'Цели повторений уточнены по фактическим подходам.' : 'Текущая цель сохранена.',
-    confidence,
-  } as const
+  return forecastProgression(session, exercise).recommendation
 }
 
-export function completionRecommendation(session: WorkoutSession, exercise: SessionExercise) {
-  if (session.flow || session.gentle || session.carryChanges === false) return guidedRecommendation(session, exercise)
-  const strict = evaluateProgression(session, exercise)
-  if (strict.kind !== 'insufficient' || session.endedAt === null) return strict
-  return guidedRecommendation(session, exercise)
+export const completionRecommendation = guidedRecommendation
+
+export function plannedExerciseGoal(exercise: SessionExercise) {
+  const work = exercise.sets.filter((set) => set.kind === 'work')
+  const plan = exercise.adjusted
+  const load = baseLoad(plan, plan.kind === 'timed' ? undefined :
+    work.map(({ target }) => target.goalReps ?? target.minReps ?? plan.minReps))
+  const weight = activeWorkWeight(exercise)
+  return { load: weight === undefined ? load : { ...load, weight }, count: work.length }
 }
 
 export function comparePerformance(session: WorkoutSession, exercise: SessionExercise, history: WorkoutSession[]) {

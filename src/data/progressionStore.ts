@@ -1,5 +1,5 @@
 import { workoutDate } from '../domain/sessions'
-import { completionRecommendation, exercisePerformance } from '../domain/guidedProgression'
+import { completionRecommendation, exercisePerformance, forecastProgression } from '../domain/guidedProgression'
 import {
   applyLoad, baseLoad, comparableSessions, defaultPolicy, parsePolicy,
   progressionBasis, progressionEvidence, progressionKey,
@@ -102,6 +102,8 @@ export class ProgressionStore {
         const { item, state } = await this.position(row.templateId, row.positionId)
         if (!this.matches(row, item, state)) continue
         const { kind, proposed, current } = row.recommendation
+        const exercise = after.exercises.find((entry) => entry.id === row.sourceExerciseId)
+        if (!exercise || !forecastProgression(after, exercise).canAutoApply) continue
         if (kind === 'reps' || (after.flow && kind === 'increase' &&
           (proposed.seconds !== undefined || (proposed.weight !== current.weight && state?.policy.autoWeight === true)))) {
           await this.decide([{ id: row.id, action: 'accept' }], true)
@@ -153,7 +155,9 @@ export class ProgressionStore {
       if (!row) return { exerciseId: exercise.id, recommendation: completionRecommendation(session, exercise), available: false, previous }
       const { item, state } = await this.position(row.templateId, row.positionId)
       const available = !row.sourceDeleted && this.matches(row, item, state)
-      return { exerciseId: exercise.id, recommendation: row.recommendation, record: row, available, previous,
+      const recommendation = row.status === 'pending' && available && !row.needsReview &&
+        progressionEvidence(exercise) === row.evidence ? completionRecommendation(session, exercise) : row.recommendation
+      return { exerciseId: exercise.id, recommendation, record: row, available, previous,
         target: item && item.exerciseId === exercise.exerciseId ? baseLoad(item.prescription, state?.reps) : undefined }
     }))
   }

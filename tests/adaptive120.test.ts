@@ -68,7 +68,7 @@ it('собирает предварительную цель по факту с 
   const set = exercise.sets.find((row) => row.kind === 'work')!
   const updated = updateSet({ ...session, exercises: [exercise, session.exercises[1]!] }, exercise.id, set.id,
     (row) => ({ ...row, status: 'done', actual: { weight: 20.25, reps: 10, pain: false, notes: '' }, endedAt: now + 1 }))
-  expect(guidedRecommendation(updated, updated.exercises[0]!)).toMatchObject({ kind: 'reps', proposed: { weight: 20, reps: [10, 8, 8] } })
+  expect(guidedRecommendation(updated, updated.exercises[0]!)).toMatchObject({ kind: 'reps', current: { weight: 20 }, proposed: { weight: 20.25, reps: [10, 8, 8] } })
   expect(reviewedWeights(updated)).toHaveLength(0)
 })
 

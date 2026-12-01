@@ -19,9 +19,9 @@ export const profilePeriods = { week: 'Неделя', month: 'Месяц', cycle
 export type ProfilePeriod = keyof typeof profilePeriods
 export const profileAxes = Object.keys(profileGroups) as ProfileGroup[]
 
-interface Counts { direct: number; indirect: number }
+interface Counts { direct: number; directSets: number; indirect: number }
 type Details = Counts & { exercises: Map<string, Counts & { name: string }>; muscles: Map<Muscle, Counts> }
-const counts = (): Counts => ({ direct: 0, indirect: 0 })
+const counts = (): Counts => ({ direct: 0, directSets: 0, indirect: 0 })
 
 export function trainingProfile(sessions: WorkoutSession[], plans: PlannedWorkout[], today: string, period: ProfilePeriod, cycle?: TrainingCycle) {
   const start = period === 'all' ? '1900-01-01' : period === 'cycle' ? cycle?.start ?? today : dayString(dayNumber(today) - (period === 'week' ? 6 : 29))
@@ -47,6 +47,7 @@ export function trainingProfile(sessions: WorkoutSession[], plans: PlannedWorkou
         const totals = group.muscles.get(muscle)!
         if (primary.has(muscle)) {
           totals.direct += directShare
+          totals.directSets += sets.length
           direct += directShare
         }
         if (secondary.has(muscle)) {
@@ -55,11 +56,13 @@ export function trainingProfile(sessions: WorkoutSession[], plans: PlannedWorkou
         }
       }
       if (!direct && !indirect) continue
+      const directSets = direct ? sets.length : 0
       group.direct += direct
+      group.directSets += directSets
       group.indirect += indirect
       const previous = group.exercises.get(exercise.exerciseId) ?? counts()
       group.exercises.set(exercise.exerciseId, { name: exercise.name,
-        direct: previous.direct + direct, indirect: previous.indirect + indirect })
+        direct: previous.direct + direct, directSets: previous.directSets + directSets, indirect: previous.indirect + indirect })
     }
   }
   const selected = profileAxes.reduce((best, id) => groups[id].direct > groups[best].direct ? id : best)
