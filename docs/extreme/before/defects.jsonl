@@ -1,0 +1,6 @@
+{"id":"XT-01","initial":"37.125","entered":"44.375","path":"/settings","confirm":false}
+{"id":"XT-01-reopen","observed":"37.125"}
+{"id":"XT-02","initial":"69.425","entered":"79.625","after":"69.425","confirm":false}
+{"id":"XT-03","trigger":{"w":40,"h":36},"item":{"w":228,"h":40}}
+{"id":"XT-04","catalog":{"w":125.609375,"h":32},"own":{"w":128.96875,"h":32}}
+{"id":"XT-05","initial":"37.125","changed":"37.5","confirm":true}

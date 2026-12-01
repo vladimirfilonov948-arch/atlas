@@ -96,6 +96,22 @@ jobs:
           test -s "${ATLAS_PREVIOUS_DIST:?Missing baseline build}/index.html"
           npm run test:e2e -- --reporter=line,html --trace=retain-on-failure
 
+      - name: Run EXTREME audit regressions and coverage
+        env:
+          ATLAS_AUDIT_EVIDENCE: audit-results/evidence
+          PLAYWRIGHT_HTML_OUTPUT_DIR: audit-results/html
+          PLAYWRIGHT_HTML_OPEN: never
+        run: npx playwright test --config audit/playwright.config.ts --workers=2 --reporter=line,html --trace=retain-on-failure
+
+      - name: Save EXTREME audit evidence
+        if: ${{ always() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: extreme-evidence-${{ github.run_attempt }}
+          path: audit-results/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Save synthetic ORACLE evidence
         if: ${{ always() && github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

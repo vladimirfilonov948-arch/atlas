@@ -23,8 +23,8 @@ import { SessionExercisePicker } from './SessionExercisePicker'
 type Change = (fn: (current: WorkoutSession) => WorkoutSession) => void
 type Stage = 'warmup' | 'cardio' | 'cooldown'
 
-export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling, onWarmupAdded }: {
-  onWarmupAdded: (id: string) => void;
+export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling, onWarmupAdded, onPickerDirty }: {
+  onWarmupAdded: (id: string) => void; onPickerDirty: (dirty: boolean) => void;
   counts:boolean; closeCounts:()=>void; session: WorkoutSession; current?: SessionExercise | undefined; set?: SessionSet | undefined;
   settings?: WellnessSettings | undefined; feeling?: keyof typeof feelings | undefined; library: Exercise[]; now: number; change: Change; blocked: boolean; suggestGentle?: boolean | undefined
 }) {
@@ -194,7 +194,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         }} /> Учитывать изменения текущей тренировки в следующих занятиях</label>
       </fieldset>
     </details>
-    {picker && <SessionExercisePicker library={library} close={() => setPicker(false)}
+    {picker && <SessionExercisePicker library={library} onDirty={onPickerDirty} close={() => setPicker(false)}
       add={(exercise, plan, reps) => add(false, exercise, plan, reps)} />}
     <ConfirmDialog open={compositionAction !== undefined} title={compositionAction === 'replace' ? 'Заменить упражнение?' : 'Убрать упражнение?'}
       confirmLabel={compositionAction === 'replace' ? 'Заменить' : 'Убрать'} busy={blocked} danger={false} error={undefined}

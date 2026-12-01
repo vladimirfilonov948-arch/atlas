@@ -131,7 +131,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   const [correctionDirty, setCorrectionDirty] = useState(false)
   const weightDirty = weightEditor?.id === set?.id && weightEditor !== undefined &&
     (weightEditor.raw !== (set?.draft.weight || String(set?.target.weight ?? '')) || weightEditor.single !== !!set?.draft.onlyThisSet)
-  useEffect(() => { onDraftDirty(correctionDirty || weightDirty || positionDirty) }, [onDraftDirty, correctionDirty, weightDirty, positionDirty])
+  const [pickerDirty, setPickerDirty] = useState(false)
+  useEffect(() => { onDraftDirty(correctionDirty || weightDirty || positionDirty || pickerDirty) }, [onDraftDirty, correctionDirty, weightDirty, positionDirty, pickerDirty])
   useEffect(() => () => onDraftDirty(false), [onDraftDirty])
   const exerciseKey = (paused ? 'paused:' : '') + flow.phase + ':' + (flow.transition ?? '') + ':' + (current?.id ?? '')
   const panelKey = exerciseKey + ':' + (set?.id ?? '')
@@ -257,7 +258,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   }
 
   const adjustingSets = counts && !flow.review && run?.elapsed === undefined
-  const sessionTools = !paused && (<LiveSessionTools onWarmupAdded={setAddedWarmup} counts={!!adjustingSets} closeCounts={()=>setCounts(false)} session={session} current={current} set={set} library={library} now={now} change={change}
+  const sessionTools = !paused && (<LiveSessionTools onPickerDirty={setPickerDirty} onWarmupAdded={setAddedWarmup} counts={!!adjustingSets} closeCounts={()=>setCounts(false)} session={session} current={current} set={set} library={library} now={now} change={change}
       suggestGentle={suggestGentle} settings={wellness} feeling={feeling} blocked={blocked || correctionDirty || weightDirty} />)
   const editedPosition = session.exercises.find(({ id }) => id === positionEditor)
   const requestPosition = () => current && switchPanel(() => setPositionEditor(current.id))

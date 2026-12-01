@@ -1,8 +1,7 @@
 import { PersonalizedCards, useCardSize } from '../../components/PersonalizedCards'
 import { useCardLayout } from '../../components/useCardLayout'
 import { PanelEmpty } from '../../components/ui'
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
@@ -12,6 +11,8 @@ import { dayNumber, dayString, formatDay, todayDate } from '../../domain/dates'
 import { cycleTypes } from '../../domain/training'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { PageHeading } from '../../components/ui'
+import { useUnsavedChanges } from '../useUnsavedChanges'
+import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { Choices, Field, errorMessage, formNumber, formText } from '../formFields'
 import { InsightChart, insightNumber as fmt, signedNumber } from '../insights/InsightChart'
 import type { ChartLine } from '../insights/InsightChart'
@@ -26,17 +27,24 @@ export function useMeasurements() {
   return { ...state, refresh: () => setRevision((value) => value + 1) }
 }
 
-function MeasurementForm({ metrics, latest, editing, close, saved }: {
+function MeasurementForm({ metrics, latest, editing, close, saved, onEditState }: {
   metrics: MeasurementMetric[]; latest?: number | undefined; editing?: Measurement | undefined; close: () => void; saved: () => void
+  onEditState: (dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => void
 }) {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
+  const element = useRef<HTMLFormElement>(null)
+  const [dirty, setDirty] = useState(false)
+  const saveRef = useRef<SaveBeforeLeave | undefined>(undefined)
+  const saveBeforeLeave = useCallback(() => saveRef.current?.() ?? Promise.resolve(false), [])
+  useLayoutEffect(() => onEditState(dirty, busy, saveBeforeLeave), [onEditState, dirty, busy, saveBeforeLeave])
+  useLayoutEffect(() => () => onEditState(false, false), [onEditState])
+  useLayoutEffect(() => { saveRef.current = submit })
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (lock.current) return
-    const form = new FormData(event.currentTarget)
+  async function submit() {
+    if (lock.current || !element.current?.reportValidity()) return false
+    const form = new FormData(element.current)
     const date = formText(form, 'date')
     const notes = formText(form, 'notes')
     const rows = metrics.filter(({ id }) => formText(form, id) !== '').map(({ id }) => ({ metric: id, date,
@@ -48,11 +56,13 @@ function MeasurementForm({ metrics, latest, editing, close, saved }: {
       if (!rows.length) throw new Error('Укажи хотя бы один замер.')
       await atlasRepository.saveMeasurements(rows)
       saved()
-    } catch (cause) { setError(errorMessage(cause)) }
+      return true
+    } catch (cause) { setError(errorMessage(cause)); return false }
     finally { lock.current = false; setBusy(false) }
   }
 
-  return <form className="atlas-form insight-form" onSubmit={(event) => void submit(event)}>
+  return <form className="atlas-form insight-form" ref={element} onChange={() => setDirty(true)}
+    onSubmit={(event) => { event.preventDefault(); void submit() }}>
     <fieldset disabled={busy}>
       <legend>{editing ? 'Редактирование замера' : metrics[0]?.id === 'weight' ? 'Записать вес' : 'Новые замеры тела'}</legend>
       <div className="atlas-fields">
@@ -155,6 +165,11 @@ export function MeasurementsPage() {
   const layout = useCardLayout('measurements')
   const [search, setSearch] = useSearchParams()
   const { data, error, refresh } = useMeasurements()
+  const [measurementEdit, setMeasurementEdit] = useState<{ dirty: boolean; busy: boolean; save: SaveBeforeLeave | undefined }>({
+    dirty: false, busy: false, save: undefined,
+  })
+  const reportEdit = useCallback((dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => setMeasurementEdit({ dirty, busy, save }), [])
+  const leaving = useUnsavedChanges(measurementEdit.dirty, measurementEdit.busy, measurementEdit.save, true)
   const [adding, setAdding] = useState<'weight' | 'body'>()
   const [editing, setEditing] = useState<Measurement>()
   const [deleting, setDeleting] = useState<Measurement>()
@@ -210,7 +225,8 @@ export function MeasurementsPage() {
     if (formMetric) formAnchor.current?.scrollIntoView?.({ block: 'nearest' })
   }, [formMetric, editing?.id])
   const form = activeForm && <div ref={formAnchor}><MeasurementForm key={editing?.id ?? adding ?? 'weight'} metrics={activeForm}
-    editing={editing} latest={latest?.value ?? data?.profile?.weight} close={close} saved={() => { close(); refresh(); setNotice('Замер сохранён.') }} /></div>
+    editing={editing} latest={latest?.value ?? data?.profile?.weight} onEditState={reportEdit}
+    close={() => leaving.request(close)} saved={() => { close(); refresh(); setNotice('Замер сохранён.') }} /></div>
   function close() { setAdding(undefined); setEditing(undefined); if (search.has('record')) setSearch({}, { replace: true }) }
 
   return <>
@@ -237,7 +253,10 @@ export function MeasurementsPage() {
             <Field label="Период веса"><Choices value={period} options={periods} onChange={(event) => setPeriod(event.target.value as keyof typeof periods)} /></Field></header>
           <InsightChart key={period} label="График массы тела" lines={lines} selectByDate unit="кг" />
           {trend.rate !== undefined && <p className="data-description">Темп за последние 14 дней: {signedNumber.format(trend.rate)} кг/нед.</p>}
-          <button className="data-button data-button-accent atlas-primary" type="button" onClick={() => { setEditing(undefined); setAdding('weight') }}>
+          <button className="data-button data-button-accent atlas-primary" type="button" onClick={() => {
+            if (!editing && formMetric === 'weight') formAnchor.current?.scrollIntoView?.({ block: 'nearest' })
+            else leaving.request(() => { setEditing(undefined); setAdding('weight') })
+          }}>
             <Plus size={16} aria-hidden="true" /> Записать вес</button>
           {formMetric === 'weight' && form}
         </div>
@@ -257,7 +276,10 @@ export function MeasurementsPage() {
           </div>
         })}</dl>
         <button className="data-button atlas-primary" type="button" disabled={!metrics.some(({ hidden }) => !hidden)}
-          onClick={() => { setEditing(undefined); setAdding('body'); if (search.has('record')) setSearch({}, { replace: true }) }}>
+          onClick={() => {
+            if (!editing && adding === 'body') formAnchor.current?.scrollIntoView?.({ block: 'nearest' })
+            else leaving.request(() => { setEditing(undefined); setAdding('body'); if (search.has('record')) setSearch({}, { replace: true }) })
+          }}>
           Добавить замеры тела</button>
         {formMetric !== 'weight' && form}
         <MetricSettings metrics={metrics} refresh={refresh} />
@@ -269,12 +291,16 @@ export function MeasurementsPage() {
       <ul>{all.filter(({ metric }) => metric === historyMetric).map((row) => <li key={row.id}>
         <div><strong>{fmt.format(row.value)} {byMetric.get(row.metric)?.unit}</strong><p className="data-description">{formatDay(row.date)} · {row.date.slice(0, 4)}{row.notes && ' · ' + row.notes}</p></div>
         <div className="data-actions">
-          <button type="button" className="data-button" onClick={() => { setEditing(row); setAdding(undefined) }}>Изменить</button>
+          <button type="button" className="data-button" onClick={() => {
+            if (editing?.id === row.id) formAnchor.current?.scrollIntoView?.({ block: 'nearest' })
+            else leaving.request(() => { setEditing(row); setAdding(undefined); if (search.has('record')) setSearch({}, { replace: true }) })
+          }}>Изменить</button>
           <button type="button" className="data-button data-button-danger" onClick={() => { setDeleting(row); setDeleteError(undefined) }}>Удалить</button>
         </div>
       </li>)}</ul>
     </details> },
     ]} />
+    {leaving.dialog}
     <ConfirmDialog open={!!deleting} title="Удалить замер?" confirmLabel="Удалить замер" danger busy={busy} error={deleteError}
       onCancel={() => setDeleting(undefined)} onConfirm={async () => {
         if (!deleting || busy) return

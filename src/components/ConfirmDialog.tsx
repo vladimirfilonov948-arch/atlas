@@ -10,12 +10,13 @@ interface ConfirmDialogProps {
   danger: boolean
   error: string | undefined
   extraActions?: ReactNode
+  compactNavigation?: boolean
   onCancel: () => void
   onConfirm: () => void
 }
 
 export function ConfirmDialog({
-  open, title, children, confirmLabel, busy, danger, error, extraActions, onCancel, onConfirm,
+  open, title, children, confirmLabel, busy, danger, error, extraActions, compactNavigation = false, onCancel, onConfirm,
 }: ConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -29,7 +30,7 @@ export function ConfirmDialog({
   }, [open])
 
   return (
-    <dialog className="confirm-dialog confirm-notice" ref={dialog} aria-labelledby={titleId} aria-describedby={detailId}
+    <dialog className="confirm-dialog confirm-notice" data-compact-navigation={compactNavigation || undefined} ref={dialog} aria-labelledby={titleId} aria-describedby={detailId}
       onCancel={(event) => {
         event.preventDefault()
         if (!busy) onCancel()
@@ -38,10 +39,12 @@ export function ConfirmDialog({
       <div id={detailId}>{children}</div>
       {error && <p className="storage-error" role="alert">{error}</p>}
       <div className="dialog-actions">
-        <button type="button" className="data-button" onClick={onCancel} disabled={busy}>Отмена</button>
+        <button type="button" className="data-button" onClick={onCancel} disabled={busy}
+          aria-label={compactNavigation ? 'Остаться (Отмена)' : undefined}>{compactNavigation ? 'Остаться' : 'Отмена'}</button>
         {extraActions}
         <button type="button" className={`data-button ${danger ? 'data-button-danger' : 'data-button-accent'}`}
-          onClick={onConfirm} disabled={busy}>{busy ? 'Подождите…' : confirmLabel}</button>
+          onClick={onConfirm} disabled={busy} aria-label={compactNavigation && !busy ? confirmLabel : undefined}>
+          {busy ? 'Подождите…' : compactNavigation ? 'Уйти' : confirmLabel}</button>
       </div>
     </dialog>
   )

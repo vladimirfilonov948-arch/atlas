@@ -501,6 +501,23 @@
   font-size: var(--text-caption);
 }
 
+.confirm-notice[data-compact-navigation] {
+  --dialog-width: 248px;
+  --dialog-padding: var(--space-8);
+}
+.confirm-notice[data-compact-navigation] > .dialog-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+.confirm-notice[data-compact-navigation] > .dialog-actions .data-button {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding-inline: var(--space-4);
+  font-size: 11px;
+}
+
 .atlas-form { margin-block-start: var(--space-8); }
 .atlas-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8) var(--space-12); }
 .atlas-field { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
@@ -791,7 +808,7 @@
 .atlas-calendar-settings .month-controls { grid-template-columns: repeat(2, auto); justify-content: start; }
 .atlas-calendar .selected-week > h3 { margin-bottom: 9px; }
 .atlas-card-menu { margin-left: auto; flex: 0 0 auto; position: relative; }
-.atlas-card-menu > summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: 40px; height: 36px; border: 1px solid var(--edge); border-radius: 8px; }
+.atlas-card-menu > summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: var(--control-height); height: var(--control-height); border: 1px solid var(--edge); border-radius: 8px; }
 .atlas-card-menu > summary::-webkit-details-marker { display: none; }
 .atlas-card-menu > div {
   position: absolute;
@@ -804,7 +821,7 @@
   background: var(--panel);
   box-shadow: 0 8px 16px #0003;
 }
-.atlas-card-menu button { min-height: 40px; padding: 7px 10px; text-align: left; font-size: 13px; }
+.atlas-card-menu button { min-height: var(--control-height); min-width: var(--control-height); padding: 7px 10px; text-align: left; font-size: 13px; }
 .atlas-card-menu button:hover { background: var(--accent-soft); }
 .atlas-next { width: 100%; margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--edge); text-align: left; overflow-wrap: anywhere; }
 .atlas-next .atlas-form { margin-top: 9px; }
@@ -956,6 +973,7 @@
 .catalog-search { width: 100%; min-height: 42px; padding: 7px 14px; border: 1px solid var(--edge); border-radius: 24px; background: var(--panel); }
 .catalog-chips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-block: 8px; }
 .catalog-chips button { min-height: 32px; border: 1px solid var(--edge); border-radius: 24px; padding: 4px 10px; color: var(--muted); font-size: .79rem; font-weight: 720; }
+.catalog-chips[aria-label="Библиотеки упражнений"] button { min-height: var(--control-height); }
 .catalog-chips button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .catalog-filters { padding-bottom: 8px; }
 .catalog-filters .atlas-fields { margin-top: 8px; }
@@ -970,7 +988,7 @@
 .catalog-row-details .data-actions { margin-top: 6px; }
 .catalog-create { width: 100%; }
 
-.profile-panel { --radar-ink: #97546b; --radar-grid: color-mix(in srgb, var(--muted) 39%, transparent); scroll-margin-block: 16px; }
+.profile-panel { container-type: inline-size; --radar-ink: #97546b; --radar-grid: color-mix(in srgb, var(--muted) 39%, transparent); scroll-margin-block: 16px; }
 [data-theme='dark'] .profile-panel { --radar-ink: #db9bb0; }
 .profile-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .profile-header > svg { flex: none; color: var(--accent); }
@@ -995,7 +1013,8 @@
 .profile-values span, .profile-values small, .profile-totals dt { color: var(--muted); font-size: .7rem; }
 .profile-values strong, .profile-totals dd { color: var(--ink); font-size: 1rem; font-weight: 800; }
 .profile-details { border-top: 1px solid var(--edge); margin-top: 14px; padding-top: 13px; }
-.profile-totals { margin-block: 8px; }
+.profile-totals { margin-block: var(--space-8); gap: var(--space-8); grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+.profile-totals dt { overflow-wrap: normal; }
 .profile-details progress {
   display: block;
   width: 100%;
@@ -1025,7 +1044,7 @@
 @keyframes profile-reveal { from { opacity: .22; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .profile-shape { animation: none; } }
 
-@media (min-width: 1000px) {
+@container (min-width: 38rem) {
   .profile-panel:not(.profile-compact) .profile-layout[data-populated='true'] {
     display: grid;
     align-items: center;

@@ -2,6 +2,7 @@ import { catalogById } from '../../domain/exerciseCatalog'
 import { useLibraryPreferences } from '../library/useLibraryPreferences'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { dayNumber, formatDay } from '../../domain/dates'
@@ -53,7 +54,7 @@ function planInfo(template: WorkoutTemplate, session: WorkoutSession) {
 
 export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionRequest, requireIdle, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
   plan?: Planned | undefined; date: string; initialTemplateId?: string | undefined; positionRequest?: { key: string } | undefined; requireIdle?: boolean; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
-  exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean) => void; onSaved: () => void; onClose: () => void
+  exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => void; onSaved: () => void; onClose: () => void
 }) {
   const [plan] = useState(currentPlan)
   const [templates] = useState(currentTemplates)
@@ -73,6 +74,9 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   const [error, setError] = useState<string>()
   const lock = useRef(false)
   const [positionEditor, setPositionEditor] = useState(positionRequest?.key)
+  const positionForm = useRef<HTMLFormElement>(null)
+  const [positionEdit, setPositionEdit] = useState({ dirty: false, busy: false })
+  const reportPositionEdit = useCallback((dirty: boolean, busy: boolean) => setPositionEdit({ dirty, busy }), [])
   const [positionDrafts, setPositionDrafts] = useState<Record<string, { value: Prescription; reps?: number[] }>>({})
   useEffect(() => { if (positionRequest) setPositionEditor(positionRequest.key) }, [positionRequest])
   const catalogDefaults = useRef(new Map<string, HTMLFormElement>())
@@ -92,11 +96,14 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   const initial = template && plannedStages(template, templateId === plan?.templateId ? plan?.overrides : undefined)
   const originalPrescriptions = new Map(templateId === plan?.templateId
     ? plan?.overrides?.prescriptions?.map((entry) => [entry.key, entry]) : undefined)
-  const dirty = fieldsChanged || day !== (plan?.date ?? date) || templateId !== (plan?.templateId ?? initialTemplateId ?? '') ||
+  const dirty = positionEdit.dirty || fieldsChanged || day !== (plan?.date ?? date) || templateId !== (plan?.templateId ?? initialTemplateId ?? '') ||
     JSON.stringify(draftPositions) !== JSON.stringify(originalPositions) ||
     JSON.stringify(extras) !== JSON.stringify(plan?.extras ?? []) || order !== plan?.overrides?.order ||
     pickedExtra !== '' || allowSameDay || shiftFuture
-  useLayoutEffect(() => { onEditState?.(dirty, busy) }, [onEditState, dirty, busy])
+  const saveRef = useRef<SaveBeforeLeave | undefined>(undefined)
+  const saveBeforeLeave = useCallback(() => saveRef.current?.() ?? Promise.resolve(false), [])
+  useLayoutEffect(() => { onEditState?.(dirty, busy || positionEdit.busy, saveBeforeLeave) },
+    [onEditState, dirty, busy, positionEdit.busy, saveBeforeLeave])
   useLayoutEffect(() => () => onEditState?.(false, false), [onEditState])
 
   function edited() {
@@ -104,7 +111,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     setPreview(undefined)
   }
 
-  function draft() {
+  function draft(edits = positionDrafts) {
     if (!template || !inherited || !mainForm.current || !mainForm.current.reportValidity()) return
     const stages = readStages(new FormData(mainForm.current))
     const overrides: PlannedOverrides = {}
@@ -116,7 +123,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     for (const { key, position, exerciseId } of composition) {
       const baseline = position?.prescription ?? library.get(exerciseId)?.prescription
       const original = originalPrescriptions.get(key)
-      const edit = positionDrafts[key]
+      const edit = edits[key]
       let value = edit?.value ?? (original?.exerciseId === exerciseId ? original.value : undefined)
       const defaults = catalogDefaults.current.get(key)
       if (!baseline && !value && defaults) {
@@ -136,19 +143,20 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       ...(extras.length ? { extras } : {}), ...(Object.keys(overrides).length ? { overrides } : {}) } satisfies PlannedInput
   }
 
-  async function submit(save: boolean) {
-    if (lock.current || !template) return
+  async function submit(save: boolean, edits = positionDrafts) {
+    if (lock.current || !template) return false
     setError(undefined)
     try {
-      const input = draft()
-      if (!input) return
+      const input = draft(edits)
+      if (!input) return false
       lock.current = true
       setBusy(true)
       if (save) {
         await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template, ...(requireIdle ? { requireIdle } : {}) })
         onSaved()
       } else setPreview(await atlasRepository.previewPlannedDraft(input, plan))
-    } catch (cause) { setError(errorMessage(cause)) }
+      return true
+    } catch (cause) { setError(errorMessage(cause)); return false }
     finally { lock.current = false; setBusy(false) }
   }
 
@@ -165,6 +173,15 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   }
   const editing = composition.find(({ key }) => key === positionEditor)
   const fields = editing && positionFields(editing.key, editing.exerciseId, editing.position?.prescription)
+  useLayoutEffect(() => {
+    saveRef.current = async () => {
+      if (!editing || !positionEdit.dirty) return submit(true)
+      const form = positionForm.current
+      if (!form?.reportValidity()) return false
+      const value = readPrescription(new FormData(form))
+      return submit(true, { ...positionDrafts, [editing.key]: { ...positionDrafts[editing.key], value } })
+    }
+  })
   return <div className="planned-workout-editor">
     <form className="atlas-form" ref={mainForm} id={formId} onSubmit={(event) => { event.preventDefault(); void submit(true) }}>
       <fieldset disabled={busy}>
@@ -252,7 +269,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     {editing && fields && (fields.value || fields.source) && <PlannedPositionEditor key={editing.key} name={fields.name}
       {...(fields.value ? { value: fields.value } : fields.source ? { source: fields.source } : {})}
       {...(!editing.position && fields.exercise && !fields.exercise.archived ? { exercise: fields.exercise } : {})}
-      onClose={() => setPositionEditor(undefined)}
+      onClose={() => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm}
       onApply={(value, reps) => {
         setPositionDrafts((drafts) => {
           const goals = reps ?? drafts[editing.key]?.reps

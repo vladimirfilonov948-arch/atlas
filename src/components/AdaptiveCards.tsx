@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
-export function AdaptiveCards({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function AdaptiveCards({ children, className = '', stackBeforeWideCard = false }: {
+  children: ReactNode; className?: string; stackBeforeWideCard?: boolean
+}) {
   const container = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -16,12 +18,12 @@ export function AdaptiveCards({ children, className = '' }: { children: ReactNod
     let frame = 0
 
 
-    function arrange() {
+    function arrange(singleColumn = false) {
       const items = children().filter(item => !item.hidden && item.getClientRects().length > 0)
       const widgetGrid = grid.classList.contains('widget-grid')
       const smallPair = !desktop.matches && widgetGrid && compact.matches &&
         items.some((item, i) => item.dataset.size === 'S' && items[i + 1]?.dataset.size === 'S')
-      const dual = items.length > 1 && (desktop.matches || smallPair) &&
+      const dual = !singleColumn && items.length > 1 && (desktop.matches || smallPair) &&
         !grid.parentElement?.hasAttribute('data-single-column')
       grid.dataset.dual = String(dual)
       const tracks = dual ? (desktop.matches && widgetGrid && grid.clientWidth >= 640 &&
@@ -49,6 +51,12 @@ export function AdaptiveCards({ children, className = '' }: { children: ReactNod
         const starts = Array.from({length: tracks - span + 1}, (_, index) => index).filter(column => column % span === 0).filter(column =>
           span === tracks || !desktop.matches || !lane ||
           (lane === 1 ? column + span <= tracks / 2 : column >= tracks / 2))
+        // Keep a compact card next to a medium neighbor when both can start at the same height.
+        // A saved lane still limits the possible tracks. Move only within that lane.
+        const next = items[i + 1]
+        const neighborLane = span === 1 && tracks === 4 && next?.dataset.size === 'M' ? Number(next.dataset.column) : 0
+        const seam = neighborLane === 1 ? 2 : 1
+        if (neighborLane && lane !== neighborLane) starts.sort((a, b) => Math.abs(a - seam) - Math.abs(b - seam))
         let best = { column: starts[0] ?? 0, start: Infinity }
         for (const column of starts) {
           let start = 0
@@ -59,6 +67,17 @@ export function AdaptiveCards({ children, className = '' }: { children: ReactNod
             start = Math.max(start, rect.end + gap)
           }
           if (start < best.start) best = { column, start }
+        }
+        if (stackBeforeWideCard && desktop.matches && span === tracks && placements.length) {
+          const laneEnds = Array.from({ length: tracks }, (_, track) => Math.max(0, ...placements
+            .filter(rect => rect.column <= track && track < rect.column + rect.span)
+            .map(rect => rect.end)))
+          // A full-width report must clear every lane. Stack this automatic composition
+          // when the next report would otherwise leave an empty tail in a shorter lane.
+          if (best.start - Math.min(...laneEnds) > gap + 1) {
+            arrange(true)
+            return
+          }
         }
         placements.push({ item, span, ...best, end: best.start + height })
         item.style.setProperty('--widget-track', (best.column + 1) + ' / span ' + span)
@@ -117,7 +136,7 @@ export function AdaptiveCards({ children, className = '' }: { children: ReactNod
       compact.removeEventListener('change', schedule)
       cancelAnimationFrame(frame)
     }
-  }, [])
+  }, [stackBeforeWideCard])
 
   return <div ref={container} className={`adaptive-cards ${className}`}>{children}</div>
 }

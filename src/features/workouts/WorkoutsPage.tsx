@@ -416,7 +416,7 @@ export function WorkoutsPage() {
           )}
         </>
       )}
-      {libraryExercise && <LibraryExerciseDialog exercise={libraryExercise} onClose={() => setLibraryExercise(undefined)} onSaved={(saved) => {
+      {libraryExercise && <LibraryExerciseDialog exercise={libraryExercise} onEditState={reportEditState} onClose={() => setLibraryExercise(undefined)} onSaved={(saved) => {
         addCreatedExercise(saved)
         setLibraryExercise(undefined)
         setNotice('Упражнение сохранено.')
