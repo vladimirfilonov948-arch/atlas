@@ -165,7 +165,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
-test('U08: на отдыхе цель остаётся в заголовке, предыдущий подход рядом с основным действием', async ({ page }, info) => {
+test('U08: на отдыхе цель остаётся вверху, предыдущий подход рядом с основным действием', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.clock.setFixedTime(new Date(`${date}T12:00:00`))
   const prescription = { ...press.prescription, warmupSets: 0, restSeconds: 90 }
@@ -179,9 +179,9 @@ test('U08: на отдыхе цель остаётся в заголовке, п
   await page.goto('/workouts')
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-  const header = guide.locator('.guide-exercise-heading')
+  const top = guide.locator('.guide-exercise-top')
   const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
-  if (!baseline) await expect(header.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+  if (!baseline) await expect(top.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
   await guide.getByRole('button', { name: 'Начать подход' }).click()
   await guide.getByRole('button', { name: 'Закончить подход' }).click()
   await guide.getByRole('button', { name: '8 повторений', exact: true }).click()
@@ -196,8 +196,11 @@ test('U08: на отдыхе цель остаётся в заголовке, п
     await page.setViewportSize({ width, height: 900 })
     await measure(guide.locator('.guide-content'), '.step-counter .data-button, .skip-rest, .previous-set', info, 'rest')
     if (!baseline) {
-      await expect(header.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
-      const [primary, secondary] = await Promise.all([skip.boundingBox(), rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox()])
+      await expect(top.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+      const [primary, secondary, target, timer] = await Promise.all([skip.boundingBox(),
+        rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox(), goal.boundingBox(),
+        guide.locator('.guide-content > .guide-hero').boundingBox()])
+      expect(target!.y + target!.height).toBeLessThan(timer!.y)
       expect(primary!.height).toBeGreaterThanOrEqual(44)
       expect(secondary!.height).toBe(primary!.height)
       expect(Math.abs(primary!.y - secondary!.y)).toBeLessThanOrEqual(1)

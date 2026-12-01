@@ -434,15 +434,17 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       </button>
     </div>
     content = <>
-      <header className="guide-exercise-heading">
-        <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
-          disabled={blocked} onClick={requestPosition}><span>{current.name}</span><Pencil size={14} aria-hidden /></button>}</h2>
-        {((run && runGoal) || setContext) && <p>
-          {run && runGoal && <strong className="guide-set-target">Цель · {runGoal}</strong>}
-          {run && runGoal && setContext && ' · '}{setContext}
-        </p>}
+      <div className="guide-exercise-top">
+        <header className="guide-exercise-heading">
+          <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
+            disabled={blocked} onClick={requestPosition}><span>{current.name}</span><Pencil size={14} aria-hidden /></button>}</h2>
+          {((run && runGoal) || setContext) && <p>
+            {run && runGoal && <strong className="guide-set-target">Цель · {runGoal}</strong>}
+            {run && runGoal && setContext && ' · '}{setContext}
+          </p>}
+        </header>
         {!run && goal}
-      </header>
+      </div>
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
