@@ -51,10 +51,6 @@ test('ставит приложение офлайн, впервые откры�
   expect(stats.files.some((url) => url.includes('SessionPage-'))).toBe(true)
   expect(stats.files.some((url) => url.includes('manrope-cyrillic'))).toBe(true)
   await context.setOffline(true)
-  await page.reload()
-  await expect(hash).toHaveAttribute('title', identity!)
-  await expect(buildTime).toHaveAttribute('datetime', builtAt!)
-  await expect(updateStatus).toHaveText('Проверка без сети недоступна')
 
   for (const [path, title] of [['/calendar', 'Календарь'], ['/nutrition', 'Питание'], ['/measurements', 'Замеры'], ['/analytics', 'Аналитика']] as const) {
     await page.goto(path)
@@ -78,6 +74,11 @@ test('ставит приложение офлайн, впервые откры�
 
   await resumed.goto(base + '/settings')
   await expect(resumed.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+  const cachedBuildInfo = resumed.locator('.app-data-status')
+  await expect(cachedBuildInfo.locator('code')).toHaveAttribute('title', identity!)
+  await expect(cachedBuildInfo.locator('time')).toHaveAttribute('datetime', builtAt!)
+  await expect(cachedBuildInfo.locator('div').filter({ hasText: 'Статус обновления' }).locator('dd'))
+    .toHaveText('Проверка без сети недоступна')
   const [download] = await Promise.all([resumed.waitForEvent('download'), resumed.getByRole('button', { name: 'Экспорт', exact: true }).click()])
   const bytes = await readFile(await download.path())
   const backup = JSON.parse(bytes.toString())
