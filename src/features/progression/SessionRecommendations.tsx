@@ -14,6 +14,8 @@ import { errorMessage } from '../formFields'
 import { actualLabel, sessionDate } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
+import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
+import { GoalSetTable } from './GoalSetTable'
 
 function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
   const values = [previous, current, target].filter((value): value is number => value !== undefined)
@@ -49,6 +51,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
   const [editing, setEditing] = useState<string>()
   const [pending, setPending] = useState<ProgressionDecision[]>()
   const [undo, setUndo] = useState<string>()
+  const [transfer, setTransfer] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
@@ -100,19 +103,21 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const suggested = ready && hasProposal
       const manualEstimate = ready && recommendation.kind === 'manual'
       const localEstimate = !row && !exercise.origin && (hasProposal || recommendation.kind === 'hold' || recommendation.kind === 'manual')
+      const transferable = 'transferable' in entry && entry.transferable
       const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
         .map((set) => actualLabel(exercise.adjusted, set.actual!))
       const previous = entry.previous
       const performance = exercisePerformance(exercise)
-      const prior = performance.comparable ? previous?.performance.actual : undefined
-      const difference = prior === undefined ? undefined : performance.actual - prior
+      const prior = previous?.previous
+      const actual = previous?.current ?? performance.actual
+      const difference = prior === undefined ? undefined : actual - prior
       const unit = performance.timed ? 'с' : 'повт.'
       const planned = entry.planned
       const stored = 'target' in entry ? entry.target : undefined
       const goal = suggested || localEstimate || manualEstimate ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
       const sameWeight = goal.weight === recommendation.current.weight && goal.unit === recommendation.current.unit &&
         goal.weightBasis === recommendation.current.weightBasis
-      const targetTotal = prior !== undefined && sameWeight && performance.comparable
+      const targetTotal = prior !== undefined && !previous?.local && sameWeight && performance.comparable
         ? performance.timed && goal.seconds !== undefined ? goal.seconds * exercise.base.workSets
           : goal.reps?.reduce((sum, value) => sum + value, 0) : undefined
       const load = loadLabel({ ...goal, reps: [] })
@@ -135,13 +140,13 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             <strong>{prior !== undefined ? `${insightNumber.format(prior)} ${unit}` :
               performance.comparable ? `${insightNumber.format(performance.plan)} ${unit}` : '—'}</strong></div>
           <div><span>{performance.comparable ? 'Эта тренировка' : 'Подтверждено'}</span>
-            <strong>{performance.completed ? `${insightNumber.format(performance.actual)} ${unit}` : '—'}</strong></div>
+            <strong>{performance.completed ? `${insightNumber.format(actual)} ${unit}` : '—'}</strong></div>
           {difference !== undefined && <span className="progression-delta" data-improved={difference > 0}>
             {signedNumber.format(difference)} {unit}{prior ? ` · ${signedNumber.format(difference / prior * 100)}%` : ''}
           </span>}
         </div>
-        {performance.completed > 0 && <SetTrend previous={prior} current={performance.actual} target={targetTotal} />}
-        <div className="progression-next">
+        {performance.completed > 0 && <SetTrend previous={prior} current={actual} target={targetTotal} />}
+        {'localGoal' in entry && entry.localGoal ? <GoalSetTable goal={goal} plan={exercise.base} /> : <div className="progression-next">
           <div className="session-line">
             <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
               <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
@@ -153,7 +158,13 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             {goal.reps.map((value, index) => <li key={index}><span>Подход {index + 1}</span><strong>{value}</strong></li>)}
           </ol>}
           {goal.seconds !== undefined && <p className="data-description">{exercise.base.workSets} подх. по {goal.seconds} с</p>}
-        </div>
+        </div>}
+        {transferable && <button className="data-button data-button-accent" type="button" aria-haspopup="dialog"
+          disabled={busy} onClick={() => setTransfer(exercise.id)}>Перенести цель</button>}
+        {transfer === exercise.id && <ExerciseGoalTransfer session={session} exercise={exercise}
+          goal={goal} onClose={() => setTransfer(undefined)} onSaved={(message) => {
+            setTransfer(undefined); setNotice(message); onChanged()
+          }} />}
         {suggested && <p className="data-description"><strong>Ожидает подтверждения.</strong></p>}
         {planned && <div className="analytics-next-goal">
           <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
@@ -195,7 +206,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           {recommendation.warnings.map((warning) => <p key={warning} className="data-description">{warning}</p>)}
         </details>
       </article>
-      return compact ? <details key={entry.exerciseId} className="result-goal"><summary>
+      return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>
         <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :
           (localEstimate || manualEstimate) ? 'ориентир' : row?.status === 'accepted' ? 'применена' : row?.status === 'rejected' ? 'отклонена' : 'базовая цель'}</span></summary>{detail}</details> : detail
     })}

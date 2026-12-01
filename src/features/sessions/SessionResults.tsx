@@ -2,8 +2,7 @@ import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
-import { comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
-import { comparableSessions } from '../../domain/progression'
+import { comparablePerformance, comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
 import { exerciseVolume, sessionDuration, sessionStats } from '../../domain/sessions'
 import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { phaseOrder, phases } from '../../domain/workoutStages'
@@ -19,9 +18,10 @@ function previousExercise(session: WorkoutSession, exercise: SessionExercise, hi
   // The repository returns sessions newest first. The same ORACLE comparison gates every candidate.
   for (const previous of history) {
     if (!comparePerformance(session, exercise, [previous])) continue
-    const match = previous.exercises.find(item =>
-      comparableSessions(session, exercise, previous, item, true) && exercisePerformance(item).comparable)
-    if (match) return { session: previous, exercise: match }
+    for (const match of previous.exercises) {
+      const amounts = comparablePerformance(session, exercise, previous, match)
+      if (amounts) return { ...amounts, session: previous, exercise: match }
+    }
   }
 }
 
@@ -48,7 +48,7 @@ function ResultFacts({ title, exercise, total, date }: {
   </section>
 }
 
-export function SessionResults({ session, onShowGoals }: { session: WorkoutSession; onShowGoals: () => void }) {
+export function SessionResults({ session, onShowGoals }: { session: WorkoutSession; onShowGoals: (exerciseId?: string) => void }) {
   const group = useId()
   const { data: history, error } = useStoredData(loadHistory)
   const stats = sessionStats(session)
@@ -95,7 +95,8 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                 </summary>
                 <div className="result-exercise-detail">
                   {comparison && <dl className="result-comparison">
-                    <div><dt>Показатель</dt><dd>{performance.timed ? 'Время обязательных рабочих подходов' : 'Повторения в обязательных рабочих подходах'}</dd></div>
+                    <div><dt>Показатель</dt><dd>{previous?.local ? (performance.timed ? 'Время при сопоставимой нагрузке' : 'Повторения при сопоставимой нагрузке') :
+                      (performance.timed ? 'Время обязательных рабочих подходов' : 'Повторения в обязательных рабочих подходах')}</dd></div>
                     <div><dt>Изменение к прошлому результату</dt><dd>{signed.format(comparison.delta)} {unit}
                       {relative !== undefined && ` · ${percent.format(relative)}`}</dd></div>
                   </dl>}
@@ -103,9 +104,11 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                     {previous ? <ResultFacts title="Предыдущий результат" exercise={previous.exercise} total={comparison!.previous}
                       date={sessionDate(previous.session.startedAt, previous.session.date)} /> :
                       <div className="result-facts"><h3>Предыдущий результат</h3><p>{missingHistory}</p></div>}
-                    <ResultFacts title="Текущий результат" exercise={exercise} total={comparison ? performance.actual : performance.total}
+                    <ResultFacts title="Текущий результат" exercise={exercise} total={previous?.current ?? performance.total}
                       date={sessionDate(session.startedAt, session.date)} />
                   </div>
+                  {performance.recorded > 0 && <button type="button" className="data-button"
+                    onClick={() => onShowGoals(exercise.id)}>Следующая цель ORACLE</button>}
                 </div>
               </details></li>
             })}
@@ -122,7 +125,7 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
         </details>
         <div className="atlas-split-actions result-actions">
           <Link to="/" className="data-button">На главную</Link>
-          <button type="button" className="data-button data-button-accent" onClick={onShowGoals}>К целям следующих тренировок</button>
+          <button type="button" className="data-button data-button-accent" onClick={() => onShowGoals()}>К целям следующих тренировок</button>
         </div>
       </div>
     </details>

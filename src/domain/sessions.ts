@@ -157,7 +157,7 @@ export function newSet(plan: Prescription, kind: SetKind, id: string): SessionSe
 }
 
 export function snapshotExercise(
-  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek,
+  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek, reps?: number[],
 ): SessionExercise {
   const base = parsePrescription(input)
   const adjusted = adjustPrescription(base, week)
@@ -167,7 +167,11 @@ export function snapshotExercise(
     base, adjusted, skipped: false,
     sets: [
       ...Array.from({ length: adjusted.warmupSets }, () => newSet(adjusted, 'warmup', nextId())),
-      ...Array.from({ length: adjusted.workSets }, () => newSet(adjusted, 'work', nextId())),
+      ...Array.from({ length: adjusted.workSets }, (_, index) => {
+        const set = newSet(adjusted, 'work', nextId())
+        const goalReps = reps?.[index]
+        return goalReps === undefined ? set : { ...set, target: { ...set.target, goalReps } }
+      }),
     ],
   }
 }
@@ -182,18 +186,12 @@ export function createSession(
   const exercises = template.items.map((item) => {
     const exercise = byId.get(item.exerciseId)
     if (!exercise) throw new Error('В шаблоне отсутствует упражнение.')
-    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week)
     const stored = byPosition.get(progressionKey(template.id, item.id))
-    const state = stored?.exerciseId === exercise.id && stored.basis === progressionBasis(snapshot.base) ? stored : undefined
-    let index = 0
-    const sets = snapshot.sets.map((set) => {
-      if (set.kind !== 'work') return set
-      const goalReps = state?.reps?.[index++]
-      return goalReps === undefined ? set : { ...set, target: { ...set.target, goalReps } }
-    })
-    const required = sets.filter((set) => set.kind === 'work').map(({ id, target }) => ({ id, target: { ...target } }))
+    const state = stored?.exerciseId === exercise.id && stored.basis === progressionBasis(item.prescription) ? stored : undefined
+    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week, state?.reps)
+    const required = snapshot.sets.filter((set) => set.kind === 'work').map(({ id, target }) => ({ id, target: { ...target } }))
     return {
-      ...snapshot, sets, origin: {
+      ...snapshot, origin: {
         positionId: item.id, policy: state?.policy ?? { ...defaultPolicy }, required,
         ...(state ? { generation: state.generation } : {}),
       },

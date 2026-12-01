@@ -55,7 +55,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
   const linked = exercise.origin !== undefined
   const policy = exercise.origin?.policy ?? defaultPolicy
   const partial = session.endedAt === null && completed < required
-  const sourceNotice = linked ? '' : ' Ориентир для упражнения этого занятия. Чтобы перенести цель, задайте её в редакторе будущего занятия или шаблона.'
+  const sourceNotice = linked ? '' : ' Ориентир для упражнения этого занятия. Перенос цели доступен в итогах тренировки.'
   const evidence = { sessionId: session.id, revision: session.revision, signature: progressionEvidence(exercise) }
   const done = rows.filter(({ amount }) => amount !== undefined)
   const limited = done.some(({ actual }) => !actual?.technique || (!timed && actual.rir === undefined))
@@ -70,7 +70,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     status: 'insufficient' | 'interim' | 'final' | 'limited' = kind === 'insufficient' ? 'insufficient' : kind === 'warning' ? 'limited' : partial ? 'interim' : 'final',
   ) {
     const recommendation: Recommendation = {
-      ...strict, kind, reason: reason + (linked || kind === 'insufficient' || kind === 'warning' ? '' : sourceNotice), proposed,
+      ...strict, kind, reason: reason + (linked || status === 'insufficient' || status === 'limited' ? '' : sourceNotice), proposed,
       confidence: limited || partial || status === 'insufficient' || status === 'limited' ? 'предварительная' : 'подтверждённая',
     }
     return { recommendation, performance, status, evidence, canAutoApply: linked && !partial && canAutoApply,
@@ -192,18 +192,44 @@ export function plannedExerciseGoal(exercise: SessionExercise) {
   return { load: weight === undefined ? load : { ...load, weight }, count: work.length }
 }
 
+export function comparableWorkingFacts(current: SessionExercise, previous: SessionExercise) {
+  const left = current.base
+  const right = previous.base
+  if (current.exerciseId !== previous.exerciseId || left.kind !== right.kind || current.skipped || previous.skipped) return false
+  if ('baseWeight' in left && (!('baseWeight' in right) || left.unit !== right.unit || left.weightBasis !== right.weightBasis)) return false
+  const work = current.sets.filter(({ kind }) => kind === 'work')
+  const prior = previous.sets.filter(({ kind }) => kind === 'work')
+  return work.length > 0 && work.length === prior.length && work.every((set, index) => {
+    const other = prior[index]!
+    if (set.status !== 'done' || other.status !== 'done' || !set.actual || !other.actual) return false
+    if (left.kind === 'timed') return set.actual.seconds !== undefined && other.actual.seconds !== undefined
+    return set.actual.reps !== undefined && other.actual.reps !== undefined &&
+      (!('baseWeight' in left) || (set.actual.weight !== undefined && set.actual.weight === other.actual.weight))
+  })
+}
+
+export function comparablePerformance(session: WorkoutSession, exercise: SessionExercise, previous: WorkoutSession, other: SessionExercise) {
+  if (exercise.exerciseId !== other.exerciseId) return
+  if (!exercise.origin || !other.origin) {
+    if (comparableWorkingFacts(exercise, other)) {
+      return { current: exercisePerformance(exercise).total, previous: exercisePerformance(other).total, local: true }
+    }
+  } else if (comparableSessions(session, exercise, previous, other, true)) {
+    const current = exercisePerformance(exercise)
+    const prior = exercisePerformance(other)
+    if (current.comparable && prior.comparable) return { current: current.actual, previous: prior.actual, local: false }
+  }
+}
+
 export function comparePerformance(session: WorkoutSession, exercise: SessionExercise, history: WorkoutSession[]) {
-  const current = exercisePerformance(exercise)
-  if (!current.comparable || !exercise.origin) return
   const prior = history.filter((other) => other.endedAt !== null && (workoutDate(other) < workoutDate(session) ||
     (workoutDate(other) === workoutDate(session) && other.startedAt < session.startedAt)))
     .sort((a, b) => workoutDate(b).localeCompare(workoutDate(a)) || b.startedAt - a.startedAt)
-    .flatMap((other) => other.exercises.filter((item) => comparableSessions(session, exercise, other, item, true))
-      .map((item) => exercisePerformance(item)).filter((result) => result.comparable))
+    .flatMap((other) => other.exercises.flatMap((item) => comparablePerformance(session, exercise, other, item) ?? []))
   const previous = prior[0]
   if (!previous) return
   return {
-    previous: previous.actual, delta: current.actual - previous.actual,
-    record: prior.every(({ actual }) => current.actual > actual),
+    previous: previous.previous, delta: previous.current - previous.previous,
+    record: prior.every(({ current, previous }) => current > previous),
   }
 }

@@ -14,10 +14,11 @@ import { addSessionSet, changeStageLength, finishExerciseNow, gentleLoad, remain
 import { removeExercise, sessionDuration, snapshotExercise, updateExercise } from '../../domain/sessions'
 import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
 import { moveWorkoutItem } from '../../domain/workouts'
-import type { Exercise } from '../../domain/workouts'
+import type { Exercise, Prescription } from '../../domain/workouts'
 import { Choices, Field } from '../formFields'
 import { timeLabel } from './sessionLabels'
 import { phases } from '../../domain/workoutStages'
+import { SessionExercisePicker } from './SessionExercisePicker'
 
 type Change = (fn: (current: WorkoutSession) => WorkoutSession) => void
 type Stage = 'warmup' | 'cardio' | 'cooldown'
@@ -30,6 +31,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
   const [undo, setUndo] = useState<{exerciseId:string; row:SessionSet; index:number; added:boolean}>()
   const [compositionAction, setCompositionAction] = useState<'replace' | 'remove'>()
   const [pick, setPick] = useState('')
+  const [picker, setPicker] = useState(false)
   const estimate = remainingTraining(session, now)
   const fact = sessionStats(session)
   const profile = fact.work ? trainingProfile([{ ...session, endedAt: now }], [], workoutDate(session), 'all') : undefined
@@ -53,12 +55,11 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       return { ...added, flow: rest }
     })
   }
-  function add(replace: boolean) {
-    const exercise = library.find((source) => source.id === pick)
+  function add(replace: boolean, exercise = library.find((source) => source.id === pick), plan?: Prescription, reps?: number[]) {
     if (!exercise) return
     change((latest) => {
       if (latest.exercises.length >= 100 || latest.flow?.setRun) return latest
-      const item = snapshotExercise(exercise, exercise.prescription, newRecordId(), newRecordId, latest.week)
+      const item = snapshotExercise(exercise, plan ?? exercise.prescription, newRecordId(), newRecordId, latest.week, reps)
       const position = replace && current ? latest.exercises.findIndex(({ id }) => id === current.id) : -1
       const previous = position < 0 ? undefined : latest.exercises[position]
       const exercises = [...latest.exercises]
@@ -112,19 +113,13 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       {profile && profileAxes.filter((axis) => profile.groups[axis].direct || profile.groups[axis].indirect).map((axis) =>
         <p key={axis}>{profileGroups[axis].name} · прямые {profile.groups[axis].directSets} · распределённые {Number(profile.groups[axis].direct.toFixed(1))} · косвенные {profile.groups[axis].indirect}</p>)}
     </details>}
-    {session.plannedSeconds !== undefined && <p className="data-description">План занятия · {timeLabel(session.plannedSeconds * 1000)}</p>}
       <fieldset disabled={blocked}>
-        <div className="atlas-fields">
-          <Field label="План занятия, мин"><input type="number" min={1} max={1440} placeholder="Без ограничения"
-            value={session.plannedSeconds === undefined ? '' : session.plannedSeconds / 60} onChange={(event) => {
-              const value = event.currentTarget.valueAsNumber
-              if (event.currentTarget.value === '') change(({ plannedSeconds, ...rest }) => rest)
-              else if (Number.isInteger(value) && value >= 1 && value <= 1440) change((latest) => ({ ...latest, plannedSeconds: value * 60 }))
-            }} /></Field>
-          {current && <Field label="Отдых между подходами, с"><input type="number" min={0} max={3600}
-            key={current.id + ':' + current.adjusted.restSeconds} defaultValue={current.adjusted.restSeconds}
-            onBlur={(event) => { const value = event.currentTarget.valueAsNumber; if (Number.isInteger(value) && value >= 0 && value <= 3600) changeRest(value) }} /></Field>}
-        </div>
+        {(phase === 'strength' || phase === 'warmup') && !flow?.setRun &&
+          <button type="button" className="data-button" aria-haspopup="dialog" disabled={session.exercises.length >= 100}
+            onClick={() => setPicker(true)}>Открыть библиотеку упражнений</button>}
+        {current && <Field label="Отдых между подходами, с"><input type="number" min={0} max={3600}
+          key={current.id + ':' + current.adjusted.restSeconds} defaultValue={current.adjusted.restSeconds}
+          onBlur={(event) => { const value = event.currentTarget.valueAsNumber; if (Number.isInteger(value) && value >= 0 && value <= 3600) changeRest(value) }} /></Field>}
         {current && <button className="data-button" type="button" onClick={() => changeRest(Math.min(3600, current.adjusted.restSeconds + 30))}>Отдых +30 с</button>}
         {current && set && <>
           <div className="data-actions">
@@ -184,12 +179,23 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
             <button className="data-button">Применить на это занятие</button>
           </form>
         </details>}
+        <details className="guide-fields">
+          <summary>Ориентир по длительности{session.plannedSeconds !== undefined && ' · ' + timeLabel(session.plannedSeconds * 1000)}</summary>
+          <Field label="Длительность всей тренировки, мин"><input type="number" min={1} max={1440} placeholder="Не задана"
+            value={session.plannedSeconds === undefined ? '' : session.plannedSeconds / 60} onChange={(event) => {
+              const value = event.currentTarget.valueAsNumber
+              if (event.currentTarget.value === '') change(({ plannedSeconds, ...rest }) => rest)
+              else if (Number.isInteger(value) && value >= 1 && value <= 1440) change((latest) => ({ ...latest, plannedSeconds: value * 60 }))
+            }} /></Field>
+        </details>
         <label className="starter-check"><input type="checkbox" checked={session.carryChanges !== false} onChange={(event) => {
           const carry = event.currentTarget.checked
           change((latest) => ({ ...latest, carryChanges: carry }))
         }} /> Учитывать изменения текущей тренировки в следующих занятиях</label>
       </fieldset>
     </details>
+    {picker && <SessionExercisePicker library={library} close={() => setPicker(false)}
+      add={(exercise, plan, reps) => add(false, exercise, plan, reps)} />}
     <ConfirmDialog open={compositionAction !== undefined} title={compositionAction === 'replace' ? 'Заменить упражнение?' : 'Убрать упражнение?'}
       confirmLabel={compositionAction === 'replace' ? 'Заменить' : 'Убрать'} busy={blocked} danger={false} error={undefined}
       onCancel={() => setCompositionAction(undefined)} onConfirm={() => {

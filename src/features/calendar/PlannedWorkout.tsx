@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { dayNumber, formatDay } from '../../domain/dates'
+import { plannedExerciseGoal } from '../../domain/guidedProgression'
 import { canRun, plannedComposition, plannedCatalogExercise, plannedExtraKey, plannedStages, plannedStatuses } from '../../domain/schedule'
 import type { PlannedInput, PlannedOverrides, PlannedWorkout as Planned } from '../../domain/schedule'
 import { weekOnDate, weekTypes } from '../../domain/training'
@@ -17,6 +18,7 @@ import type { Exercise, Prescription, WorkoutTemplate } from '../../domain/worko
 import { MoreHorizontal } from 'lucide-react'
 import { calendarPath, sessionPath, WorkoutLaunch } from './WorkoutLaunch'
 import { Choices, Field, errorMessage } from '../formFields'
+import { loadLabel } from '../progression/LoadFields'
 import { actualLabel, targetLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
@@ -71,7 +73,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   const [error, setError] = useState<string>()
   const lock = useRef(false)
   const [positionEditor, setPositionEditor] = useState(positionRequest?.key)
-  const [positionDrafts, setPositionDrafts] = useState<Record<string, Prescription>>({})
+  const [positionDrafts, setPositionDrafts] = useState<Record<string, { value: Prescription; reps?: number[] }>>({})
   useEffect(() => { if (positionRequest) setPositionEditor(positionRequest.key) }, [positionRequest])
   const catalogDefaults = useRef(new Map<string, HTMLFormElement>())
   const mainForm = useRef<HTMLFormElement>(null)
@@ -114,13 +116,20 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     for (const { key, position, exerciseId } of composition) {
       const baseline = position?.prescription ?? library.get(exerciseId)?.prescription
       const original = originalPrescriptions.get(key)
-      let value = positionDrafts[key] ?? (original?.exerciseId === exerciseId ? original.value : undefined)
+      const edit = positionDrafts[key]
+      let value = edit?.value ?? (original?.exerciseId === exerciseId ? original.value : undefined)
       const defaults = catalogDefaults.current.get(key)
       if (!baseline && !value && defaults) {
         if (!defaults.checkValidity()) { setPositionEditor(key); return }
         value = readPrescription(new FormData(defaults))
       }
-      if (value && JSON.stringify(value) !== JSON.stringify(baseline)) prescriptions.push({ key, exerciseId, value })
+      if (!value) continue
+      const goals = edit?.reps ?? (original?.exerciseId === exerciseId ? original.reps : undefined)
+      const reps = value.kind !== 'timed' && goals?.length === value.workSets &&
+        goals.every((rep) => rep >= value.minReps && rep <= value.maxReps) ? goals : undefined
+      if (reps || JSON.stringify(value) !== JSON.stringify(baseline)) {
+        prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}) })
+      }
     }
     if (prescriptions.length) overrides.prescriptions = prescriptions
     return { date: day, templateId, ...(cycleId ? { cycleId } : {}), ...(positions ? { positions } : {}),
@@ -151,8 +160,8 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     const exercise = library.get(exerciseId)
     const source = catalogById.get(exerciseId)
     const original = originalPrescriptions.get(key)
-    const value = positionDrafts[key] ?? (original?.exerciseId === exerciseId ? original.value : undefined) ?? base ?? exercise?.prescription
-    return { name: exercise?.name ?? source?.name ?? 'Удалённое упражнение', value, source }
+    const value = positionDrafts[key]?.value ?? (original?.exerciseId === exerciseId ? original.value : undefined) ?? base ?? exercise?.prescription
+    return { name: exercise?.name ?? source?.name ?? 'Удалённое упражнение', value, source, exercise }
   }
   const editing = composition.find(({ key }) => key === positionEditor)
   const fields = editing && positionFields(editing.key, editing.exerciseId, editing.position?.prescription)
@@ -216,6 +225,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
               {!position && <button type="button" className="data-button" onClick={() => {
                 setExtras(extras.filter((id) => id !== exerciseId))
                 setOrder(order?.filter((id) => id !== plannedExtraKey(exerciseId)))
+                setPositionDrafts(({ [key]: _removed, ...rest }) => rest)
                 edited()
               }}>Убрать дополнительное</button>}
             </div>
@@ -241,9 +251,13 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     })}
     {editing && fields && (fields.value || fields.source) && <PlannedPositionEditor key={editing.key} name={fields.name}
       {...(fields.value ? { value: fields.value } : fields.source ? { source: fields.source } : {})}
+      {...(!editing.position && fields.exercise && !fields.exercise.archived ? { exercise: fields.exercise } : {})}
       onClose={() => setPositionEditor(undefined)}
-      onApply={(prescription) => {
-        setPositionDrafts((drafts) => ({ ...drafts, [editing.key]: prescription }))
+      onApply={(value, reps) => {
+        setPositionDrafts((drafts) => {
+          const goals = reps ?? drafts[editing.key]?.reps
+          return { ...drafts, [editing.key]: { value, ...(goals ? { reps: goals } : {}) } }
+        })
         setPositionEditor(undefined)
         edited()
       }} />}
@@ -268,11 +282,14 @@ function PreviewContents({ session, positionKeys, onEditPosition }: {
     {schedule?.warmup.map((item) => <p key={item.id}>Разминка · {item.name}{item.kind !== 'check' && ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}</p>)}
     {session.exercises.map((exercise, index) => {
       const key = positionKeys?.[index]
+      const work = exercise.sets.filter((set) => set.kind === 'work')
+      const target = work.some((set) => set.target.goalReps !== undefined)
+        ? loadLabel(plannedExerciseGoal(exercise).load, exercise.adjusted)
+        : [...new Set(work.map((set) => targetLabel(exercise.adjusted, set.target)))].join(' / ')
       return <p key={exercise.id}>
         {onEditPosition && key ? <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
           onClick={() => onEditPosition(key)}>{exercise.name}</button> : <strong>{exercise.name}</strong>}<br />
-        {exercise.sets.filter((set) => set.kind === 'work').length} подх. · {
-          [...new Set(exercise.sets.filter((set) => set.kind === 'work').map((set) => targetLabel(exercise.adjusted, set.target)))].join(' / ')}
+        {work.length} подх. · {target}
       </p>
     })}
     {schedule?.cardio && <p>Кардио · {schedule.cardio.name} · {timeLabel(schedule.cardio.seconds * 1000)}</p>}

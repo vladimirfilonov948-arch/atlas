@@ -1,7 +1,7 @@
 import { workoutDate } from '../domain/sessions'
-import { completionRecommendation, exercisePerformance, forecastProgression } from '../domain/guidedProgression'
+import { comparablePerformance, completionRecommendation, forecastProgression } from '../domain/guidedProgression'
 import {
-  applyLoad, baseLoad, comparableSessions, defaultPolicy, parsePolicy,
+  applyLoad, baseLoad, defaultPolicy, parsePolicy,
   progressionBasis, progressionEvidence, progressionKey,
 } from '../domain/progression'
 import type {
@@ -77,6 +77,14 @@ export class ProgressionStore {
     return generation
   }
 
+  async recordExerciseTransfer(session: WorkoutSession, exercise: SessionExercise, template: WorkoutTemplate,
+    item: WorkoutItem, reps: number[] | undefined, scope: 'next' | 'program') {
+    if (scope === 'program') await this.setState(template.id, item, defaultPolicy, reps)
+    await this.addHistory(template, item, baseLoad(exercise.base), baseLoad(item.prescription, reps),
+      scope === 'next' ? 'Цель перенесена в следующее занятие.' : 'Упражнение с целью добавлено в программу.',
+      'recommendation', session.id)
+  }
+
   private makeRecord(session: WorkoutSession, exercise: SessionExercise): ProgressionRecord | undefined {
     if (session.endedAt === null || !exercise.origin) return
     const { positionId, generation } = exercise.origin
@@ -144,15 +152,21 @@ export class ProgressionStore {
 
   async forSession(session: WorkoutSession) {
     const rows = await this.db.progressionRecords.where('sourceId').equals(session.id).toArray()
+    const active = await this.db.sessions.get({ activeKey: 'current' })
     const byExercise = new Map(rows.map((row) => [row.sourceExerciseId, row]))
     const previousSessions = session.exercises.length ? await this.db.sessions.filter((row) =>
-      row.templateId === session.templateId && row.endedAt !== null && (workoutDate(row) < workoutDate(session) ||
+      row.endedAt !== null && (workoutDate(row) < workoutDate(session) ||
         (workoutDate(row) === workoutDate(session) && row.startedAt < session.startedAt))).toArray() : []
     previousSessions.sort((a, b) => workoutDate(b).localeCompare(workoutDate(a)) || b.startedAt - a.startedAt)
     return Promise.all(session.exercises.map(async (exercise) => {
       const row = byExercise.get(exercise.id)
       const previous = this.previousFacts(session, exercise, previousSessions)
-      if (!row) return { exerciseId: exercise.id, recommendation: completionRecommendation(session, exercise), available: false, previous }
+      if (!row) {
+        const forecast = forecastProgression(session, exercise)
+        const localGoal = !exercise.origin && forecast.status === 'final'
+        return { exerciseId: exercise.id, recommendation: forecast.recommendation, available: false, previous,
+          localGoal, transferable: !active && localGoal }
+      }
       const { item, state } = await this.position(row.templateId, row.positionId)
       const available = !row.sourceDeleted && this.matches(row, item, state)
       const recommendation = row.status === 'pending' && available && !row.needsReview &&
@@ -164,9 +178,11 @@ export class ProgressionStore {
 
   private previousFacts(session: WorkoutSession, exercise: SessionExercise, entries: WorkoutSession[]) {
     for (const entry of entries) {
-      const match = entry.exercises.find((item) => comparableSessions(session, exercise, entry, item, true) && exercisePerformance(item).comparable)
-      if (match) return { startedAt: entry.startedAt, actual: match.sets.filter((item) =>
-        item.kind === 'work' && item.status === 'done' && item.actual).map((item) => item.actual!), performance: exercisePerformance(match) }
+      for (const match of entry.exercises) {
+        const comparison = comparablePerformance(session, exercise, entry, match)
+        if (comparison) return { ...comparison, startedAt: entry.startedAt, actual: match.sets.filter((item) =>
+          item.kind === 'work' && item.status === 'done' && item.actual).map((item) => item.actual!) }
+      }
     }
     return undefined
   }

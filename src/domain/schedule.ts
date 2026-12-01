@@ -41,7 +41,7 @@ export interface PlannedWorkout {
 
 export interface PlannedOverrides {
   order?: string[]
-  prescriptions?: { key: string; exerciseId: string; value: Prescription }[]
+  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[] }[]
   warmup?: WarmupItem[]
   cardio?: CardioPlan | null
   cooldown?: WarmupItem[]
@@ -69,7 +69,14 @@ function parseOverrides(value: unknown): PlannedOverrides | undefined {
     cardio: row.cardio === null ? undefined : row.cardio })
   const prescriptions = row.prescriptions === undefined ? [] : unique(row.prescriptions, (raw) => {
     const entry = record(raw)
-    return { key: key(entry.key), exerciseId: string(entry.exerciseId, 'Упражнение', 100), value: parsePrescription(entry.value) }
+    const value = parsePrescription(entry.value)
+    if (entry.reps !== undefined && (value.kind === 'timed' || !Array.isArray(entry.reps) ||
+      entry.reps.length !== value.workSets || Array.from(entry.reps).some((rep) =>
+        !Number.isInteger(rep) || rep < value.minReps || rep > value.maxReps))) {
+      throw new Error('Проверьте цели повторений для рабочих подходов.')
+    }
+    return { key: key(entry.key), exerciseId: string(entry.exerciseId, 'Упражнение', 100), value,
+      ...(Array.isArray(entry.reps) ? { reps: [...entry.reps] as number[] } : {}) }
   }, (entry) => entry.key)
   const overrides: PlannedOverrides = {
     ...(row.order !== undefined ? { order: unique(row.order, key, (id) => id) } : {}),
