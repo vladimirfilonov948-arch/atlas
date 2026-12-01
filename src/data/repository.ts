@@ -28,7 +28,7 @@ import { createSession, weekAtDate, workoutDate } from '../domain/sessions'
 import type { WorkoutSession } from '../domain/sessions'
 import { parseWorkoutSession } from '../domain/sessionValidation'
 import { parseExerciseDraft, parsePrescription, parseWorkoutDraft } from '../domain/workouts'
-import type { Exercise, ExerciseDraft, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../domain/workouts'
+import type { Exercise, ExerciseDraft, PendingWeight, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../domain/workouts'
 import { cycleWeeks, parseCycle, parsePlan, parseProfile } from '../domain/training'
 import { alignFutureWeeks } from '../domain/training'
 import type { AthleteProfile, CyclePlan, TrainingCycle, WeekType } from '../domain/training'
@@ -703,12 +703,21 @@ export class AtlasRepository {
   deleteExercise(id: string, confirmedTemplateIds: string[] = []): Promise<void> {
     return this.run('Не удалось удалить упражнение.', () =>
       this.db.transaction('rw', [this.db.exercises, this.db.templates, this.db.planned, ...this.progression.tables], async () => {
-        const linked = await this.db.templates.filter((template) => template.items.some((item) => item.exerciseId === id)).toArray()
+        const linked = await this.db.templates.filter((template) => template.items.some((item) => item.exerciseId === id) ||
+          !!template.pendingWeights?.some((item) => item.exerciseId === id)).toArray()
         if (linked.some((template) => !confirmedTemplateIds.includes(template.id))) {
           throw new WorkoutRepositoryError('Упражнение используется в шаблонах. Откройте окно удаления заново, чтобы проверить список.')
         }
         for (const template of linked) {
-          const next = { ...template, items: template.items.filter((item) => item.exerciseId !== id) }
+          const { pendingWeights, ...base } = template
+          const ordered: (WorkoutItem | PendingWeight)[] = [...base.items]
+          for (const pending of [...(pendingWeights ?? [])].sort((a, b) => a.order - b.order)) {
+            ordered.splice(pending.order, 0, pending)
+          }
+          const remaining = ordered.filter((item) => item.exerciseId !== id)
+          const pending = remaining.flatMap((item, order) => 'order' in item ? [{ ...item, order }] : [])
+          const next = { ...base, items: remaining.filter((item): item is WorkoutItem => !('order' in item)),
+            ...(pending.length ? { pendingWeights: pending } : {}) }
           await this.progression.templateChanged(template, next)
           await this.db.templates.put(next)
         }
@@ -754,7 +763,19 @@ export class AtlasRepository {
     if (expected && JSON.stringify(current && parseWorkoutDraft(current)) !== JSON.stringify(parseWorkoutDraft(expected))) {
       throw new WorkoutRepositoryError('Шаблон изменился в другом окне. Откройте его заново, чтобы избежать перезаписи.')
     }
-    const retained = new Map(current?.items.map((item) => [item.id, item.exerciseId]))
+    const retained = new Map([...(current?.items ?? []), ...(current?.pendingWeights ?? [])].map((item) => [item.id, item.exerciseId]))
+    const pending = draft.pendingWeights ?? []
+    const pendingExercises = await this.db.exercises.bulkGet(pending.map((item) => item.exerciseId))
+    for (const [index, item] of pending.entries()) {
+      const exercise = pendingExercises[index]
+      const catalog = catalogById.get(item.exerciseId)
+      if (!exercise && (catalog?.stage !== 'strength' || catalog.kind !== item.prescription.kind)) {
+        throw new WorkoutRepositoryError('В шаблоне есть удалённое упражнение. Уберите его из списка.')
+      }
+      if (exercise?.archived && retained.get(item.id) !== item.exerciseId) {
+        throw new WorkoutRepositoryError('Архивное упражнение нельзя добавить в шаблон.')
+      }
+    }
     const exercises = await this.db.exercises.bulkGet(draft.items.map((item) => item.exerciseId))
     for (const [index, item] of draft.items.entries()) {
       const exercise = exercises[index]

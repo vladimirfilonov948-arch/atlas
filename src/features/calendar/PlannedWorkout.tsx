@@ -1,4 +1,5 @@
 import { catalogById } from '../../domain/exerciseCatalog'
+import { useLibraryPreferences } from '../library/useLibraryPreferences'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -55,6 +56,7 @@ export function PlanForm({ plan, date, cycle, templates, exercises, next = false
   const [templateId, setTemplate] = useState(plan?.templateId ?? '')
   const [positions, setPositions] = useState(plan?.positions)
   const [extras, setExtras] = useState(plan?.extras ?? [])
+  const { data: libraryPreferences } = useLibraryPreferences()
   const [pickedExtra, setPickedExtra] = useState('')
   const [allowSameDay, setAllowSameDay] = useState(false)
   const [shiftFuture, setShiftFuture] = useState(false)
@@ -114,7 +116,7 @@ export function PlanForm({ plan, date, cycle, templates, exercises, next = false
         </div>)}
         <div className="week-form">
           <Field label="Дополнительное упражнение"><Choices value={pickedExtra}
-            options={{ '': 'Выберите упражнение', ...Object.fromEntries(exercises.filter((item) => !item.archived && !catalogById.has(item.id) && !extras.includes(item.id)).map(({ id, name }) => [id, name])) }}
+            options={{ '': 'Выберите упражнение', ...Object.fromEntries(exercises.filter((item) => !item.archived && !libraryPreferences.hiddenCatalog.includes(item.id) && !extras.includes(item.id)).map(({ id, name }) => [id, name])) }}
             onChange={(event) => setPickedExtra(event.currentTarget.value)} /></Field>
           <button type="button" className="data-button" disabled={!pickedExtra || (positions?.length ?? items.length) + extras.length >= 100}
             onClick={() => { setExtras([...extras, pickedExtra]); setPickedExtra('') }}>Добавить к занятию</button>
@@ -202,7 +204,7 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
         onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />}
       {assistant && <button type="button" className="data-button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Состав тренировки</button>}
       {showProgram && (template?.pendingWeights?.length ? <ul className="workout-facts">
-        {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>{catalogById.get(exerciseId)?.name} · {prescription.workSets} подхода · вес уточняется</li>)}
+        {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>{exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} подхода · вес уточняется</li>)}
       </ul> : <PlanPreview id={plan.id} />)}
     </>}
     {plan.sessionId && <Link className="data-button atlas-primary" to={sessionPath(plan.sessionId)}>{plan.status === 'active' ? 'Продолжить тренировку' : 'Посмотреть результаты'}</Link>}

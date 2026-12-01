@@ -332,7 +332,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
       {main('Завершить упражнение', () => updateFlow((entry, active) => ({ ...entry, review: current.id,
         exerciseTimes: { ...entry.exerciseTimes, [current.id]: Math.max(0, active - entry.exerciseAt) } })))}</>
   } else {
-    const { goalReps, ...plan } = set.target
+    const { goalReps, seconds: targetSeconds, ...plan } = set.target
     const seconds = run ? (run.elapsed ?? Math.max(0, elapsed - run.at)) / 1000 : 0
     const ended = run?.elapsed !== undefined
     const floor = Math.max(0, (goalReps ?? plan.minReps ?? 0) - 1)
@@ -346,8 +346,15 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
             maxReps: Math.max(row.target.maxReps ?? value, value) } }
         : row)
     })
-    const goal = repGoal !== undefined && <StepCounter key={set.id} label="Цель по повторениям" value={repGoal}
+    const setTimeGoal = (value: number) => change(latest => {
+      if (latest.flow?.setRun || latest.pausedAt !== null) return latest
+      return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.seconds !== undefined
+        ? { ...row, target: { ...row.target, seconds: value } } : row)
+    })
+    const goal = repGoal !== undefined ? <StepCounter key={set.id} label="Цель по повторениям" value={repGoal}
       unit="повт." min={1} max={1000} disabled={blocked} exact={setGoal} exactOnly />
+      : targetSeconds !== undefined && <StepCounter key={set.id} label="Цель по времени" value={targetSeconds}
+        unit="с" min={1} max={3600} disabled={blocked} exact={setTimeGoal} exactOnly />
     const setIndex = current.sets.indexOf(set) + 1
     const weighted = 'unit' in current.adjusted
     const needsWarmupWeight = weighted && set.kind === 'warmup' && draftWeight(setWeight ?? '') === undefined
@@ -391,6 +398,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
         <h2>{current.name}</h2>
         <p>{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
       </header>
+      {!run && goal}
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
@@ -411,13 +419,12 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
               <small>{current.adjusted.weightBasis === 'perDumbbell' ? 'На одну гантель' : current.adjusted.kind === 'assisted' ? 'Противовес' : ''}</small>
             </button>
             <button type="button" className="data-button" aria-label="Увеличить вес" disabled={blocked} onClick={() => adjustWeight(stepWeight(setWeight || '0', ('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>+</button>
-          </div> : current.adjusted.kind === 'timed' && <Hero label="Цель">{timeLabel((plan.seconds ?? 0)*1000)}</Hero>)}
+          </div> : null)}
         {!run && !editor && needsWarmupWeight && <p id="guide-weight-hint" className="guide-weight-hint">
           Укажите разминочный вес перед началом подхода.
         </p>}
         {indicators}
         <strong>{set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {current.sets.length}</strong>
-        {!run && goal}
         {(ended ? <>
           {current.adjusted.kind === 'timed'
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',

@@ -41,8 +41,8 @@ function NumberField({ name, label, min, max, value, step = 1, required = true }
   </div></div>
 }
 
-export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false }: {
-  optionalWeight?: boolean; initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
+export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false }: {
+  optionalWeight?: boolean; weightUnset?: boolean; initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
 }) {
   const defaults = true
   const [kind, setKind] = useState<LoadKind>(value?.kind ?? source?.kind ?? 'external')
@@ -137,7 +137,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
         }} />
       </Field>}
       {weighted && <NumberField key={context} name="baseWeight" label={assisted ? 'Вес противовеса' : 'Базовый рабочий вес'}
-        min={0} max={2000} step="any" required={!optionalWeight} value={unchanged ? weight.baseWeight : undefined} />}
+        min={0} max={2000} step="any" required={!optionalWeight} value={unchanged && !weightUnset ? weight.baseWeight : undefined} />}
       <NumberField name="workSets" label="Рабочие подходы" min={1} max={50} value={value?.workSets ?? (initialMethod ? methods[initialMethod].workSets : 3)} />
       <NumberField name="restSeconds" label="Отдых между подходами, с" min={0} max={3600} value={value?.restSeconds ?? (initialMethod ? methods[initialMethod].restSeconds : 90)} />
       {timed ? <NumberField name="durationSeconds" label="Длительность подхода, с" min={1} max={3600}

@@ -164,10 +164,12 @@ export function validateBackup(value: unknown): AtlasBackup {
     try {
       if (Object.hasOwn(data, 'exercises')) validated.exercises = parseRows(data.exercises, parseExercise)
       if (Object.hasOwn(data, 'templates')) validated.templates = parseRows(data.templates, parseWorkoutTemplate)
-      if (validated.templates?.some((template) => template.pendingWeights?.some((item) =>
-        version < 11 || catalogById.get(item.exerciseId)?.kind !== item.prescription.kind ||
-        catalogById.get(item.exerciseId)?.stage !== 'strength'))) throw invalidContent()
       const ids = new Set(validated.exercises?.map((exercise) => exercise.id))
+      if (validated.templates?.some((template) => template.pendingWeights?.some((item) => {
+        if (version < 11) return true
+        const catalog = catalogById.get(item.exerciseId)
+        return !ids.has(item.exerciseId) && (catalog?.kind !== item.prescription.kind || catalog.stage !== 'strength')
+      }))) throw invalidContent()
       if (validated.templates?.some((template) => template.items.some((item) => !ids.has(item.exerciseId)))) {
         throw new Error('Шаблон содержит ссылку на отсутствующее упражнение.')
       }

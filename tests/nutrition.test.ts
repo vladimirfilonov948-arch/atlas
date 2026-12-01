@@ -37,6 +37,23 @@ describe('Расчёт питания', () => {
     expect(active.day.calories).toBe(3300)
   })
 
+  it('сохраняет недельный бюджет дней с тренировкой и отдыхом при профиле 195 см и 94 кг', () => {
+    const tall = { ...profile, height: 195, weight: 94 }
+    const settings = { ...defaultNutrition, activityFactor: 1.45, surplusPercent: 8, dayDifference: 250 }
+    const input = { ...base, profile: tall, settings, planned: [slot('one', today)] }
+    const maintenance = result(input)
+    expect(maintenance.energy).toMatchObject({ resting: 2013.75, maintenance: 2920 })
+    expect(maintenance.day.goal.adjustment).toBe(0)
+    expect(maintenance.day.calories).toBe(3134)
+    expect(maintenance.days[1]?.calories).toBe(2885)
+    expect(maintenance.budget).toBe(20440)
+    const gain = result({ ...input, cycles: [{ ...bulk, startWeight: 94, targetWeight: 96 }] })
+    expect(gain.day.goal.adjustment).toBe(8)
+    expect(gain.day.average).toBe(3154)
+    expect(gain.days.reduce((sum, day) => sum + day.calories!, 0)).toBe(gain.day.average * 7)
+    expect(result({ ...input, settings: { ...settings, mode: 'manual', manualMaintenance: 3000 } }).budget).toBe(21000)
+  })
+
   it('различает цели четырёх циклов и берёт актуальный вес', () => {
     const options: TrainingCycle[] = [
       bulk, { ...bulk, type: 'cut', targetWeight: 77 },

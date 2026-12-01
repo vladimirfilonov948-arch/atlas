@@ -174,6 +174,27 @@ describe('Библиотека и конструктор в IndexedDB', () => {
     expect((await repo.getWorkoutLibrary()).templates).toEqual([filtered])
   })
 
+  it('восстанавливает из JSON собственные упражнения с незаданным весом и сохраняет порядок при удалении', async () => {
+    const first = await repo.saveExercise(exerciseDraft)
+    const second = await repo.saveExercise({ ...exerciseDraft, name: 'Второе упражнение' })
+    const { baseWeight: _weight, ...unassigned } = external
+    const saved = await repo.saveTemplate({ ...sessionBase, items: [row(first.id, 'regular')], pendingWeights: [
+      { id: 'to-remove', exerciseId: first.id, order: 0, prescription: unassigned },
+      { id: 'kept', exerciseId: second.id, order: 2, prescription: unassigned },
+    ] })
+    const backup = parseBackup(JSON.stringify(await repo.exportBackup()))
+    await repo.clearUserData()
+    await repo.importBackup(backup)
+    expect((await repo.getWorkoutLibrary()).templates).toEqual([saved])
+    await expect(repo.deleteExercise(second.id)).rejects.toThrow('используется')
+    await repo.deleteExercise(first.id, [saved.id])
+    const [remaining] = (await repo.getWorkoutLibrary()).templates
+    expect(remaining?.pendingWeights).toMatchObject([{ id: 'kept', order: 0 }])
+    const complete = await repo.setStarterWeights(saved.id, [{ id: 'kept', weight: 0 }])
+    expect(complete.items).toMatchObject([{ id: 'kept', prescription: { baseWeight: 0 } }])
+    expect(complete.pendingWeights).toBeUndefined()
+  })
+
   it('удаляет шаблон без удаления упражнений или других шаблонов', async () => {
     const exercise = await repo.saveExercise(exerciseDraft)
     const original = await repo.saveTemplate({ ...sessionBase, items: [row(exercise.id)] })
