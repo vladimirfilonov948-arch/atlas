@@ -96,6 +96,17 @@ jobs:
           test -s "${ATLAS_PREVIOUS_DIST:?Missing baseline build}/index.html"
           npm run test:e2e -- --reporter=line,html --trace=retain-on-failure
 
+      - name: Save synthetic ORACLE evidence
+        if: ${{ always() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: oracle-evidence-${{ github.run_attempt }}
+          path: |
+            test-results/oracle-progression-*/*.png
+            test-results/oracle-progression-*/geometry.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Select the verified site for publication
         id: site
         if: ${{ inputs.pages_target != '' }}
