@@ -1,4 +1,6 @@
 import { Pencil } from 'lucide-react'
+import { formatDay } from '../../domain/dates'
+import { weekTypes } from '../../domain/training'
 import { exercisePerformance } from '../../domain/guidedProgression'
 import { insightNumber, signedNumber } from '../insights/InsightChart'
 import { useCallback, useRef, useState } from 'react'
@@ -38,8 +40,10 @@ function SetTrend({ previous, current, target }: { previous?: number | undefined
   </svg>
 }
 
-export function SessionRecommendations({ session,compact=false }: { session: WorkoutSession; compact?:boolean }) {
-  const load = useCallback(() => atlasRepository.getProgression(session), [session])
+export function SessionRecommendations({ session, compact = false, scheduleRevision, onChanged }: {
+  session: WorkoutSession; compact?: boolean; scheduleRevision: number; onChanged: () => void
+}) {
+  const load = useCallback(() => atlasRepository.getProgression(session), [session, scheduleRevision])
   const { data, error: loadError, reload } = useStoredData(load)
   const [selected, setSelected] = useState<string[]>([])
   const [editing, setEditing] = useState<string>()
@@ -63,7 +67,7 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
       setPending(undefined)
       setUndo(undefined)
       setNotice(message)
-      reload()
+      onChanged()
     } catch (cause) {
       setError(errorMessage(cause))
       reload()
@@ -92,7 +96,10 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
       if (!exercise) return null
       const id = row?.id
       const ready = row?.status === 'pending' && available
-      const suggested = ready && (recommendation.kind === 'increase' || recommendation.kind === 'reps')
+      const hasProposal = recommendation.kind === 'increase' || recommendation.kind === 'reps'
+      const suggested = ready && hasProposal
+      const manualEstimate = ready && recommendation.kind === 'manual'
+      const localEstimate = !row && !exercise.origin && (hasProposal || recommendation.kind === 'hold' || recommendation.kind === 'manual')
       const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
         .map((set) => actualLabel(exercise.adjusted, set.actual!))
       const previous = entry.previous
@@ -100,11 +107,12 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
       const prior = performance.comparable ? previous?.performance.actual : undefined
       const difference = prior === undefined ? undefined : performance.actual - prior
       const unit = performance.timed ? 'с' : 'повт.'
+      const planned = entry.planned
       const stored = 'target' in entry ? entry.target : undefined
-      const goal = suggested ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
+      const goal = suggested || localEstimate || manualEstimate ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
       const sameWeight = goal.weight === recommendation.current.weight && goal.unit === recommendation.current.unit &&
         goal.weightBasis === recommendation.current.weightBasis
-      const targetTotal = sameWeight && performance.comparable
+      const targetTotal = prior !== undefined && sameWeight && performance.comparable
         ? performance.timed && goal.seconds !== undefined ? goal.seconds * exercise.base.workSets
           : goal.reps?.reduce((sum, value) => sum + value, 0) : undefined
       const load = loadLabel({ ...goal, reps: [] })
@@ -135,7 +143,7 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
         {performance.completed > 0 && <SetTrend previous={prior} current={performance.actual} target={targetTotal} />}
         <div className="progression-next">
           <div className="session-line">
-            <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
+            <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
               <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
             {ready ? <button className="data-button" type="button" disabled={busy}
               onClick={() => { setEditing(editing === id ? undefined : id); setError(undefined) }}><Pencil size={14} /> Изменить вручную</button>
@@ -146,6 +154,14 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
           </ol>}
           {goal.seconds !== undefined && <p className="data-description">{exercise.base.workSets} подх. по {goal.seconds} с</p>}
         </div>
+        {suggested && <p className="data-description"><strong>Ожидает подтверждения.</strong></p>}
+        {planned && <div className="analytics-next-goal">
+          <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
+          <strong>{loadLabel(planned.load, exercise.base)} · {planned.count} подх.</strong>
+          {(planned.manual || planned.week) && <p className="data-description">
+            {planned.manual ? 'Действуют индивидуальные настройки занятия.' : `${weekTypes[planned.week!]} неделя · учтены параметры периода.`}
+          </p>}
+        </div>}
         {row?.status === 'accepted' && <p className="data-description"><strong>{row.auto ? 'Цель обновлена автоматически.' : 'Принято.'}</strong></p>}
         {row?.status === 'rejected' && <p className="data-description"><strong>Отклонено.</strong></p>}
         {row?.auto && row.status === 'accepted' && <button className="data-button" type="button" disabled={busy}
@@ -180,7 +196,8 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
         </details>
       </article>
       return compact ? <details key={entry.exerciseId} className="result-goal"><summary>
-        <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)}</span></summary>{detail}</details> : detail
+        <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :
+          (localEstimate || manualEstimate) ? 'ориентир' : row?.status === 'accepted' ? 'применена' : row?.status === 'rejected' ? 'отклонена' : 'базовая цель'}</span></summary>{detail}</details> : detail
     })}
     {selected.length > 0 && <div className="data-actions">
       <button className="data-button data-button-accent" type="button" disabled={busy} onClick={() =>

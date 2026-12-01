@@ -39,5 +39,7 @@ export function actualLabel(plan: Prescription, actual: SetActual) {
 }
 
 export function volumeLabel(exercise: SessionExercise, amount: number) {
-  return `${decimal.format(amount)} ${weightLabel(exercise.base)} × повт.`
+  const plan = exercise.base
+  if (!('unit' in plan)) return '—'
+  return `${decimal.format(amount)} ${weightUnits[plan.unit]}·повт.${plan.weightBasis === 'perDumbbell' ? ' на одну гантель' : ''}`
 }

@@ -1,0 +1,311 @@
+import { writeFile } from 'node:fs/promises'
+import { expect, test } from '@playwright/test'
+import { createBackup } from '../../src/data/backup'
+import { createSession, finishSession } from '../../src/domain/sessions'
+import { plank, press, template } from '../session-fixtures'
+
+const today = '2026-12-01'
+const tomorrow = '2026-12-02'
+const prescription = {
+  kind: 'external' as const, unit: 'kg' as const, weightBasis: 'perDumbbell' as const, progression: 'double' as const,
+  baseWeight: 8, weightStep: 1, minReps: 12, maxReps: 15, workSets: 3, warmupSets: 0, restSeconds: 30, secondsPerRep: 3, rir: 2,
+}
+const exercise = { ...press, name: 'Махи гантелями в стороны с контролируемой амплитудой', prescription }
+const program = { ...template, items: [{ id: 'oracle-position', exerciseId: exercise.id, prescription }] }
+const slot = { id: 'oracle-next', templateId: program.id, date: tomorrow, manual: true, source: 'manual' as const, status: 'planned' as const }
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`P01/P02/P12/P17/P21/P22: ORACLE от подхода до цели · ${theme}`, async ({ page, context }, info) => {
+    test.setTimeout(60_000)
+    await page.setViewportSize({ width: 390, height: 840 })
+    await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+    await page.goto('/settings')
+    await page.getByLabel('Файл резервной копии').setInputFiles({
+      name: 'atlas.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(createBackup({
+        settings: { theme }, exercises: [exercise], templates: [program], planned: theme === 'dark' ? [slot] : [],
+      }))),
+    })
+    await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+    await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+    await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+    await page.goto('/workouts')
+    await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+    const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+    const preview = guide.getByRole('region', { name: 'Прогноз следующей цели' })
+    const factPanel = preview.getByRole('button', { name: /^Сделано/ })
+    const goalPanel = preview.getByRole('button', { name: /^Следующая цель/ })
+    const planning = page.getByRole('region', { name: 'План следующего занятия' })
+    await expect(planning).toHaveCount(0)
+    if (theme === 'dark') {
+      await guide.getByRole('link', { name: 'Свернуть', exact: true }).click()
+      await page.getByRole('button', { name: 'Следующая', exact: true }).click()
+      const upcoming = page.getByRole('region', { name: 'Следующая тренировка' })
+      await expect(upcoming.locator('.atlas-plan-preview')).toContainText('8 кг на гантель')
+      await expect(upcoming.getByRole('button', { name: 'Изменить занятие' })).toHaveCount(0)
+      await expect(upcoming.getByRole('button', { name: 'Начать тренировку' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Текущая', exact: true }).click()
+      await page.getByRole('link', { name: 'Продолжить тренировку' }).click()
+    }
+    for (let count = 1; count <= 3; count++) {
+      await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
+      await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
+      await guide.getByRole('button', { name: '15 повторений', exact: true }).click()
+      if (count < 3) {
+        await expect(factPanel).toContainText(`${count} из 3 подх.`)
+        await expect(factPanel).toContainText(`${count * 15} повт.`)
+        await expect(preview.locator('.guide-forecast-change')).toContainText(`${count * 15}/${count * 12} повт.`)
+        await expect(preview.locator('.guide-forecast-change')).toContainText('+25%')
+        await expect(goalPanel).toContainText('Условно')
+        await expect(goalPanel).toContainText('9 кг')
+        await expect(goalPanel).toContainText('3 подх. × 12 повт.')
+        await expect(guide.locator('.guide-exercise-heading')).not.toContainText('повт.')
+        await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('12 повт.')
+        await expect(guide.getByText('Упражнение завершено', { exact: true })).toHaveCount(0)
+        if (count === 2) {
+          await context.setOffline(true)
+          await page.reload()
+          await expect(factPanel).toContainText('2 из 3 подх.')
+          await expect(guide.getByRole('region', { name: 'Таймер отдыха' })).toBeVisible()
+          const setControls = guide.getByRole('button', { name: 'Количество подходов', exact: true })
+          await expect(setControls.locator('svg')).toHaveAttribute('stroke', 'currentColor')
+          await expect(setControls).toHaveCSS('min-height', '44px')
+          await page.evaluate(() => document.fonts.ready.then(() => undefined))
+          const measurements = []
+          for (const width of [320, 375, 390, 430, 768, 899, 900, 1440]) {
+            await page.setViewportSize({ width, height: 840 })
+            const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+            expect(documentWidth).toBe(width)
+            const gap = await preview.evaluate((panel) => panel.getBoundingClientRect().top -
+              panel.previousElementSibling!.getBoundingClientRect().bottom)
+            expect(gap).toBeGreaterThanOrEqual(7)
+            expect(gap).toBeLessThanOrEqual(9)
+            const [factBox, goalBox, trendBox] = await Promise.all([factPanel.boundingBox(), goalPanel.boundingBox(),
+              preview.locator('.guide-forecast-change').boundingBox()])
+            const touchHeight = Math.min(factBox!.height, goalBox!.height)
+            const panelGap = goalBox!.x - factBox!.x - factBox!.width
+            expect(touchHeight).toBeGreaterThanOrEqual(44)
+            expect(panelGap).toBeGreaterThanOrEqual(7)
+            expect(panelGap).toBeLessThanOrEqual(9)
+            expect(Math.abs(factBox!.y - goalBox!.y)).toBeLessThanOrEqual(1)
+            expect(Math.abs(trendBox!.x - factBox!.x)).toBeLessThanOrEqual(1)
+            expect(Math.abs(trendBox!.x + trendBox!.width - goalBox!.x - goalBox!.width)).toBeLessThanOrEqual(1)
+            measurements.push({ width, documentWidth, gap, panelGap, touchHeight })
+          }
+          await writeFile(info.outputPath('geometry.json'), JSON.stringify({ theme, measurements }, null, 2))
+          await page.setViewportSize({ width: 390, height: 840 })
+          await preview.evaluate((panel) => panel.scrollIntoView({ block: 'center' }))
+          await page.screenshot({ path: info.outputPath('rest-forecast.png') })
+          await factPanel.focus()
+          await factPanel.press('Enter')
+          await expect(factPanel).toHaveAttribute('aria-expanded', 'true')
+          await expect(preview.getByText('Исходный план · 36 повт.', { exact: true })).toBeVisible()
+          await goalPanel.click()
+          await expect(factPanel).toHaveAttribute('aria-expanded', 'false')
+          await expect(preview.getByText('9 кг на гантель · 12/12/12 повт.', { exact: true })).toBeVisible()
+          await goalPanel.click()
+          await expect(goalPanel).toHaveAttribute('aria-expanded', 'false')
+        }
+        await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
+      }
+    }
+    await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
+    await expect(factPanel).toContainText('45 повт.')
+    await expect(preview.locator('.guide-forecast-change')).toContainText('45/36 повт.')
+    await expect(preview.getByText('+25%', { exact: true })).toBeVisible()
+    await factPanel.click()
+    await expect(guide.getByText('360 кг·повт. на одну гантель', { exact: true })).toBeVisible()
+    await factPanel.click()
+    await preview.evaluate((panel) => panel.scrollIntoView({ block: 'center' }))
+    await page.screenshot({ path: info.outputPath('exercise-result.png') })
+    await guide.getByRole('button', { name: 'Завершить тренировку' }).click()
+
+    const recommendation = page.locator('.result-goal')
+    await recommendation.locator('summary').first().click()
+    await expect(recommendation).toContainText('9 кг на гантель')
+    await expect(recommendation).toContainText('Ожидает подтверждения.')
+    if (theme === 'dark') await expect(recommendation).toContainText('Ближайшее занятие после подтверждения')
+    await recommendation.getByRole('button', { name: 'Принять', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
+    await expect(recommendation).toContainText('Принято.')
+    const resultUrl = page.url()
+    await planning.getByRole('button', { name: theme === 'dark' ? 'Изменить занятие' : 'Запланировать занятие' }).click()
+    const planEditor = planning.getByRole('region', { name: 'Редактор следующего занятия' })
+    await expect(planEditor.getByLabel('Дата занятия')).toHaveValue(tomorrow)
+    await planEditor.getByRole('button', { name: 'Предпросмотр', exact: true }).click()
+    await expect(planEditor.getByRole('region', { name: 'Предварительный просмотр занятия' })).toContainText('9 кг на гантель')
+    await planEditor.getByRole('button', { name: 'Сохранить занятие' }).click()
+    await expect(planning.getByText('Занятие сохранено.', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(resultUrl)
+    await planning.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('assist-planning.png') })
+    await page.reload()
+    await expect(recommendation).toContainText('применена')
+    await recommendation.locator('summary').first().click()
+    await expect(recommendation.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)
+    await expect(recommendation).toContainText('Ближайшая цель')
+    await recommendation.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('saved-goal.png') })
+
+    await page.goto('/analytics')
+    const strength = page.getByRole('region', { name: 'Динамика силовых показателей' })
+    await expect(strength.locator('.analytics-next-goal')).toContainText('9 кг на гантель · 12/12/12 повт. · 3 подх.')
+    await expect(strength.locator('.insight-weight-head')).toContainText('8 кг')
+    await expect(strength.getByText(/Первая точка записана/)).toBeVisible()
+    await strength.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('analytics-goal.png') })
+
+    await page.clock.setFixedTime(new Date(tomorrow + 'T12:00:00'))
+    await page.goto('/calendar?date=' + tomorrow)
+    const calendar = page.getByRole('region', { name: 'Тренировки на выбранную дату' })
+    await calendar.getByLabel('Действия с тренировкой').click()
+    await calendar.getByRole('button', { name: 'Посмотреть программу' }).click()
+    await expect(calendar.locator('.atlas-plan-preview')).toContainText('9 кг на гантель')
+    await page.goto('/')
+    const next = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
+    await expect(next.locator('.atlas-plan-preview')).toContainText('9 кг на гантель')
+    await next.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+    await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('9 кг')
+    await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toContainText('12 повт.')
+  })
+}
+
+test('P11/P14/P15/P16: редактирует позицию и факт во время отдыха, сохраняет время и добавляет разминку', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({
+      settings: {}, exercises: [exercise], templates: [program],
+    }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  const preview = guide.getByRole('region', { name: 'Прогноз следующей цели' })
+  await guide.getByRole('button', { name: 'Начать подход' }).click()
+  await guide.getByRole('button', { name: 'Закончить подход' }).click()
+  await guide.getByRole('button', { name: 'Другое', exact: true }).click()
+  await guide.getByLabel('Фактические повторения', { exact: true }).fill('15')
+  await guide.getByRole('button', { name: 'Сохранить повторения' }).click()
+  await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('9 кг')
+  const timer = guide.locator('.guide-content > .guide-hero strong')
+  await expect(timer).toHaveText('0:30')
+  await guide.getByRole('button', { name: 'Изменить план · ' + exercise.name }).click()
+  const position = page.getByRole('dialog', { name: exercise.name, exact: true })
+  await position.getByLabel('Отдых, с', { exact: true }).fill('55')
+  await position.getByRole('button', { name: 'Сохранить план упражнения' }).click()
+  await expect(timer).toHaveText('0:30')
+  await guide.getByRole('button', { name: 'Предыдущий подход' }).click()
+  const correction = guide.getByRole('region', { name: 'Исправление подхода' })
+  await expect(correction.getByRole('heading', { name: 'Рабочий подход 1' })).toBeVisible()
+  await correction.getByLabel('Фактические повторения').fill('13')
+  await expect(preview).toContainText('15/12')
+  await correction.getByRole('button', { name: 'Сохранить результат' }).click()
+  await expect(preview).toContainText('13/12')
+  await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('8 кг')
+  await expect(timer).toHaveText('0:30')
+  await guide.getByRole('button', { name: 'Количество подходов' }).click()
+  await guide.getByRole('button', { name: 'Добавить: Разминочные' }).click()
+  const weight = guide.getByLabel(/Фактический вес ·/)
+  await expect(weight).toBeVisible()
+  await weight.fill('5')
+  await guide.getByRole('button', { name: 'Сохранить вес' }).click()
+  await expect(timer).toHaveText('0:30')
+  await expect(preview.getByRole('button', { name: /^Сделано/ })).toContainText('1 из 3 подх.')
+  await guide.getByRole('button', { name: 'Предыдущий подход' }).click()
+  await correction.getByRole('button', { name: 'Удалить подход' }).click()
+  await page.getByRole('dialog', { name: 'Удалить записанный подход?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
+  await expect(preview).toHaveCount(0)
+  await expect(timer).toHaveText('0:30')
+})
+
+test('P20: аналитика показывает один факт и строит график только по сопоставимым сессиям', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  let id = 0
+  const workout = { ...program, items: [...program.items, { id: 'oracle-plank', exerciseId: plank.id, prescription: plank.prescription }] }
+  function result(date: string, weight: number, includePlank: boolean) {
+    const time = new Date(date + 'T09:00:00').getTime()
+    const active = createSession(workout, [exercise, plank], [], time, () => 'graph-' + ++id, [], true, date)
+    active.exercises = active.exercises.map((row) => ({
+      ...row, sets: row.sets.map((set) => row.exerciseId === exercise.id || includePlank ? {
+        ...set, status: 'done' as const, endedAt: time + 500,
+        actual: { pain: false, notes: '', ...(row.exerciseId === exercise.id ? { weight, reps: 12 } : { seconds: 30 }) },
+      } : set),
+    }))
+    return finishSession(active, time + 1000)
+  }
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({
+      settings: {}, exercises: [exercise, plank], templates: [workout],
+      sessions: [result('2026-11-29', 8, false), result('2026-11-30', 9, true)],
+    }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/analytics')
+  const strength = page.getByRole('region', { name: 'Динамика силовых показателей' })
+  const select = strength.getByLabel('Упражнение')
+  await select.selectOption(plank.id)
+  await expect(strength.locator('.insight-weight-head')).toContainText('30 с')
+  await expect(strength.getByText(/Первая точка записана/)).toBeVisible()
+  const graph = strength.getByRole('group', { name: 'Фактические результаты упражнения' })
+  await expect(graph).toHaveCount(0)
+  await select.selectOption(exercise.id)
+  await expect(strength.locator('.insight-weight-head')).toContainText('9 кг')
+  await expect(strength.locator('.insight-weight-head')).toContainText('+1 кг')
+  await expect(graph).toBeVisible()
+  await strength.getByText('Подходы и повторения', { exact: true }).click()
+  await expect(strength.locator('.insight-exercise-log')).toHaveCount(2)
+  const profile = page.getByRole('region', { name: 'Тренировочный профиль' })
+  await expect(profile.locator('.profile-breakdown').first().locator('li').last()).toHaveCSS('border-bottom-width', '0px')
+})
+
+test('P14/P16: первое состояние следующего упражнения отделено от прошлого факта, замена сохраняет историю', async ({ page }) => {
+  const first = { ...exercise, prescription: { ...prescription, workSets: 1 } }
+  const spare = { ...plank, id: 'oracle-personal-plank', name: 'Моя боковая планка' }
+  const two = { ...program, items: [
+    { ...program.items[0]!, prescription: first.prescription },
+    { id: 'second-position', exerciseId: plank.id, prescription: plank.prescription },
+  ] }
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({
+      settings: {}, exercises: [first, plank, spare], templates: [two],
+    }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  await guide.getByRole('button', { name: 'Начать подход' }).click()
+  await guide.getByRole('button', { name: 'Закончить подход' }).click()
+  await guide.getByRole('button', { name: '15 повторений', exact: true }).click()
+  await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
+  await guide.getByRole('button', { name: 'Следующее упражнение · Планка' }).click()
+  const current = guide.locator('.guide-sets [aria-current="step"]')
+  await expect(current).toHaveAttribute('aria-label', 'Рабочий подход 1, запланирован')
+  await guide.getByRole('button', { name: 'Предыдущий подход' }).click()
+  const editor = guide.getByRole('region', { name: 'Исправление подхода' })
+  await expect(editor).toContainText('8 кг на гантель · 15 повт.')
+  await expect(current).toHaveAttribute('aria-label', 'Рабочий подход 1, запланирован')
+  await editor.getByRole('button', { name: 'Отмена', exact: true }).click()
+
+  await guide.getByText('Настроить занятие', { exact: true }).click()
+  await guide.getByLabel('Упражнение из моей библиотеки').selectOption(spare.id)
+  await guide.getByRole('button', { name: 'Заменить текущее' }).click()
+  await page.getByRole('dialog', { name: 'Заменить упражнение?' }).getByRole('button', { name: 'Заменить', exact: true }).click()
+  await expect(guide.getByRole('button', { name: 'Изменить план · ' + spare.name })).toBeVisible()
+  await guide.getByRole('button', { name: 'Убрать упражнение из занятия' }).click()
+  await page.getByRole('dialog', { name: 'Убрать упражнение?' }).getByRole('button', { name: 'Убрать', exact: true }).click()
+  await expect(guide.getByRole('button', { name: 'Изменить план · ' + spare.name })).toHaveCount(0)
+  await expect(page.locator('.training-side')).toContainText(first.name)
+  await expect(page.locator('.training-side')).not.toContainText(spare.name)
+})

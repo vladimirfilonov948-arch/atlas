@@ -28,6 +28,7 @@ import { prescriptionLabel } from '../workouts/labels'
 import { sessionDate, timeLabel, volumeLabel } from './sessionLabels'
 import { SessionRecommendations } from '../progression/SessionRecommendations'
 import { GuidedSummary, GuidedWorkout } from './GuidedWorkout'
+import { ProgressionPreview } from './ProgressionPreview'
 import { SessionPlanForm } from './SessionPlanForm'
 import { SessionRest } from './SessionRest'
 import { SessionSetCard } from './SessionSetCard'
@@ -91,6 +92,10 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [planOpen, setPlanOpen] = useState(false)
   const [planDirty, setPlanDirty] = useState(false)
   const [guideDirty, setGuideDirty] = useState(false)
+  const [scheduleRevision, setScheduleRevision] = useState(0)
+  const [plannedEdit, setPlannedEdit] = useState({ dirty: false, busy: false })
+  const reportPlannedEdit = useCallback((dirty: boolean, busy: boolean) => setPlannedEdit({ dirty, busy }), [])
+  const refreshGoals = useCallback(() => setScheduleRevision((value) => value + 1), [])
   const [pick, setPick] = useState('')
   const [action, setAction] = useState<Action>()
   const [actionError, setActionError] = useState<string>()
@@ -100,7 +105,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const navigate = useNavigate()
   const now = useClock()
   const { data, error: libraryError } = useStoredData(library)
-  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty), !deleted && (busy || deleting))
+  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty || plannedEdit.dirty), !deleted && (busy || deleting || plannedEdit.busy))
   const history = committed.endedAt !== null
   useEffect(() => {
     if (!deleted) return
@@ -154,7 +159,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   function confirmSet(exercise: SessionExercise, set: SessionSet) {
     try {
-      const actual = confirmActual(exercise.adjusted, set.draft)
+      const weight = set.draft.weight || (set.status === 'pending' && set.kind === 'work' ? String(set.target.weight ?? '') : '')
+      const actual = confirmActual(exercise.adjusted, { ...set.draft, weight })
       const at = Date.now()
       change((latest) => {
         const currentSet = latest.exercises.find((entry) => entry.id === exercise.id)?.sets.find((entry) => entry.id === set.id)
@@ -246,6 +252,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     let warmup = 0
     let work = 0
     const volume = history ? exerciseVolume(exercise) : undefined
+    const savedExercise = !history && committed.exercises.find(({ id }) => id === exercise.id)
     const editable = canChange && !exercise.skipped && !planOpen
     return (
       <section className="surface calendar-panel session-exercise" aria-label={exercise.name}>
@@ -278,6 +285,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
               closePlan()
             }} />}
         </>}
+        {savedExercise && <ProgressionPreview session={committed} exercise={savedExercise} />}
         <div className="session-sets">
           {exercise.sets.map((set) => renderSet(exercise,set,set.kind === 'warmup' ? ++warmup : ++work,history ? deleting : !editable))}
         </div>
@@ -311,7 +319,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   </ConfirmDialog>
 
   if (session.flow && !history && !advanced) return <>
-    <GuidedWorkout session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry} onDraftDirty={setGuideDirty}
+    <GuidedWorkout committed={committed} session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry} onDraftDirty={setGuideDirty}
       renderSet={(exercise,set)=>renderSet(exercise,set,exercise.sets.filter(s=>s.kind===set.kind).indexOf(set)+1,busy || paused)} change={change} wellness={wellness?.settings} feeling={feeling || undefined} suggestGentle={period?.kind === 'actual' || feeling === 'discomfort'} library={data?.exercises.filter((item) => !item.archived) ?? []} onAdvanced={() => setAdvanced(true)} onFinish={() => {
         if (early) queueAction({ kind: 'finish' })
         else change((latest) => finishSession(latest, Date.now()))
@@ -325,9 +333,11 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
       {history && <GuidedSummary session={session} />}
-      {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed} /><LinkCompletedWorkout session={committed} /></aside>}
+      {history && <div className="finished-progression"><SessionRecommendations compact={!!session.flow} session={committed}
+        scheduleRevision={scheduleRevision} onChanged={refreshGoals} /></div>}
+      {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed}
+        onPlanSaved={refreshGoals} onEditState={reportPlannedEdit} /><LinkCompletedWorkout session={committed} /></aside>}
       {history && <SessionChangesSummary session={committed} />}
-      {history && <div className="finished-progression"><SessionRecommendations compact={!!session.flow} session={committed} /></div>}
       <section className="surface calendar-panel session-header" aria-label="Сводка тренировки">
         <h2>{history ? (session.early ? 'Итоги · завершена досрочно' : 'Параметры занятия') : paused ? 'Тренировка на паузе' : 'Активная тренировка'}</h2>
         {!history && <p className="session-summary">
@@ -407,7 +417,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
         <>
           {session.exercises.some((exercise) => exerciseVolume(exercise) !== undefined) &&
             <p className="data-description">Объём считается по рабочим подходам с внешним или дополнительным весом. Значения для разных единиц и способов учёта показаны отдельно по упражнениям.</p>}
-          {session.exercises.map((exercise) => <div className="session-history-exercise" key={exercise.id}>{renderExercise(exercise)}</div>)}
+          {session.exercises.map((exercise) => <details className="surface atlas-panel session-history-exercise" key={exercise.id} open={!session.flow}>
+            <summary>{exercise.name} · подходы и результаты</summary>{renderExercise(exercise)}</details>)}
         </>
       ) : (
         <div className="session-workspace">

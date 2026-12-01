@@ -113,6 +113,7 @@ for(const width of [320,375,390,430,768,1024,1280,1440,1920]) for(const theme of
   await action('Сохранить результат').click()
   await expect(guide.locator('.fact-row')).toContainText('10')
   await action('Пропустить отдых').waitFor()
+  await guide.getByRole('button', { name: /^Сделано/ }).click()
   await guide.locator('.fact-row').click()
   await guide.getByLabel('Фактические повторения').fill('11')
   await action('Отмена').click()

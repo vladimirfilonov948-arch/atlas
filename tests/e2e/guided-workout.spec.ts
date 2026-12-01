@@ -113,7 +113,8 @@ test('ассистент восстанавливает этапы, подход
   }
   await expect(guide.getByRole('button', { name: 'Пропустить отдых' })).toHaveCount(0)
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
-  await expect(guide.getByText('+3 повт. к плану · +9,4%')).toBeVisible()
+  await expect(guide.getByText('+9,4%', { exact: true })).toBeVisible()
+  await expect(guide.locator('.guide-forecast-change')).toContainText('35/32 повт.')
   await expect(guide.getByText('Новый личный рекорд')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await guide.getByRole('button', { name: 'К кардио' }).click()

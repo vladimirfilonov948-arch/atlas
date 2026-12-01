@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { StepCounter } from '../../components/StepCounter'
 import { removableSet, restoreGentle, removeStageItem } from '../../domain/sessionChanges'
 import { profileAxes, profileGroups, trainingProfile } from '../../domain/trainingProfile'
@@ -21,11 +22,13 @@ import { phases } from '../../domain/workoutStages'
 type Change = (fn: (current: WorkoutSession) => WorkoutSession) => void
 type Stage = 'warmup' | 'cardio' | 'cooldown'
 
-export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling }: {
+export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling, onWarmupAdded }: {
+  onWarmupAdded: (id: string) => void;
   counts:boolean; closeCounts:()=>void; session: WorkoutSession; current?: SessionExercise | undefined; set?: SessionSet | undefined;
   settings?: WellnessSettings | undefined; feeling?: keyof typeof feelings | undefined; library: Exercise[]; now: number; change: Change; blocked: boolean; suggestGentle?: boolean | undefined
 }) {
   const [undo, setUndo] = useState<{exerciseId:string; row:SessionSet; index:number; added:boolean}>()
+  const [compositionAction, setCompositionAction] = useState<'replace' | 'remove'>()
   const [pick, setPick] = useState('')
   const estimate = remainingTraining(session, now)
   const fact = sessionStats(session)
@@ -42,6 +45,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
     const example = addSessionSet(session, id, kind, setId).exercises.find(e => e.id === id)?.sets.find(s => s.id === setId)
     if (!example) return
     setUndo({exerciseId:id,row:example,index:0,added:true})
+    if (kind === 'warmup' && !session.flow?.setRun) onWarmupAdded(setId)
     change((latest) => {
       const added = addSessionSet(latest, id, kind, setId)
       if (added.flow?.review !== id) return added
@@ -63,9 +67,10 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         exercises.splice(position, 1, { ...finished, skipped: !finished.sets.some(({ status }) => status === 'done') }, item)
       } else exercises.push(item)
       if (!latest.flow || (phase !== 'strength' && phase !== 'warmup')) return latest
+      if (!previous && latest.selectedId && latest.rest) return { ...latest, exercises }
       const { review, ...rest } = latest.flow
       const transition = phase === 'warmup' && rest.transition ? 'strength' : rest.transition
-      return { ...latest, exercises, selectedId: item.id, rest: null, flow: {
+      return { ...latest, exercises, selectedId: item.id, flow: {
         ...rest, ...(transition ? { transition } : {}), exerciseAt: sessionDuration(latest, Date.now()),
       } }
     })
@@ -105,7 +110,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         return volume === undefined ? null : <p key={exercise.id}>{exercise.name} · {volumeLabel(exercise, volume)}</p>
       })}
       {profile && profileAxes.filter((axis) => profile.groups[axis].direct || profile.groups[axis].indirect).map((axis) =>
-        <p key={axis}>{profileGroups[axis].name} · прямые {Number(profile.groups[axis].direct.toFixed(1))} · косвенные {profile.groups[axis].indirect}</p>)}
+        <p key={axis}>{profileGroups[axis].name} · прямые {profile.groups[axis].directSets} · распределённые {Number(profile.groups[axis].direct.toFixed(1))} · косвенные {profile.groups[axis].indirect}</p>)}
     </details>}
     {session.plannedSeconds !== undefined && <p className="data-description">План занятия · {timeLabel(session.plannedSeconds * 1000)}</p>}
       <fieldset disabled={blocked}>
@@ -133,10 +138,10 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
             onChange={(event) => setPick(event.currentTarget.value)} /></Field>
           <div className="data-actions">
             <button className="data-button" type="button" disabled={!pick} onClick={() => add(false)}>Добавить упражнение</button>
-            {current && <button className="data-button" type="button" disabled={!pick} onClick={() => add(true)}>Заменить текущее</button>}
+            {current && <button className="data-button" type="button" disabled={!pick} onClick={() => setCompositionAction('replace')}>Заменить текущее</button>}
           </div>
           {current && current.sets.every(s => removableSet(session,s)) && <button className="data-button" type="button"
-            onClick={() => change(latest => latest.exercises.find(e=>e.id===current.id)?.sets.every(s=>removableSet(latest,s)) ? removeExercise(latest,current.id) : latest)}>Убрать упражнение из занятия</button>}
+            onClick={() => setCompositionAction('remove')}>Убрать упражнение из занятия</button>}
           {session.exercises.length > 1 && <details><summary>Порядок упражнений</summary>
             {session.exercises.map((exercise, index) => <div className="session-line" key={exercise.id}><span>{exercise.name}</span><div className="data-actions">
               {([-1, 1] as const).map((direction) => <button className="data-button" type="button" key={direction}
@@ -185,5 +190,16 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         }} /> Учитывать изменения текущей тренировки в следующих занятиях</label>
       </fieldset>
     </details>
+    <ConfirmDialog open={compositionAction !== undefined} title={compositionAction === 'replace' ? 'Заменить упражнение?' : 'Убрать упражнение?'}
+      confirmLabel={compositionAction === 'replace' ? 'Заменить' : 'Убрать'} busy={blocked} danger={false} error={undefined}
+      onCancel={() => setCompositionAction(undefined)} onConfirm={() => {
+        if (compositionAction === 'replace') add(true)
+        if (compositionAction === 'remove' && current) change((latest) =>
+          latest.exercises.find(({ id }) => id === current.id)?.sets.every((row) => removableSet(latest, row))
+            ? removeExercise(latest, current.id) : latest)
+        setCompositionAction(undefined)
+      }}>
+      <p>Изменится состав текущей тренировки. Записанные результаты сохранятся.</p>
+    </ConfirmDialog>
   </div>
 }

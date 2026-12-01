@@ -1,0 +1,102 @@
+import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ChevronDown, Minus, TrendingDown, TrendingUp } from 'lucide-react'
+import { forecastProgression } from '../../domain/guidedProgression'
+import { exerciseVolume } from '../../domain/sessions'
+import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
+import { weightUnits } from '../../domain/workouts'
+import { loadLabel } from '../progression/LoadFields'
+import { actualLabel, targetLabel, volumeLabel, weightLabel } from './sessionLabels'
+
+const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
+const exactWeight = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
+const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+
+export function ProgressionPreview({ session, exercise, factActions }: {
+  session: WorkoutSession; exercise: SessionExercise; factActions?: ReactNode
+}) {
+  const [detail, setDetail] = useState<'fact' | 'next'>()
+  const factId = useId()
+  const nextId = useId()
+  const { recommendation, performance, status, mixedCalculation, canAutoApply } = forecastProgression(session, exercise)
+  const { rows, extras, timed, completed, required, matched, matchedPlan, matchedActual, remainingPlan, liveMatched, livePlan, liveActual, recorded, total } = performance
+  if (!recorded) return factActions ? <details className="guide-fields">
+    <summary>Записанные подходы</summary>{factActions}
+  </details> : null
+
+  const unit = timed ? 'с' : 'повт.'
+  const tonnage = exerciseVolume(exercise)
+  const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
+  const next = proposed || recommendation.kind === 'hold' ? recommendation.proposed : undefined
+  const count = next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
+  const repetitions = next?.reps?.length
+    ? next.reps.every((amount) => amount === next.reps?.[0]) ? next.reps[0] : `${Math.min(...next.reps)}–${Math.max(...next.reps)}`
+    : undefined
+  const nextValue = next?.weight !== undefined && next.unit
+    ? `${exactWeight.format(next.weight)} ${weightUnits[next.unit]}`
+    : next?.seconds !== undefined ? `${decimal.format(next.seconds)} с`
+      : repetitions !== undefined ? `${repetitions} повт.` : '—'
+  const context = status === 'interim' ? 'Условно' :
+    !next ? 'Нужны данные' : proposed && !canAutoApply ? 'К подтверждению' : recommendation.kind === 'hold' ? 'Без изменений' : undefined
+  const change = performance.relativeChange
+  const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown
+
+  return <section className="guide-forecast" aria-label="Прогноз следующей цели">
+    <div className="guide-forecast-panels">
+      <button type="button" className="guide-forecast-card" aria-expanded={detail === 'fact'} aria-controls={factId}
+        onClick={() => setDetail(detail === 'fact' ? undefined : 'fact')}>
+        <span className="guide-forecast-label">Сделано <ChevronDown size={16} aria-hidden="true" /></span>
+        <strong>{decimal.format(total)} {unit}</strong>
+        <span className="guide-forecast-subvalue">{recorded === completed ? `${completed} из ${required} подх.` : `${recorded} подх.`}</span>
+        {recorded !== completed && <span className="guide-forecast-status">{completed}/{required} по плану</span>}
+      </button>
+      <button type="button" className="guide-forecast-card guide-forecast-next" aria-expanded={detail === 'next'} aria-controls={nextId}
+        onClick={() => setDetail(detail === 'next' ? undefined : 'next')}>
+        <span className="guide-forecast-label">Следующая цель <ChevronDown size={16} aria-hidden="true" /></span>
+        <strong>{nextValue}</strong>
+        {count !== undefined && <span className="guide-forecast-subvalue">{count} подх.
+          {next?.weight !== undefined && repetitions !== undefined && ` × ${repetitions} повт.`}
+        </span>}
+        {context && <span className="guide-forecast-status">{context}</span>}
+      </button>
+    </div>
+    <div className="guide-forecast-change" data-trend={change === null || change === 0 ? 'neutral' : change > 0 ? 'up' : 'down'}>
+      <div>
+        <span>{matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
+        <p>{change === null ? 'Разная нагрузка или мало данных' : `${decimal.format(matchedActual)}/${decimal.format(matchedPlan)} ${unit}`}</p>
+      </div>
+      <strong><ChangeIcon size={20} aria-hidden="true" />{change === null ? '—' : `${signed.format(change)}%`}</strong>
+    </div>
+    <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>
+      {factActions}
+      <p>Исходный план · {performance.plan} {unit}</p>
+      {performance.liveTotal !== performance.plan && <p>Актуальный план · {performance.liveTotal} {unit}</p>}
+      {remainingPlan > 0 && <p>Осталось · {remainingPlan} {unit}</p>}
+      {tonnage !== undefined && <p>Тоннаж · <strong>{volumeLabel(exercise, tonnage)}</strong></p>}
+      <details>
+        <summary>Сравнение по подходам</summary>
+        {liveMatched > 0 && <p>Актуальный план · {liveActual}/{livePlan} {unit} по {liveMatched} сопоставимым подходам.</p>}
+        {tonnage !== undefined && <p>Тоннаж — сумма веса × повторы подтверждённых рабочих подходов.</p>}
+        <ol>
+          {rows.map((row, index) => <li key={row.id}>
+            <strong>Рабочий подход {index + 1}</strong>
+            <p>Исходный план · {targetLabel(exercise.base, row.baseline)}</p>
+            {row.target && <p>План сессии · {targetLabel(exercise.adjusted, row.target)}</p>}
+            <p>{row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
+              : row.status === 'pending' ? 'Ожидает выполнения' : row.status === 'skipped' ? 'Пропущен' : 'Убран из занятия'}</p>
+          </li>)}
+          {extras.map((row) => <li key={row.id}><strong>Дополнительный рабочий подход</strong>
+            <p>План сессии · {targetLabel(exercise.adjusted, row.target)}</p>
+            <p>{row.status === 'done' && row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
+              : row.status === 'skipped' ? 'Пропущен' : 'Ожидает выполнения'}</p>
+          </li>)}
+        </ol>
+      </details>
+    </div>
+    <div className="guide-forecast-detail" id={nextId} hidden={detail !== 'next'}>
+      {next && <p>{loadLabel(next, exercise.base)}</p>}
+      <p>{recommendation.reason}</p>
+      {mixedCalculation && <p>{volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
+    </div>
+  </section>
+}

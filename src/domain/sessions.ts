@@ -237,7 +237,8 @@ export function changeExercisePlan(
   const sets = exercise.sets.filter((set) => set.kind === 'warmup' || set.status !== 'pending' || keep.has(set.id))
     .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: targetFor(adjusted, 'work') } : set)
   for (let index = pending.length; index < remaining; index += 1) sets.push(newSet(adjusted, 'work', nextId()))
-  return { ...exercise, adjusted, sets }
+  return { ...exercise, adjusted, sets,
+    ...('baseWeight' in adjusted && exercise.workingWeight !== undefined ? { workingWeight: adjusted.baseWeight } : {}) }
 }
 
 export function removeExercise(session: WorkoutSession, id: string): WorkoutSession {

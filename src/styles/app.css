@@ -900,6 +900,7 @@
 .insight-history li, .insight-exercise-log { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 12px; padding-block: 7px; border-bottom: 1px solid var(--edge); }
 .insight-exercise-log { display: block; font-size: 12px; }
 .insight-exercise-log p { color: var(--muted); }
+.insight-exercise-log:last-child, .profile-breakdown:has(+ .workout-disclosure) > li:last-child { border-bottom: 0; }
 .insight-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .insight-kpis > div { display: grid; gap: 4px; padding: 10px; background: var(--canvas); border-radius: 9px; }
 .insight-kpis svg, .adaptation-panel h2 svg { color: var(--accent); }

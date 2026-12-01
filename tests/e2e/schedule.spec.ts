@@ -58,6 +58,7 @@ test('формирует расписание, запускает с главн�
   await page.reload()
   await expect(guide.getByRole('button', { name: 'Растяжка' })).toHaveAttribute('aria-pressed', 'true')
   await guide.getByRole('button', { name: 'Закончить заминку' }).click()
+  await page.getByRole('region', { name: 'План следующего занятия' }).getByRole('button', { name: /Запланировать занятие|Изменить занятие/ }).click()
   const next = page.getByRole('region', { name: 'Следующая тренировка' })
   await expect(next.getByLabel('Тренировочная программа')).toHaveValue('mobility')
   await expect(next.getByLabel('Дата следующего занятия')).toHaveValue('2026-11-29')

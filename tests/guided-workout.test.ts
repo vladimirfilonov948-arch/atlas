@@ -3,6 +3,7 @@ import { createBackup, parseBackup } from '../src/data/backup'
 import { AtlasDatabase } from '../src/data/database'
 import { AtlasRepository } from '../src/data/repository'
 import { comparePerformance, exercisePerformance, guidedRecommendation } from '../src/domain/guidedProgression'
+import { defaultPolicy, progressionBasis } from '../src/domain/progression'
 import { parseWorkoutSession } from '../src/domain/sessionValidation'
 import { createSession, finishSession, pauseSession, resumeSession, sessionDuration } from '../src/domain/sessions'
 import type { SetActual, WorkoutSession } from '../src/domain/sessions'
@@ -135,8 +136,11 @@ it('автоматический шаг веса требует разрешен
     const current = () => repo.getPositionProgression(workout.id, position.id)
     const initial = await current()
     expect(initial.item?.prescription).toMatchObject({ baseWeight: 80 })
-    await repo.updatePositionProgression(workout.id, position.id, initial.state!.basis, initial.state?.generation,
-      { ...initial.state!.policy, autoWeight: true })
+    expect((await repo.getProgression({ ...session, endedAt: start + 2000 }))[0]).toMatchObject({
+      record: { status: 'pending', recommendation: { proposed: { weight: 81.25 } } },
+    })
+    await repo.updatePositionProgression(workout.id, position.id, progressionBasis(initial.item!.prescription), initial.state?.generation,
+      { ...(initial.state?.policy ?? defaultPolicy), autoWeight: true })
     for (const [index, evidence] of [{ weight: 80 }, { ...facts, pain: true },
       { ...facts, technique: 'fair' as const }, { ...facts, weight: 85 }, facts].entries()) {
       const at = start + (index + 1) * 5000

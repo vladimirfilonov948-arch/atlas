@@ -21,10 +21,11 @@ interface Props {
   onUndo: () => void
   onSkip: () => void
   onRemove: () => void
+  allowInlineRemove?: boolean
 }
 
 export function SessionSetCard({
-  exercise, set, index, open, disabled, history, inline, error, onTargetWeight, onOpen, onDraft, onConfirm, onUndo, onSkip, onRemove,
+  exercise, set, index, open, disabled, history, inline, error, onTargetWeight, onOpen, onDraft, onConfirm, onUndo, onSkip, onRemove, allowInlineRemove,
 }: Props) {
   const [original,setOriginal] = useState<SetDraft>()
   const [extra, setExtra] = useState(false)
@@ -36,6 +37,7 @@ export function SessionSetCard({
   function field(key: 'weight' | 'reps' | 'rir' | 'seconds', label: string, inputMode: 'numeric' | 'decimal') {
     return <Field label={label}>
       <input type="text" inputMode={inputMode} maxLength={32} value={set.draft[key]}
+        placeholder={key === 'weight' && set.status === 'pending' && set.kind === 'work' ? set.target.weight?.toString() : undefined}
         onChange={(event) => onDraft({ [key]: event.currentTarget.value })} />
     </Field>
   }
@@ -101,6 +103,7 @@ export function SessionSetCard({
             <div className="data-actions">
               <button className="data-button data-button-accent">{set.status === 'done' ? 'Сохранить результат' : 'Подтвердить подход'}</button>
               {inline && <button type="button" className="data-button" onClick={onOpen}>Отмена</button>}
+              {allowInlineRemove && <button type="button" className="data-button data-button-danger" onClick={onRemove}>Удалить подход</button>}
               {original && <button className="data-button" type="button" onClick={() => {
                 onDraft({...original,onlyThisSet:original.onlyThisSet === true});onOpen()
               }}>Отменить ввод</button>}
