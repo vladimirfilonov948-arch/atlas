@@ -117,11 +117,13 @@ for (const scenario of [
       await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
       await guide.getByText('Настроить занятие', { exact: true }).click()
       await guide.getByRole('button', { name: 'Завершить упражнение досрочно', exact: true }).click()
+      await expect(guide.getByText('Упражнение закончено досрочно', { exact: true })).toBeVisible()
       await expect(factPanel).toContainText('3 из 4 подх.')
       await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('3 подх. × 12 повт.')
       await capture('early-forecast', preview)
     } else {
       await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
+      await expect(guide.getByText('Упражнение завершено', { exact: true })).toBeVisible()
       await expect(preview.locator('.guide-forecast-change')).toContainText(`${scenario.completed * 15}/${scenario.completed * 12} повт.`)
       if (scenario.id === 'confirmed') await expect(preview.getByText('Исходный план · 45/36 повт. · 3 подх.')).toBeVisible()
       if (['added', 'removed', 'reduced', 'warmup'].includes(scenario.id)) await capture('completed', preview)

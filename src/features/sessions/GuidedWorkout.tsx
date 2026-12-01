@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, ArrowRight, Check, HeartPulse, Timer, Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
 import { comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
+import { revisedWorkSets } from '../../domain/progression'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
   updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
@@ -66,7 +67,8 @@ function Progress({ value, max, label }: { value: number; max: number; label: st
 function Feedback({ session, exercise, history, children }: {
   session: WorkoutSession; exercise: SessionExercise; history: WorkoutSession[]; children: ReactNode
 }) {
-  const stat = exercisePerformance(exercise)
+  const plan = revisedWorkSets(exercise) === undefined ? undefined : exercise.sets.filter(({ kind }) => kind === 'work')
+  const stat = exercisePerformance(exercise, plan)
   const prior = comparePerformance(session, exercise, history)
   return <>
     {prior?.record && <p className="guide-record"><Trophy size={23} aria-hidden="true" /> Новый личный рекорд</p>}

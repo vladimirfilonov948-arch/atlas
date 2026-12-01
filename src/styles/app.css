@@ -1081,7 +1081,7 @@
   font-size: 13px;
 }
 .app-data-status dt { color: var(--muted); }
-.app-data-status dd { max-width: 100%; margin: 0; font-weight: 680; overflow-wrap: anywhere; }
+.app-data-status dd { max-width: 100%; margin: 0; margin-inline-start: auto; font-weight: 680; text-align: end; overflow-wrap: anywhere; }
 
 /* Exercise selection and workout results */
 .next-session-date { font-family: var(--font-display); font-size: clamp(1.25rem, 3vw, 1.85rem); margin-block: 8px 5px; }

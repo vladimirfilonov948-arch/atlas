@@ -39,7 +39,7 @@ test('ставит приложение офлайн, впервые откры�
   const identity = await hash.getAttribute('title')
   const builtAt = await buildTime.getAttribute('datetime')
   const updateStatus = buildInfo.locator('div').filter({ hasText: 'Статус обновления' }).locator('dd')
-  await expect(updateStatus).toHaveText('Новых обновлений не обнаружено')
+  await expect(updateStatus).toHaveText('Новых обновлений нет')
   const stats = await page.evaluate(async () => {
     const manifest = await fetch('/manifest.webmanifest').then((response) => response.json()) as { display: string; lang: string }
     const names = await caches.keys()

@@ -46,7 +46,7 @@ function updateStatus(offline: ReturnType<typeof useOffline>) {
   if (offline.connection === 'unreachable') return 'Сервис обновлений недоступен'
   if (offline.status === 'unavailable') return 'В этой сборке недоступно'
   if (offline.status !== 'ready' || offline.connection === 'checking') return 'Подготовка'
-  return 'Новых обновлений не обнаружено'
+  return 'Новых обновлений нет'
 }
 
 type PendingChange = { kind: 'delete' } | { kind: 'import'; backup: AtlasBackup }
