@@ -118,9 +118,9 @@ for (const theme of ['light', 'dark'] as const) {
     await capture(page, `dashboard-collapsed-1440-${theme}`)
 
     await page.goto('/analytics')
-    await page.getByText('Сопоставимый объём по способам учёта', { exact: true }).click()
+    await page.getByText('Тоннаж по способам учёта', { exact: true }).click()
     await capture(page, `analytics-expanded-1440-${theme}`)
-    await page.getByText('Сопоставимый объём по способам учёта', { exact: true }).click()
+    await page.getByText('Тоннаж по способам учёта', { exact: true }).click()
   })
 
   test(`пустые панели, выключение и пользовательский порядок · ${theme}`, async ({ page }) => {
