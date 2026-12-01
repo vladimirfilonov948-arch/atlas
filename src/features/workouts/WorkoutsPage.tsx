@@ -329,7 +329,7 @@ export function WorkoutsPage() {
                     </button>
                     <button type="button" className="data-button data-button-danger" disabled={busy || editState.busy} onClick={() => startDeletion({
                       kind: 'exercise', record: exercise,
-                      linked: data.templates.filter((template) => template.items.some((item) => item.exerciseId === exercise.id)),
+                      linked: data.templates.filter((template) => [...template.items, ...(template.pendingWeights ?? [])].some((item) => item.exerciseId === exercise.id)),
                     })}>Удалить</button>
                   </div>
                 </article>
@@ -356,7 +356,7 @@ export function WorkoutsPage() {
                           {index + 1}. {library.get(item.exerciseId)?.name ?? 'Упражнение удалено'} · {prescriptionLabel(item.prescription)}
                         </li>)}
                         {template.pendingWeights?.map(({ id, exerciseId, prescription }) => <li key={id}>
-                          {catalogById.get(exerciseId)?.name} · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется
+                          {library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется
                         </li>)}
                       </ol>
                       {template.notes && <p className="data-description cycle-notes-text">{template.notes}</p>}
@@ -380,7 +380,7 @@ export function WorkoutsPage() {
                       <button type="button" className="data-button" disabled={busy || editState.busy || !launchDate || launchDate > todayDate() || !template.items.length}
                         onClick={() => startWorkout(template.id, false)}>Начать в расширенном режиме</button>
                     </details>}
-                    {needWeights && (weights === template.id ? <StarterWeights template={template} onSave={(saved) => {
+                    {needWeights && (weights === template.id ? <StarterWeights template={template} exercises={data.exercises} onSave={(saved) => {
                       setWeights(undefined)
                       savedTemplate(saved, false)
                       setNotice('Стартовые веса сохранены.')

@@ -8,7 +8,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { PageHeading } from '../components/ui'
 import { formatDay, todayDate } from '../domain/dates'
 import { cycleWeeks, weekOnDate, weekTypes } from '../domain/training'
-import { PlannedCard, sessionPath, useScheduleData } from './calendar/PlannedWorkout'
+import { PlannedCard, SessionDayResult, sessionPath, useScheduleData } from './calendar/PlannedWorkout'
 import { WorkoutLaunch } from './calendar/WorkoutLaunch'
 import { StarterOffer } from './starter/StarterOffer'
 
@@ -20,15 +20,19 @@ export function AssistantPage() {
   const navigate = useNavigate()
   const today = todayDate()
   const active = data?.sessions.find(s => s.endedAt === null)
+  const history = (data?.sessions ?? []).flatMap(session =>
+    session.endedAt === null ? [] : [{ session, endedAt: session.endedAt }])
+    .sort((a, b) => b.endedAt - a.endedAt)
   const progress = active && remainingTraining(active,Date.now())
   const plans = (data?.planned ?? []).filter(p => p.status === 'planned' && !p.hidden && p.date >= today).sort((a,b) => a.date.localeCompare(b.date))
   const current = plans.find(p => p.date === today)
   const activeOffset = active ? 1 : 0
   const lastIndex = Math.max(0, plans.length + activeOffset - 1)
-  const index = Math.min(selectedIndex, lastIndex)
+  const index = Math.max(-history.length, Math.min(selectedIndex, lastIndex))
+  const previous = index < 0 ? history[-index - 1]?.session : undefined
   const next = index > 0
   const plan = plans[index - activeOffset]
-  const upcoming = plans[index - activeOffset + 1]
+  const upcoming = plans[Math.max(0, index) - activeOffset + 1]
   const cycle = data?.cycles.find(c => c.id === (active && !next ? active.week?.cycleId : plan?.cycleId)) ?? data?.cycles.find(c => c.start <= today && c.end >= today)
   const weeks = cycle && cycleWeeks(cycle)
   const week = cycle && weekOnDate(cycle, next && plan ? plan.date : today, weeks)
@@ -38,13 +42,14 @@ export function AssistantPage() {
       <StarterOffer />
       {typeof notice === "string" && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {data && <div className="assistant-layout"><section aria-label={next || !current && !active ? "Следующая тренировка" : "Сегодняшняя тренировка"} className="surface atlas-panel assistant-day">
+      {data && <div className="assistant-layout"><section aria-label={previous ? "Предыдущая тренировка" : next || !current && !active ? "Следующая тренировка" : "Сегодняшняя тренировка"} className="surface atlas-panel assistant-day">
         <div className="data-actions" role="group" aria-label="Выбор тренировки">
-          <button type="button" className="data-button" disabled={!next} onClick={() => setSelectedIndex(index - 1)}>Предыдущая</button>
-          <button type="button" className="data-button" aria-pressed={!next} onClick={() => setSelectedIndex(0)}>Текущая</button>
+          <button type="button" className="data-button" disabled={index <= -history.length} onClick={() => setSelectedIndex(index - 1)}>Предыдущая</button>
+          <button type="button" className="data-button" aria-pressed={index === 0} onClick={() => setSelectedIndex(0)}>Текущая</button>
           <button type="button" className="data-button" disabled={index >= lastIndex} onClick={() => setSelectedIndex(index + 1)}>Следующая</button>
         </div>
-        {active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link></> :
+        {index === 0 && !history.length && <p className="data-description">У вас не было тренировок раньше</p>}
+        {previous ? <SessionDayResult session={previous} /> : active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link></> :
           <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <><p>{formatDay(plan.date)}</p><PlannedCard assistant key={plan.id} plan={plan} exercises={data.exercises}
             template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
             onEdit={() => navigate('/calendar?date=' + plan.date + '&edit=' + encodeURIComponent(plan.id))} /></> :

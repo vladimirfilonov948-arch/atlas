@@ -60,6 +60,15 @@ test('ассистент восстанавливает этапы, подход
     await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
     if (index === 0) {
       await expect(guide.getByText(/^Отдых перед подходом/)).toBeVisible()
+      const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+      await expect(goal).toBeVisible()
+      await goal.click()
+      const exact = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
+      await exact.fill('9')
+      await guide.getByRole('button', { name: 'Отмена', exact: true }).click()
+      await expect(goal).toContainText('8 повт.')
+      await expect(guide.locator('.guide-content > .guide-hero strong')).toHaveText('0:20')
+
       const controls = guide.getByRole('region', { name: 'Таймер отдыха' })
       const buttons = await Promise.all(['−30 с', 'Пауза отдыха', '+30 с'].map(name =>
         controls.getByRole('button', { name, exact: true }).boundingBox()))
@@ -209,6 +218,14 @@ test('на подтверждении времени одна кнопка пр�
   const start = Date.UTC(2026, 10, 29, 10)
   await page.clock.setFixedTime(start)
   const guide = await startSingleExercise(page, { ...plank, prescription: { ...plank.prescription, restSeconds: 0 } })
+  const target = guide.getByRole('button', { name: 'Изменить: Цель по времени' })
+  await expect(target).toContainText('30 с')
+  await target.click()
+  const seconds = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по времени' })
+  await seconds.fill('25')
+  await seconds.press('Enter')
+  await expect(target).toContainText('25 с')
+
   for (const offset of [5000, 10000]) {
     await guide.getByRole('button', { name: 'Начать подход' }).click()
     await page.clock.setFixedTime(start + offset)

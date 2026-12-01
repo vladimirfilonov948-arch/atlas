@@ -2,10 +2,13 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { atlasRepository } from '../../data/repository'
 import { catalogById } from '../../domain/exerciseCatalog'
-import type { WorkoutTemplate } from '../../domain/workouts'
+import { weightUnits } from '../../domain/workouts'
+import type { Exercise, WorkoutTemplate } from '../../domain/workouts'
 import { Field, errorMessage, formNumber } from '../formFields'
 
-export function StarterWeights({ template, onSave }: { template: WorkoutTemplate; onSave: (template: WorkoutTemplate) => void }) {
+export function StarterWeights({ template, exercises, onSave }: { template: WorkoutTemplate; exercises: Exercise[]; onSave: (template: WorkoutTemplate) => void }) {
+  const names = new Map(exercises.map(({ id, name }) => [id, name]))
+  const exerciseName = (id: string) => names.get(id) ?? catalogById.get(id)?.name ?? 'Упражнение'
   const [removed, setRemoved] = useState<string[]>([])
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -31,12 +34,12 @@ export function StarterWeights({ template, onSave }: { template: WorkoutTemplate
       <fieldset disabled={busy}>
         {template.pendingWeights?.map(({ id, exerciseId, prescription }) => !removed.includes(id) ?
           <div className="starter-weight-row" key={id}>
-            <Field label={`${catalogById.get(exerciseId)?.name} · ${prescription.kind === 'assisted' ? 'противовес, кг' : prescription.weightBasis === 'perDumbbell' ? 'кг на гантель' : 'кг'}`}>
+            <Field label={`${exerciseName(exerciseId)} · ${prescription.kind === 'assisted' ? 'противовес, ' + weightUnits[prescription.unit] : prescription.weightBasis === 'perDumbbell' ? weightUnits[prescription.unit] + ' на гантель' : weightUnits[prescription.unit]}`}>
               <input name={id} type="number" inputMode="decimal" min={0} max={2000} step="any" required />
             </Field>
             <button type="button" className="data-button" onClick={() => setRemoved([...removed,id])}>Убрать</button>
           </div> : <button key={id} type="button" className="return-link" onClick={() => setRemoved(removed.filter((key) => key !== id))}>
-            Вернуть: {catalogById.get(exerciseId)?.name}</button>)}
+            Вернуть: {exerciseName(exerciseId)}</button>)}
         <button type="submit" className="data-button data-button-accent">Сохранить стартовые веса</button>
       </fieldset>
       {error && <p className="storage-error" role="alert">{error}</p>}

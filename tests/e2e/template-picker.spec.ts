@@ -81,4 +81,10 @@ test('показывает имя нового упражнения после �
   await page.reload()
   await edit.click()
   await expect(existing.getByRole('listitem')).toContainText('Мой жим')
+  await existing.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await card.getByText('Состав шаблона', { exact: true }).click()
+  await expect(card.getByRole('listitem')).toContainText('Мой жим')
+  await card.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Тренировочный ассистент' }).getByRole('heading', { name: 'Мой жим' })).toBeVisible()
+
 })
