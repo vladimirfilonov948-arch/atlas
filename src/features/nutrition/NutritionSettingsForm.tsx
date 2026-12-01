@@ -18,7 +18,7 @@ export function NutritionSettingsForm({ settings, onSaved }: { settings: Nutriti
     ['activityFactor', 'Коэффициент активности', 0.01, 'Из профиля'],
     ['proteinPerKg', 'Белки, г/кг', 0.1, 'По цели цикла'],
     ['fatPerKg', 'Жиры, г/кг', 0.1, ''],
-    ['surplusPercent', 'Профицит при массонаборе, %', 1, 'Авто: 5–10'],
+    ['surplusPercent', 'Ручной профицит при массонаборе, %', 1, 'Авто: 5–10'],
     ['deficitPercent', 'Дефицит при сушке, %', 1, 'Авто: 10–15'],
     ['dayDifference', 'Разница между днями, ккал', 1, ''],
     ['trainingWater', 'Дополнительная жидкость при тренировке, л', 0.1, 'По потерям'],
@@ -83,6 +83,7 @@ export function NutritionSettingsForm({ settings, onSaved }: { settings: Nutriti
                 required={key === 'fatPerKg' || key === 'dayDifference'} />
             </Field>)}
           </div>
+          <p className="data-description">Оставь поле профицита пустым для автоматических 5–10%. Больший профицит может ускорить набор жировой массы.</p>
         </details>
       </fieldset>
       {error && !reset && <p className="storage-error" role="alert">{error}</p>}

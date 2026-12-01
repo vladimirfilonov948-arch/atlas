@@ -54,6 +54,25 @@ describe('Расчёт питания', () => {
     expect(result({ ...input, settings: { ...settings, mode: 'manual', manualMaintenance: 3000 } }).budget).toBe(21000)
   })
 
+  it.each([5, 10, 15, 20])('применяет ручные %i%% и сохраняет их в копии', (surplusPercent) => {
+    const settings = parseNutritionSettings({ ...manual, surplusPercent })
+    expect(validateBackup(createBackup({ settings: { theme: 'system' }, nutrition: settings })).data.nutrition).toEqual(settings)
+    const input = { ...base, settings, cycles: [{ ...bulk, startWeight: 80, targetWeight: 81 }], planned: [slot('one', today)] }
+    const gain = result(input)
+    expect(gain.day.average).toBe(3000 + surplusPercent * 30)
+    expect(gain.budget).toBe(gain.day.average * 7)
+    expect(Object.values(gain.day.macros!.energy).reduce((a, b) => a + b)).toBeCloseTo(gain.day.calories!)
+    expect(result({ ...input, cycles: [] }).day.issues.join()).toMatch(/не применён/)
+  })
+
+  it('сохраняет ограничения при несовместимом ручном профиците', () => {
+    for (const surplusPercent of [4, 21]) expect(() => parseNutritionSettings({ ...manual, surplusPercent })).toThrow()
+    const urgent = cycleNutritionGoal({ ...bulk, end: '2026-11-25', startWeight: 80, targetWeight: 82 }, 80, today,
+      { ...manual, surplusPercent: 20 })
+    expect(urgent.adjustment).toBe(5)
+    expect(urgent.warnings.join()).toMatch(/не применён/)
+  })
+
   it('различает цели четырёх циклов и берёт актуальный вес', () => {
     const options: TrainingCycle[] = [
       bulk, { ...bulk, type: 'cut', targetWeight: 77 },
