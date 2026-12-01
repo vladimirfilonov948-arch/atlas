@@ -125,6 +125,14 @@
 .exercise-dialog > .workout-editor { padding: 0; border: 0; background: transparent; box-shadow: none; }
 .exercise-position-link { color: var(--accent); text-align: start; max-width: 100%; }
 .exercise-result-content { display: grid; gap: var(--space-8); }
+
+@media (width < 560px) {
+  .workout-card > h2, .catalog-row h3 { font-size: var(--text-body); line-height: 18px; }
+  :is(.workout-card > h2, .catalog-row h3) .exercise-position-link { line-height: 18px; }
+  .catalog-row { gap: var(--space-8); padding-block: var(--space-8); }
+  .catalog-row p { margin-block-start: var(--space-2); }
+  .catalog-row .catalog-pick { min-width: var(--control-height); min-height: var(--control-height); }
+}
 .exercise-result-content .data-button { justify-self: start; }
 
 @media (width < 768px) {

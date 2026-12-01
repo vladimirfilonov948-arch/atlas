@@ -15,11 +15,11 @@ const program = { ...template, items: custom.map(exercise => ({
   id: `slot-${exercise.id}`, exerciseId: exercise.id, prescription: exercise.prescription,
 })) }
 
-function complete(date: string, values: number[], wrongWeight = false) {
+function complete(date: string, values: number[], wrongWeight = false, plan = program) {
   const at = Date.parse(date + 'T12:00:00Z')
-  const items = program.items.slice(0, values.length)
+  const items = plan.items.slice(0, values.length)
   let id = 0
-  const session = createSession({ ...program, items }, custom, [], at, () => `${date}-${++id}`, [], true, date)
+  const session = createSession({ ...plan, items }, custom, [], at, () => `${date}-${++id}`, [], true, date)
   session.exercises.forEach((exercise, index) => {
     for (const set of exercise.sets.filter(item => item.kind === 'work')) {
       const weight = set.target.weight
@@ -32,6 +32,48 @@ function complete(date: string, values: number[], wrongWeight = false) {
   })
   return finishSession(session, at + 1965000)
 }
+
+test('U09: собственные упражнения с четырьмя и пятью рабочими подходами', async ({ page }, info) => {
+  const plan = { ...program, items: program.items.slice(0, 2).map((item, index) => ({
+    ...item, prescription: { ...item.prescription, workSets: index + 4 },
+  })) }
+  const previous = complete('2026-11-27', [10, 30], false, plan)
+  const current = complete('2026-12-01', [12, 25], false, plan)
+  const backup = createBackup({ settings: { theme: 'dark' }, exercises: custom, templates: [plan], sessions: [current, previous] })
+  await page.setViewportSize({ width: 390, height: 1500 })
+  await page.clock.setFixedTime(new Date('2026-12-01T14:00:00Z'))
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'ux09-multiple-sets.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto(`/workouts/session/${current.id}`)
+  const panel = page.getByRole('region', { name: 'Итоговый экран ассистента' })
+  const rows = panel.locator('.result-exercise')
+  await expect(panel.locator('.result-metrics dd')).toHaveText(['32:45', '2/2', '9', '1', '1'])
+  for (const [index, detail] of [
+    { count: 4, prior: '40 повт.', current: '48 повт.', relative: '+20 %' },
+    { count: 5, prior: '150 с', current: '125 с', relative: '-16,7 %' },
+  ].entries()) {
+    const row = rows.nth(index)
+    await expect(row.locator(':scope > summary')).toContainText(`${detail.count} раб. подх.`)
+    await expect(row.locator('.result-change')).toHaveText(detail.relative)
+    await row.locator(':scope > summary').click()
+    const prior = row.getByRole('region', { name: 'Предыдущий результат' })
+    const current = row.getByRole('region', { name: 'Текущий результат' })
+    await expect(prior).toContainText(detail.prior)
+    await expect(current).toContainText(detail.current)
+    await expect(prior.getByRole('listitem')).toHaveCount(detail.count)
+    await expect(current.getByRole('listitem')).toHaveCount(detail.count)
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 1500 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    }
+    await page.setViewportSize({ width: 390, height: 1500 })
+    await page.evaluate(() => scrollTo(0, 0))
+    await panel.screenshot({ path: info.outputPath(`ux09-${detail.count}-sets-390.png`), animations: 'disabled' })
+  }
+})
 
 for (const theme of ['dark', 'light'] as const) {
   test(`U09: сравнение собственных упражнений, раскрытие и переход к ORACLE · ${theme}`, async ({ page }, info) => {

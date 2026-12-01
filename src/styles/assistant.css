@@ -48,3 +48,6 @@
 .assistant-aside>section.surface{padding:var(--atlas-space);border-radius:var(--atlas-radius)}
 .assistant-day .atlas-plan-preview{padding:0;border:0;background:none}
 .assistant-day .atlas-plan-preview p{padding:12px 0;border-top:1px solid var(--edge)}
+@media (width < 560px) {
+  .assistant-day .atlas-workout-heading h3 { font-size: var(--text-panel); line-height: 1.25; }
+}
