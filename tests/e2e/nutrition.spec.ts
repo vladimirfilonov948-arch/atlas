@@ -22,6 +22,26 @@ async function seedNutrition(page: Page, intakeEnabled = false) {
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
 }
 
+test('F02: сохраняет ручной профицит и показывает причину, если цикл его не использует', async ({ page }) => {
+  await seedNutrition(page)
+  await page.goto('/nutrition')
+  const open = page.getByRole('button', { name: 'Настройки питания' })
+  const settings = page.getByRole('region', { name: 'Настройки питания' })
+  const surplus = settings.getByLabel('Ручной профицит при массонаборе, %')
+  await open.click()
+  await settings.getByText('Расширенные настройки').click()
+  await surplus.fill('20')
+  await settings.getByRole('button', { name: 'Сохранить настройки' }).click()
+  await expect(settings.getByText('Настройки питания сохранены.')).toBeVisible()
+  await page.reload()
+  await open.click()
+  await settings.getByText('Расширенные настройки').click()
+  await expect(surplus).toHaveValue('20')
+  await page.getByText('Ориентиры и предпросмотр дня', { exact: true }).click()
+  await expect(page.getByText(/Ручной профицит 20% не применён/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Рекомендации на день' }).getByText('3 200', { exact: true })).toBeVisible()
+})
+
 test('показывает план и БЖУ из календаря, копирует цели, учитывает перенос и выполненное занятие', async ({ page, context }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
