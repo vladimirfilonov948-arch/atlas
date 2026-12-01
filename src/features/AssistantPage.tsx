@@ -58,7 +58,7 @@ export function AssistantPage() {
         {id: 'cycle', title: 'Текущий цикл', optional: true, content: cycle ? <header className="starter-inset"><strong>{cycle.name}</strong>{week && <><p>Неделя {week.number} из {weeks?.length} · {weekTypes[week.type]}</p>
           <progress className="guide-progress" value={week.number} max={weeks?.length} /></>}</header> : null},
         {id: 'next', title: 'Следующее занятие', optional: true, content: upcoming ? <section className="surface"><small>Следующее занятие</small><h2>{data.templates.find(t=>t.id===upcoming.templateId)?.name}</h2><p>{formatDay(upcoming.date)}</p></section> : null},
-        {id: 'quick', title: 'Быстрые настройки', optional: true, content: <CollapsiblePanel className="surface" title="Быстрые настройки"><div className="data-actions"><Link to="/calendar">Расписание</Link><Link to="/workouts">Программы и упражнения</Link></div></CollapsiblePanel>},
+        {id: 'quick', title: 'Быстрые настройки', optional: true, content: <CollapsiblePanel className="surface" title="Быстрые настройки"><div className="assistant-quick-actions"><Link className="data-button" to="/calendar">Расписание</Link><Link className="data-button" to="/workouts">Программы и упражнения</Link></div></CollapsiblePanel>},
         ]} />
         {!active && <WorkoutLaunch templates={data.templates} />}
       </aside></div>}

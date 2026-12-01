@@ -85,3 +85,33 @@
   }
 }
 @media (max-width:899px) {.exercise-picker[open]{inset:0;margin:auto;width:min(100%,480px);height:100dvh;max-height:100dvh;border-radius:0;padding-bottom:env(safe-area-inset-bottom)} }
+
+.workout-card > .workout-disclosure + :is(.workout-disclosure, .starter-weights, .data-button) {
+  margin-block-start: var(--panel-gap);
+}
+.workout-launch-options { display: grid; gap: var(--space-8); justify-items: start; }
+.workout-launch-options > .atlas-field { justify-self: stretch; }
+.workout-launch-options > .data-button { max-width: 100%; }
+.workout-item-editor[tabindex="-1"]:focus { outline: none; }
+.workout-item-editor[tabindex="-1"]:focus-visible > h3 {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--space-4);
+}
+.surface.progression-panel + .surface.progression-panel { margin-block-start: var(--panel-gap); }
+
+.planned-workout-editor,
+.planned-workout-editor > form > fieldset,
+.planned-editor-stages,
+.planned-editor-composition {
+  display: grid;
+  gap: var(--panel-gap);
+  min-width: 0;
+  align-items: start;
+}
+.planned-workout-editor { overflow-wrap: anywhere; }
+.planned-workout-editor > :is(.atlas-form, .data-actions),
+.planned-editor-composition > .week-form { margin-block-start: 0; }
+.planned-editor-composition > .data-button { justify-self: start; }
+.planned-workout-editor :is(input[type="date"], select),
+.workout-launch-options input[type="date"] { max-width: 100%; }

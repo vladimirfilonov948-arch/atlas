@@ -148,7 +148,7 @@ export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTem
     .map((entry) => [entry.id, entry])).values()]
     .filter(({ id }) => !library.get(id)?.archived && !libraryPreferences.hiddenCatalog.includes(id) && !extras.includes(id))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-  return <div className="atlas-form" ref={forms}>
+  return <div className="planned-workout-editor" ref={forms}>
     <form className="atlas-form" ref={mainForm} id={formId} onSubmit={(event) => { event.preventDefault(); void submit(true) }}>
       <fieldset disabled={busy}>
         <div className="atlas-fields">
@@ -164,9 +164,11 @@ export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTem
         {initial && <details className="workout-disclosure" key={templateId}
           onInvalid={(event) => { event.currentTarget.open = true }}>
           <summary>Разминка, кардио и заминка</summary>
-          <ChecklistFields phase="warmup" initial={initial.warmup} onChange={edited} />
-          <CardioFields initial={initial.cardio} onChange={edited} />
-          <ChecklistFields phase="cooldown" initial={initial.cooldown} onChange={edited} />
+          <div className="planned-editor-stages">
+            <ChecklistFields phase="warmup" initial={initial.warmup} onChange={edited} />
+            <CardioFields initial={initial.cardio} onChange={edited} />
+            <ChecklistFields phase="cooldown" initial={initial.cooldown} onChange={edited} />
+          </div>
         </details>}
         <details className="workout-disclosure">
           <summary>Дополнительные параметры</summary>
@@ -179,7 +181,7 @@ export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTem
     </form>
     {template && <details className="workout-disclosure" key={templateId} onInvalid={(event) => { event.currentTarget.open = true }}>
       <summary>Состав этого занятия</summary>
-      <fieldset disabled={busy}>
+      <fieldset className="planned-editor-composition" disabled={busy}>
         {items.map((item) => <label className="progression-check" key={item.id}>
           <input type="checkbox" checked={draftPositions.includes(item.id)} onChange={(event) => {
             const current = new Set(draftPositions)
@@ -278,12 +280,7 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
     <header className="atlas-workout-heading">
       {compact && <div className="atlas-date-tile" aria-label={formatDay(plan.date)}><strong>{Number(plan.date.slice(-2))}</strong><small>{month}</small></div>}
       <div><h3>{template?.name ?? 'Тренировка'}</h3>
-        {info && <p className="data-description">{[week && weekTypes[week.type] + ' неделя', (!assistant && info.time)].filter(Boolean).join(' · ')}</p>}
-        {assistant && (info || pendingItems) && <div className="assistant-metrics">
-          <div>Упражнения<b>{info?.items ?? pendingItems?.length}</b></div>
-          <div>Подходы<b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></div>
-          <div>Время<b>{info?.time ?? 'Уточняется'}</b></div></div>}
-        {assistant && info && <p className="data-description">{info.stages.map(s=>phases[s]).join(' · ')}</p>}
+        {info && (week || !assistant) && <p className="data-description">{[week && weekTypes[week.type] + ' неделя', (!assistant && info.time)].filter(Boolean).join(' · ')}</p>}
         {!assistant && info && <p className="data-description">{info.items} упр. · {info.workSets} раб. подх.</p>}
         <p className="atlas-status" data-status={plan.status}>{plannedStatuses[plan.status]}</p>
       </div>
@@ -300,6 +297,12 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
         </div>
       </details>}
     </header>
+    {assistant && (info || pendingItems) && <div className="assistant-metrics">
+      <div><span>Упражнения</span><b>{info?.items ?? pendingItems?.length}</b></div>
+      <div><span>Подходы</span><b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></div>
+      <div><span>Время</span><b>{info?.time ?? 'Уточняется'}</b></div>
+    </div>}
+    {assistant && info && <p className="data-description">{info.stages.map(s => phases[s]).join(' · ')}</p>}
     {plan.status === 'planned' && <>
       {!onChanged && <div className="atlas-split-actions">
         <button className="data-button" type="button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>
