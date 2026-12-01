@@ -8,6 +8,7 @@ import { todayDate, dayNumber, dayString } from '../src/domain/dates'
 import { plannedPositionKey } from '../src/domain/schedule'
 import type { Prescription } from '../src/domain/workouts'
 import type { SetActual } from '../src/domain/sessions'
+import { plan as cyclePlan } from './training-fixtures'
 import { plank, press, template } from './session-fixtures'
 
 const start = Date.UTC(2026, 11, 1)
@@ -163,6 +164,7 @@ it('P12/P13: абсолютная цель применяется один ра�
   const repo = new AtlasRepository(db)
   const nextDay = dayString(dayNumber(todayDate()) + 1)
   const later = dayString(dayNumber(nextDay) + 1)
+  const period = dayString(dayNumber(later) + 1)
   const next = { id: 'next', templateId: workout.id, date: nextDay, status: 'planned', source: 'manual', manual: true } as const
   const pinned = { ...next, id: 'pinned', date: later, overrides: { prescriptions: [
     { key: plannedPositionKey(workout.items[0]!.id), exerciseId: press.id, value: { ...plan, baseWeight: 7 } },
@@ -170,7 +172,11 @@ it('P12/P13: абсолютная цель применяется один ра�
   try {
     await db.exercises.add({ ...press, prescription: plan })
     await db.templates.add(workout)
-    await db.planned.bulkAdd([next, pinned])
+    const cycle = { ...cyclePlan, id: 'oracle-cycle', start: period, end: dayString(dayNumber(period) + 7),
+      weekMode: 'start' as const, sequence: ['light' as const], overrides: {} }
+    await db.cycles.add(cycle)
+    const light = { ...next, id: 'light', date: period, cycleId: cycle.id }
+    await db.planned.bulkAdd([next, pinned, light])
     const original = await repo.startSession(workout.id, Date.now(), true)
     const result = finishSession({
       ...original,
@@ -187,12 +193,17 @@ it('P12/P13: абсолютная цель применяется один ра�
     await expect(repo.decideProgression([{ id: record.id, action: 'accept' }])).rejects.toThrow()
     expect(await db.progressionHistory.count()).toBe(1)
     expect((await repo.previewPlanned(pinned.id))?.exercises[0]?.sets[0]?.target.weight).toBe(7)
+    const lightGoal = await repo.previewPlanned(light.id)
+    expect(lightGoal?.week?.type).toBe('light')
+    expect(lightGoal?.exercises[0]?.sets.map((set) => set.target)).toMatchObject([
+      { weight: 6.75, goalReps: 12 }, { weight: 6.75, goalReps: 12 },
+    ])
     const correction = structuredClone(saved)
     correction.exercises[0]!.sets[0]!.actual!.reps = 14
     const corrected = await repo.saveSession(correction, saved.revision)
     expect((await repo.getProgression(corrected))[0]?.record).toMatchObject({ status: 'accepted', needsReview: true, applied: { weight: 9 } })
     expect(corrected.exercises[0]?.origin?.required[0]?.target.weight).toBe(8)
-    const begun = await repo.startSession(workout.id, Date.now(), true, next.date, next.id)
+    const begun = await repo.startSession(workout.id, new Date(next.date + 'T12:00:00').getTime(), true, next.date, next.id)
     expect(begun.exercises[0]?.sets.map((set) => set.target)).toMatchObject(
       Array.from({ length: 3 }, () => ({ weight: 9, goalReps: 12 })))
   } finally { await db.delete() }
