@@ -59,6 +59,8 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(goalPanel).toContainText('Условно')
         await expect(goalPanel).toContainText('9 кг')
         await expect(goalPanel).toContainText('3 подх. × 12 повт.')
+        await expect(guide.locator('.guide-exercise-heading')).not.toContainText('повт.')
+        await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('12 повт.')
         await expect(guide.getByText('Упражнение завершено', { exact: true })).toHaveCount(0)
         if (count === 2) {
           await context.setOffline(true)

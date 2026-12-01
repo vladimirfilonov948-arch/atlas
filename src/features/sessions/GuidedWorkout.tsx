@@ -18,7 +18,7 @@ import { advancePhase, cardioTime, enterPhase, phaseOrder, presentPhases, phases
 import type { GuidedFlow } from '../../domain/workoutStages'
 import { Choices, Field, errorMessage } from '../formFields'
 import { useStoredData } from '../useStoredData'
-import { actualLabel, targetLabel, timeLabel, volumeLabel, weightLabel } from './sessionLabels'
+import { actualLabel, timeLabel, volumeLabel, weightLabel } from './sessionLabels'
 import { LiveSessionTools } from './LiveSessionTools'
 import { draftWeight, followSetWeight, withWorkingWeight } from '../../domain/sessionChanges'
 import { methodNames } from '../../domain/trainingMethods'
@@ -349,10 +349,13 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     const { goalReps, seconds: targetSeconds, ...plan } = set.target
     const seconds = run ? (run.elapsed ?? Math.max(0, elapsed - run.at)) / 1000 : 0
     const ended = run?.elapsed !== undefined
+    const tempo = 'tempo' in current.adjusted ? current.adjusted.tempo : undefined
+    const setContext = [plan.rir !== undefined && `RIR ${plan.rir}`, tempo && `Темп ${tempo}`].filter(Boolean).join(' · ')
     const floor = Math.max(0, (goalReps ?? plan.minReps ?? 0) - 1)
     const ceiling = Math.max(floor + 3, Math.min(floor + 7, (plan.maxReps ?? floor) + 1))
     const repChoices = Array.from({ length: ceiling - floor + 1 }, (_, i) => floor + i).filter((value) => value >= 1 && value <= 10000)
     const repGoal = goalReps ?? plan.minReps
+    const runGoal = repGoal !== undefined ? `${repGoal} повт.` : targetSeconds !== undefined ? `${targetSeconds} с` : undefined
     const setGoal = (value: number) => change(latest => {
       if (latest.flow?.setRun || latest.pausedAt !== null) return latest
       return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.minReps !== undefined
@@ -434,7 +437,10 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       <header className="guide-exercise-heading">
         <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
           disabled={blocked} onClick={requestPosition}><span>{current.name}</span><Pencil size={14} aria-hidden /></button>}</h2>
-        <p>{run && <strong className="guide-set-target">{repGoal !== undefined ? `Цель · ${repGoal} повт. · ` : 'Цель · '}</strong>}{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
+        {((run && runGoal) || setContext) && <p>
+          {run && runGoal && <strong className="guide-set-target">Цель · {runGoal}</strong>}
+          {run && runGoal && setContext && ' · '}{setContext}
+        </p>}
       </header>
       {!run && !resting && goal}
       {resting && session.rest ? <>
