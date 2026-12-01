@@ -2,12 +2,11 @@ import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
-import { comparablePerformance, comparePerformance, exercisePerformance, forecastProgression } from '../../domain/guidedProgression'
+import { comparablePerformance, comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
 import { exerciseVolume, sessionDuration, sessionStats } from '../../domain/sessions'
 import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { phaseOrder, phases } from '../../domain/workoutStages'
 import { useStoredData } from '../useStoredData'
-import { loadLabel } from '../progression/LoadFields'
 import { sessionDate, timeLabel, volumeLabel, weightLabel, workoutClock } from './sessionLabels'
 
 const loadHistory = () => atlasRepository.getSessionHistory()
@@ -49,7 +48,7 @@ function ResultFacts({ title, exercise, total, date }: {
   </section>
 }
 
-export function SessionResults({ session, onShowGoals }: { session: WorkoutSession; onShowGoals: () => void }) {
+export function SessionResults({ session, onShowGoals }: { session: WorkoutSession; onShowGoals: (exerciseId?: string) => void }) {
   const group = useId()
   const { data: history, error } = useStoredData(loadHistory)
   const stats = sessionStats(session)
@@ -85,7 +84,6 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
           <ol className="result-exercise-list">
             {rows.map(({ exercise, performance, comparison, relative }) => {
               const previous = comparison && history && previousExercise(session, exercise, history)
-              const forecast = performance.recorded ? forecastProgression(session, exercise) : undefined
               const unit = performance.timed ? 'с' : 'повт.'
               const trend = relative === undefined ? 'missing' : relative > 0 ? 'up' : relative < 0 ? 'down' : 'equal'
               return <li key={exercise.id}><details className="result-exercise" name={group}>
@@ -109,10 +107,8 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                     <ResultFacts title="Текущий результат" exercise={exercise} total={previous?.current ?? performance.total}
                       date={sessionDate(session.startedAt, session.date)} />
                   </div>
-                  {forecast?.status === 'final' && <div className="analytics-next-goal">
-                    <span className="atlas-kicker">Следующая цель ORACLE</span>
-                    <strong>{loadLabel(forecast.recommendation.proposed, exercise.base)} · {forecast.recommendation.proposed.reps?.length ?? exercise.base.workSets} подх.</strong>
-                  </div>}
+                  {performance.recorded > 0 && <button type="button" className="data-button"
+                    onClick={() => onShowGoals(exercise.id)}>Следующая цель ORACLE</button>}
                 </div>
               </details></li>
             })}
@@ -129,7 +125,7 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
         </details>
         <div className="atlas-split-actions result-actions">
           <Link to="/" className="data-button">На главную</Link>
-          <button type="button" className="data-button data-button-accent" onClick={onShowGoals}>К целям следующих тренировок</button>
+          <button type="button" className="data-button data-button-accent" onClick={() => onShowGoals()}>К целям следующих тренировок</button>
         </div>
       </div>
     </details>

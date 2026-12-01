@@ -339,12 +339,15 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     <>
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
-      {history && <SessionResults session={session} onShowGoals={() => {
+      {history && <SessionResults session={session} onShowGoals={(exerciseId) => {
         const panel = goalsPanel.current
         if (!panel) return
         panel.open = true
-        panel.querySelector('summary')?.focus()
-        panel.scrollIntoView({ block: 'start' })
+        const exercise = exerciseId ? panel.querySelector<HTMLDetailsElement>('[data-exercise-id="' + CSS.escape(exerciseId) + '"]') : null
+        if (exercise) exercise.open = true
+        const target = exercise ?? panel
+        target.querySelector('summary')?.focus({ preventScroll: true })
+        target.scrollIntoView({ block: 'start' })
       }} />}
       {history && <details ref={goalsPanel} className="finished-progression session-result-group" open>
         <summary><span>Цели следующих тренировок</span><small>{session.exercises.length} упр.</small></summary>

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { dayNumber, formatDay } from '../../domain/dates'
+import { plannedExerciseGoal } from '../../domain/guidedProgression'
 import { canRun, plannedComposition, plannedCatalogExercise, plannedExtraKey, plannedStages, plannedStatuses } from '../../domain/schedule'
 import type { PlannedInput, PlannedOverrides, PlannedWorkout as Planned } from '../../domain/schedule'
 import { weekOnDate, weekTypes } from '../../domain/training'
@@ -17,6 +18,7 @@ import type { Exercise, Prescription, WorkoutTemplate } from '../../domain/worko
 import { MoreHorizontal } from 'lucide-react'
 import { calendarPath, sessionPath, WorkoutLaunch } from './WorkoutLaunch'
 import { Choices, Field, errorMessage } from '../formFields'
+import { loadLabel } from '../progression/LoadFields'
 import { actualLabel, targetLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
@@ -280,11 +282,14 @@ function PreviewContents({ session, positionKeys, onEditPosition }: {
     {schedule?.warmup.map((item) => <p key={item.id}>Разминка · {item.name}{item.kind !== 'check' && ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}</p>)}
     {session.exercises.map((exercise, index) => {
       const key = positionKeys?.[index]
+      const work = exercise.sets.filter((set) => set.kind === 'work')
+      const target = work.some((set) => set.target.goalReps !== undefined)
+        ? loadLabel(plannedExerciseGoal(exercise).load, exercise.adjusted)
+        : [...new Set(work.map((set) => targetLabel(exercise.adjusted, set.target)))].join(' / ')
       return <p key={exercise.id}>
         {onEditPosition && key ? <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
           onClick={() => onEditPosition(key)}>{exercise.name}</button> : <strong>{exercise.name}</strong>}<br />
-        {exercise.sets.filter((set) => set.kind === 'work').length} подх. · {
-          [...new Set(exercise.sets.filter((set) => set.kind === 'work').map((set) => targetLabel(exercise.adjusted, set.target)))].join(' / ')}
+        {work.length} подх. · {target}
       </p>
     })}
     {schedule?.cardio && <p>Кардио · {schedule.cardio.name} · {timeLabel(schedule.cardio.seconds * 1000)}</p>}

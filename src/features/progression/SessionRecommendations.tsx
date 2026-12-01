@@ -15,6 +15,7 @@ import { actualLabel, sessionDate } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
 import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
+import { GoalSetTable } from './GoalSetTable'
 
 function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
   const values = [previous, current, target].filter((value): value is number => value !== undefined)
@@ -102,6 +103,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const suggested = ready && hasProposal
       const manualEstimate = ready && recommendation.kind === 'manual'
       const localEstimate = !row && !exercise.origin && (hasProposal || recommendation.kind === 'hold' || recommendation.kind === 'manual')
+      const transferable = 'transferable' in entry && entry.transferable
       const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
         .map((set) => actualLabel(exercise.adjusted, set.actual!))
       const previous = entry.previous
@@ -144,7 +146,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           </span>}
         </div>
         {performance.completed > 0 && <SetTrend previous={prior} current={actual} target={targetTotal} />}
-        <div className="progression-next">
+        {transferable ? <GoalSetTable goal={goal} plan={exercise.base} /> : <div className="progression-next">
           <div className="session-line">
             <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
               <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
@@ -156,11 +158,11 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             {goal.reps.map((value, index) => <li key={index}><span>Подход {index + 1}</span><strong>{value}</strong></li>)}
           </ol>}
           {goal.seconds !== undefined && <p className="data-description">{exercise.base.workSets} подх. по {goal.seconds} с</p>}
-        </div>
-        {'transferable' in entry && entry.transferable && <button className="data-button data-button-accent" type="button" aria-haspopup="dialog"
+        </div>}
+        {transferable && <button className="data-button data-button-accent" type="button" aria-haspopup="dialog"
           disabled={busy} onClick={() => setTransfer(exercise.id)}>Перенести цель</button>}
         {transfer === exercise.id && <ExerciseGoalTransfer session={session} exercise={exercise}
-          goal={loadLabel(goal, exercise.base)} onClose={() => setTransfer(undefined)} onSaved={(message) => {
+          goal={goal} onClose={() => setTransfer(undefined)} onSaved={(message) => {
             setTransfer(undefined); setNotice(message); onChanged()
           }} />}
         {suggested && <p className="data-description"><strong>Ожидает подтверждения.</strong></p>}
@@ -204,7 +206,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           {recommendation.warnings.map((warning) => <p key={warning} className="data-description">{warning}</p>)}
         </details>
       </article>
-      return compact ? <details key={entry.exerciseId} className="result-goal"><summary>
+      return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>
         <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :
           (localEstimate || manualEstimate) ? 'ориентир' : row?.status === 'accepted' ? 'применена' : row?.status === 'rejected' ? 'отклонена' : 'базовая цель'}</span></summary>{detail}</details> : detail
     })}

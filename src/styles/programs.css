@@ -122,14 +122,36 @@
 }
 .exercise-dialog > h2 { margin: 0; }
 .exercise-dialog-scope { margin-block: var(--space-4) var(--space-8); }
-.exercise-dialog-compact { width: min(calc(100% - 2 * var(--space-16)), 400px); }
+.exercise-dialog-compact { --goal-dialog-gap: var(--space-16); width: min(calc(100% - 2 * var(--space-16)), 400px); }
 .exercise-dialog-compact > h2 { text-align: center; }
-.exercise-dialog-compact > .exercise-dialog-scope { margin-block: var(--space-8) var(--space-16); }
+.exercise-dialog-compact > .exercise-dialog-scope { margin-block: var(--space-8) var(--goal-dialog-gap); }
 .exercise-dialog-compact > .analytics-next-goal { padding: var(--space-12); gap: var(--space-8); }
-.exercise-dialog-compact > :is(.atlas-form, .data-actions) { margin-block-start: var(--space-16); }
-.exercise-dialog-compact > .atlas-form { display: grid; gap: var(--space-16); }
-.exercise-dialog-compact > .atlas-form > fieldset { display: grid; gap: var(--space-12); margin: 0; }
+.exercise-dialog-compact > :is(.atlas-form, .data-actions) { margin-block-start: var(--goal-dialog-gap); }
+.exercise-dialog-compact > .atlas-form { display: grid; gap: var(--goal-dialog-gap); }
+.exercise-dialog-compact > .atlas-form > fieldset { display: grid; gap: var(--goal-dialog-gap); margin: 0; }
+.exercise-dialog-compact > .atlas-form > fieldset > .data-description { margin: 0; }
 .exercise-dialog-compact > .atlas-form > .data-actions { margin: 0; }
+.goal-set-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-12); }
+.goal-set-heading span { color: var(--muted); font-size: var(--text-caption); }
+summary.goal-set-heading { cursor: pointer; min-height: var(--control-height); align-items: center; }
+summary.goal-set-heading::after { content: '⌄'; color: var(--muted); }
+details[open] > summary.goal-set-heading::after { transform: rotate(180deg); }
+.goal-sets {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: var(--space-4) var(--space-8);
+  font-variant-numeric: tabular-nums;
+}
+.goal-sets :is(th, td) { text-align: center; }
+.goal-sets thead { color: var(--muted); font-size: var(--text-caption); }
+.goal-sets tbody :is(th, td) {
+  padding: var(--space-8) var(--space-4);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--panel);
+  font-weight: 700;
+}
+.goal-sets tbody td:last-child { background: var(--accent-soft); color: var(--accent); }
 .exercise-dialog > .workout-editor { padding: 0; border: 0; background: transparent; box-shadow: none; }
 .exercise-position-link { color: var(--accent); text-align: start; max-width: 100%; }
 .exercise-result-content { display: grid; gap: var(--space-8); }

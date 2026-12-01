@@ -2,12 +2,14 @@ import { useCallback, useRef, useState } from 'react'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { atlasRepository } from '../../data/repository'
 import { formatDay } from '../../domain/dates'
+import type { ProgressionLoad } from '../../domain/progression'
 import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { Choices, errorMessage, Field } from '../formFields'
 import { useStoredData } from '../useStoredData'
+import { GoalSetTable } from './GoalSetTable'
 
 export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved }: {
-  session: WorkoutSession; exercise: SessionExercise; goal: string; onClose: () => void; onSaved: (message: string) => void
+  session: WorkoutSession; exercise: SessionExercise; goal: ProgressionLoad; onClose: () => void; onSaved: (message: string) => void
 }) {
   const load = useCallback(() => atlasRepository.getExerciseTransferOptions(session, exercise.exerciseId), [session, exercise.exerciseId])
   const { data, error: loadError } = useStoredData(load)
@@ -22,7 +24,7 @@ export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved
   const destination = scope === 'next' ? next?.id : programId
 
   return <ExerciseDialog compact title={exercise.name} scope="Перенос цели ORACLE" onClose={() => { if (!lock.current) onClose() }}>
-    <div className="analytics-next-goal"><span className="atlas-kicker">Следующая цель</span><strong>{goal}</strong></div>
+    <GoalSetTable goal={goal} plan={exercise.base} />
     {!data && !loadError && <p className="data-description" role="status">Загрузка вариантов…</p>}
     <form className="atlas-form" onSubmit={async (event) => {
       event.preventDefault()
@@ -41,9 +43,9 @@ export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved
       <fieldset disabled={busy}>
         <Field label="Назначение цели"><select value={scope} onChange={(event) => setScope(event.currentTarget.value as typeof scope)}>
           <option value="">Выберите действие</option>
-          <option value="next" disabled={!next}>Добавить в следующее занятие</option>
-          <option value="program" disabled={!templates.length}>Добавить в тренировочную программу</option>
-          <option value="history">Оставить только в истории</option>
+          <option value="next" disabled={!next}>В следующее занятие</option>
+          <option value="program" disabled={!templates.length}>В тренировочную программу</option>
+          <option value="history">Только в истории</option>
         </select></Field>
         {data && !next && <p className="data-description">Для разового переноса нужно следующее занятие без этого упражнения.</p>}
         {scope === 'next' && next && <p className="data-description">{formatDay(next.date)} · {next.name}</p>}

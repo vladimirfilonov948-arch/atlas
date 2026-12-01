@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { exerciseCatalog } from '../../src/domain/exerciseCatalog'
-import { press, template } from '../session-fixtures'
+import { createSession, finishSession } from '../../src/domain/sessions'
+import type { Exercise } from '../../src/domain/workouts'
+import { plank, press, template } from '../session-fixtures'
 
 const today = '2026-12-01'
 const nextDay = '2026-12-02'
@@ -48,14 +50,15 @@ async function openLibrary(page: Page, guide: Locator) {
   return page.getByRole('dialog', { name: 'Добавить упражнение' })
 }
 
-async function transfer(page: Page, exercise: string, scope: 'next' | 'program' | 'history', evidence?: string) {
+async function transfer(page: Page, exercise: string, scope: 'next' | 'program' | 'history',
+  evidence?: { path: string; cells: string[][] }) {
   const card = page.locator('.result-goal').filter({ has: page.getByText(exercise, { exact: true }) })
   if (await card.getAttribute('open') === null) await card.locator('summary').first().click()
   await card.getByRole('button', { name: 'Перенести цель' }).click()
   const dialog = page.getByRole('dialog', { name: exercise, exact: true })
   await dialog.getByLabel('Назначение цели').selectOption(scope)
   await expect(dialog.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible()
-  expect((await dialog.boundingBox())!.height).toBeLessThan(420)
+  expect((await dialog.boundingBox())!.height).toBeLessThan(560)
   const gaps = await dialog.evaluate((element) => {
     const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect()
     const fields = [...element.querySelectorAll('.atlas-field')].map((field) => field.getBoundingClientRect())
@@ -68,9 +71,21 @@ async function transfer(page: Page, exercise: string, scope: 'next' | 'program' 
   })
   expect(gaps.scopeToGoal).toBeGreaterThanOrEqual(16)
   expect(gaps.goalToFields).toBeGreaterThanOrEqual(16)
-  if (gaps.fieldSpacing !== undefined) expect(gaps.fieldSpacing).toBeGreaterThanOrEqual(12)
+  if (gaps.fieldSpacing !== undefined) expect(gaps.fieldSpacing).toBeGreaterThanOrEqual(16)
   expect(gaps.fieldsToActions).toBeGreaterThanOrEqual(16)
-  if (evidence) await dialog.screenshot({ path: evidence })
+  if (evidence) {
+    const table = dialog.getByRole('table', { name: 'Цели по рабочим подходам' })
+    const rows = table.locator('tbody tr')
+    await expect(rows).toHaveCount(evidence.cells.length)
+    for (const [index, cells] of evidence.cells.entries()) {
+      await expect(rows.nth(index).getByRole('rowheader')).toHaveText(String(index + 1))
+      await expect(rows.nth(index).getByRole('cell')).toHaveText(cells)
+    }
+    const gap = await rows.first().evaluate((row) =>
+      row.children[1]!.getBoundingClientRect().left - row.children[0]!.getBoundingClientRect().right)
+    expect(gap).toBeGreaterThanOrEqual(4)
+    await dialog.screenshot({ path: evidence.path })
+  }
   await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click()
   await expect(dialog).toHaveCount(0)
 }
@@ -151,11 +166,13 @@ test('U10 · своё упражнение от создания до повто
   const row = results.locator('.result-exercise').filter({ hasText: name })
   await row.locator('summary').click()
   await expect(row.getByRole('region', { name: 'Текущий результат' })).toContainText('21 повт.')
-  await expect(row).toContainText('22 кг · 10/11 повт. · 2 подх.')
   await expect(row).toContainText('Нет данных о сопоставимой тренировке.')
+  await row.getByRole('button', { name: 'Следующая цель ORACLE' }).click()
+  const activeGoal = page.locator('.result-goal[open]').getByRole('table', { name: 'Цели по рабочим подходам' })
+  await expect(activeGoal.getByRole('cell')).toHaveText(['22 кг', '10', '22 кг', '11'])
   await transfer(page, name, 'history')
   await expect(page.getByText('Результат сохранён в истории.', { exact: true })).toBeVisible()
-  await transfer(page, name, 'next', info.outputPath('ux10-2-transfer.png'))
+  await transfer(page, name, 'next', { path: info.outputPath('ux10-2-transfer.png'), cells: [['22 кг', '10'], ['22 кг', '11']] })
   await expect(page.getByText('Цель добавлена в следующее занятие.', { exact: true })).toBeVisible()
 
   await page.goto('/calendar?date=' + thirdDay)
@@ -167,6 +184,7 @@ test('U10 · своё упражнение от создания до повто
   await page.goto('/')
   const upcoming = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
   await expect(upcoming.locator('.atlas-plan-preview')).toContainText(name)
+  await expect(upcoming.locator('.atlas-plan-preview')).toContainText('2 подх. · 22 кг · 10/11 повт.')
   await upcoming.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   await record(guide, 8)
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
@@ -264,7 +282,7 @@ test('U10 · встроенное упражнение из каталога д�
   await record(guide, 8)
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Завершить тренировку' }).click()
-  await transfer(page, builtin.name, 'program', info.outputPath('ux10-5-program-dark.png'))
+  await transfer(page, builtin.name, 'program', { path: info.outputPath('ux10-5-program-dark.png'), cells: [['22,5 кг', '8']] })
   await expect(page.getByText('Упражнение с целью добавлено в программу.', { exact: true })).toBeVisible()
   await page.goto('/workouts')
   const templateCard = page.getByRole('article', { name: program.name, exact: true })
@@ -276,4 +294,59 @@ test('U10 · встроенное упражнение из каталога д�
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + builtin.name }).click()
   await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('22,5 кг')
   await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('8 повт.')
+})
+
+test('U10 · матрица цели для времени, собственного веса и противовеса', async ({ page }, info) => {
+  const variants = [
+    { file: 'timed', exercise: { ...plank, name: 'Планка на предплечьях' }, values: [30, 31], cells: [['35 с'], ['35 с']] },
+    { file: 'bodyweight', exercise: { ...press, id: 'body', name: 'Отжимания', prescription: {
+      ...baseExercise.prescription, kind: 'bodyweight', progression: 'double', workSets: 3,
+      minReps: 8, maxReps: 12, rir: 2, secondsPerRep: 3,
+    } }, values: [9, 10, 9], cells: [['9'], ['10'], ['9']] },
+    { file: 'assisted', exercise: { ...press, id: 'assisted', name: 'Подтягивания с противовесом', prescription: {
+      ...baseExercise.prescription, kind: 'assisted', progression: 'double', workSets: 2, minReps: 8, maxReps: 12,
+      unit: 'kg', weightBasis: 'total', baseWeight: 10, weightStep: 2, rir: 2, secondsPerRep: 3,
+    } }, values: [12, 12], cells: [['8 кг', '8'], ['8 кг', '8']] },
+  ] satisfies { file: string; exercise: Exercise; values: number[]; cells: string[][] }[]
+  const exercises = variants.map(({ exercise }) => exercise)
+  const workout = { ...program, items: exercises.map((exercise) => ({
+    id: 'slot-' + exercise.id, exerciseId: exercise.id, prescription: exercise.prescription,
+  })) }
+  const at = new Date(today + 'T09:00:00').getTime()
+  let id = 0
+  const source = createSession(workout, exercises, [], at, () => 'matrix-' + ++id, [], true, today)
+  source.exercises.forEach((exercise, exerciseIndex) => {
+    delete exercise.origin
+    exercise.sets.forEach((set, index) => {
+      const amount = variants[exerciseIndex]!.values[index]!
+      set.status = 'done'
+      set.actual = { pain: false, notes: '', ...(exercise.base.kind === 'timed' ? { seconds: amount } : { reps: amount }),
+        ...(set.target.weight === undefined ? {} : { weight: set.target.weight }) }
+      set.endedAt = at + 1000
+    })
+  })
+  const completed = finishSession(source, at + 2000)
+  await page.setViewportSize({ width: 390, height: 840 })
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({
+      settings: { theme: 'dark' }, exercises: [...exercises, baseExercise], templates: [workout, nextProgram],
+      sessions: [completed], planned: [planned[0]!],
+    }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts/session/' + completed.id)
+  for (const { file, exercise, cells } of variants) {
+    await transfer(page, exercise.name, file === 'bodyweight' ? 'next' : 'history', {
+      path: info.outputPath('ux10-6-matrix-' + file + '.png'), cells,
+    })
+  }
+  await page.goto('/calendar?date=' + nextDay)
+  const calendar = page.getByRole('region', { name: 'Тренировки на выбранную дату' })
+  await calendar.getByLabel('Действия с тренировкой').click()
+  await calendar.getByRole('button', { name: 'Посмотреть программу' }).click()
+  await expect(calendar.locator('.atlas-plan-preview')).toContainText('3 подх. · 9/10/9 повт.')
 })
