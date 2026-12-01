@@ -17,14 +17,34 @@
 .assistant-day { display: grid; gap: var(--space-8); }
 .assistant-day [aria-pressed=true],.sidebar-link.active,.mobile-link.active{background:var(--accent-soft);color:var(--accent)}
 
-.assistant-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:.85rem 0}
-.assistant-metrics>div{background:var(--canvas);border-radius:8px;text-align:center;padding:.6rem .2rem;font-size:.78rem}
-.assistant-metrics b{display:block;font-size:1.05rem;margin-top:.3rem;overflow-wrap:anywhere}
+.assistant-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  gap: var(--space-4);
+  column-gap: var(--panel-gap);
+}
+.assistant-metrics > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  align-items: start;
+  min-width: 0;
+  padding: var(--space-8) var(--space-4);
+  border-radius: var(--control-radius);
+  text-align: center;
+  font-size: var(--text-caption);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.assistant-metrics b { font-size: var(--text-section); font-variant-numeric: tabular-nums; }
+.assistant-quick-actions { display: grid; gap: var(--space-8); }
+.assistant-quick-actions .data-button { justify-content: center; text-align: center; }
 .assistant-day .atlas-workout-heading>div:not(.atlas-date-tile){flex:1;min-width:0}
 .assistant-day>.data-actions{display:flex;background:var(--tile);border-radius:10px;padding:4px;margin:0}
 .assistant-day>.data-actions button{flex:1;justify-content:center;text-align:center;padding-inline:4px;min-width:0;font-size:clamp(.72rem,3vw,.9rem)}.assistant-day .atlas-workout-card{border:0;padding:0;background:transparent}
 .assistant-aside .atlas-unplanned{width:100%;justify-content:center}.assistant-day h3{font-size:24px}
-.assistant-day .assistant-metrics{margin-block:12px}
 .assistant-aside>section.surface{padding:var(--atlas-space);border-radius:var(--atlas-radius)}
 .assistant-day .atlas-plan-preview{padding:0;border:0;background:none}
 .assistant-day .atlas-plan-preview p{padding:12px 0;border-top:1px solid var(--edge)}

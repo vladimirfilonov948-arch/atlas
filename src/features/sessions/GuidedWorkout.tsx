@@ -396,7 +396,7 @@ export function GuidedWorkout({ session, now, busy, error, retry, change, onFini
     content = <>
       <header className="guide-exercise-heading">
         <h2>{current.name}</h2>
-        <p>{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
+        <p>{run && <strong className="guide-set-target">{repGoal !== undefined ? `Цель · ${repGoal} повт. · ` : 'Цель · '}</strong>}{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
       </header>
       {!run && goal}
       {resting && session.rest ? <>

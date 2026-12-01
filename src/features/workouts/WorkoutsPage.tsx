@@ -355,8 +355,8 @@ export function WorkoutsPage() {
                         {template.items.map((item, index) => <li key={item.id}>
                           {index + 1}. {library.get(item.exerciseId)?.name ?? 'Упражнение удалено'} · {prescriptionLabel(item.prescription)}
                         </li>)}
-                        {template.pendingWeights?.map(({ id, exerciseId, prescription }) => <li key={id}>
-                          {library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется
+                        {template.pendingWeights?.map(({ id, exerciseId, prescription }, index) => <li key={id}>
+                          {template.items.length + index + 1}. {library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется
                         </li>)}
                       </ol>
                       {template.notes && <p className="data-description cycle-notes-text">{template.notes}</p>}
@@ -372,13 +372,15 @@ export function WorkoutsPage() {
                     </details>}
                     {!active && ready && !needWeights && <details className="workout-disclosure">
                       <summary>Режим запуска</summary>
-                      <Field label="Дата тренировки"><input type="date" value={launchDate} min="1900-01-01" max="9998-12-31"
-                        onChange={(event) => {
-                          const date = event.currentTarget.value
-                          setLaunchDates((current) => ({ ...current, [template.id]: date }))
-                        }} /></Field>
-                      <button type="button" className="data-button" disabled={busy || editState.busy || !launchDate || launchDate > todayDate() || !template.items.length}
-                        onClick={() => startWorkout(template.id, false)}>Начать в расширенном режиме</button>
+                      <div className="workout-launch-options">
+                        <Field label="Дата тренировки"><input type="date" value={launchDate} min="1900-01-01" max="9998-12-31"
+                          onChange={(event) => {
+                            const date = event.currentTarget.value
+                            setLaunchDates((current) => ({ ...current, [template.id]: date }))
+                          }} /></Field>
+                        <button type="button" className="data-button" disabled={busy || editState.busy || !launchDate || launchDate > todayDate() || !template.items.length}
+                          onClick={() => startWorkout(template.id, false)}>Начать в расширенном режиме</button>
+                      </div>
                     </details>}
                     {needWeights && (weights === template.id ? <StarterWeights template={template} exercises={data.exercises} onSave={(saved) => {
                       setWeights(undefined)

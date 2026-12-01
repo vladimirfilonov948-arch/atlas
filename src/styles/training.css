@@ -177,3 +177,9 @@
 .guide-primary:has(.previous-set){display:flex;gap:8px}
 .guide-primary .previous-set{width:auto;flex:none;background:var(--canvas);color:var(--ink);border:1px solid var(--edge)}
 .fact-row strong{margin-inline-start:auto}
+
+.guide-set-target { color: var(--ink); font-variant-numeric: tabular-nums; }
+.guide-content > .step-counter { background: var(--tile); }
+.live-weight .weight-value { gap: var(--space-2); overflow-wrap: anywhere; }
+.live-weight .weight-value small:empty { display: none; }
+.guide-primary .data-button { text-align: center; }

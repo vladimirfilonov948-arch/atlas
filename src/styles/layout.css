@@ -140,3 +140,80 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 /* A grid or flex stack supplies the vertical interval for its own children. */
 :where(.dashboard-empty, .intake-card, .nutrition-day, .starter-step, .starter-preview, .guide-content, .guide-fields, .progression-panel, .workout-stage, .template-stages)
   > :is(.data-description, .data-feedback, .data-actions, .atlas-form, .storage-error) { margin-block-start: 0; }
+
+.calendar-cards .selected-week {
+  display: grid;
+  gap: var(--panel-gap);
+}
+.calendar-cards .selected-week:first-child { margin-block-start: 0; padding-block-start: 0; border-top: 0; }
+.calendar-cards .selected-week > .data-button {
+  justify-self: stretch;
+  justify-content: center;
+  text-align: center;
+}
+.calendar-cards .atlas-workout-card + .atlas-workout-card {
+  margin-block-start: 0;
+  padding-block-start: var(--space-8);
+}
+.calendar-cards .atlas-calendar-week {
+  margin-block: 0;
+  padding: var(--space-4) var(--atlas-space);
+  border: 1px solid var(--edge);
+  border-radius: var(--atlas-radius);
+  background: var(--panel);
+}
+.calendar-cards .atlas-calendar-week > summary { width: 100%; }
+.calendar-cards .atlas-calendar-week[open] { padding-block-end: var(--atlas-space); }
+.calendar-cards + .scenario-library { margin-block: var(--panel-gap) 0; }
+.calendar-cards .atlas-card-menu > summary { width: var(--control-height); height: var(--control-height); }
+.calendar-cards .atlas-card-menu button {
+  min-height: var(--control-height);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.calendar-cards .atlas-workout-heading:has(.atlas-card-menu) {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-8);
+}
+.calendar-cards .atlas-workout-heading:has(> .atlas-date-tile):has(.atlas-card-menu) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.calendar-cards .atlas-workout-heading:has(.atlas-card-menu) > div:not(.atlas-date-tile) {
+  min-height: var(--control-height);
+  padding-inline-end: calc(var(--control-height) + var(--space-8));
+}
+.calendar-cards .atlas-card-menu {
+  position: static;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.calendar-cards .atlas-card-menu > summary {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+.calendar-cards .atlas-card-menu > div {
+  position: static;
+  width: 100%;
+  margin-block-start: var(--space-4);
+  box-shadow: none;
+}
+.calendar-cards ~ .context-help:not(.context-intro):not(:has(> details[open])) {
+  padding-block: var(--space-4);
+}
+
+
+.calendar-cards .planned-workout-editor > form > fieldset > .atlas-fields > .atlas-field,
+.calendar-cards .planned-workout-editor > form > fieldset > .atlas-fields :is(input, select) {
+  text-align: center;
+  text-align-last: center;
+}
+.calendar-cards .planned-workout-editor > .data-actions { justify-content: center; }
+.calendar-cards .planned-workout-editor input[type="date"]::-webkit-datetime-edit {
+  display: flex;
+  justify-content: center;
+  /* Balance the native calendar icon at the other end. */
+  padding-inline-start: calc(var(--space-16) + var(--space-4));
+}

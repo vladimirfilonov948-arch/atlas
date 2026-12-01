@@ -221,7 +221,7 @@ export function CalendarPage() {
   return (
     <>
       <PageHeading title="Календарь" description="Тренировочные циклы и периодизация нагрузки" action={layout.action} />
-      <PersonalizedCards layout={layout} cards={[
+      <PersonalizedCards className="calendar-cards" layout={layout} cards={[
         { id: "month", title: "Календарь занятий", column: 1, content: (
         <section className="surface atlas-panel atlas-calendar" aria-labelledby="month-title">
           <header className="month-header">
