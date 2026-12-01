@@ -66,7 +66,7 @@ export function AssistantPage() {
         </div>
         {index === 0 && !history.length && <p className="data-description">У вас не было тренировок раньше</p>}
         {previous ? <SessionDayResult session={previous} /> : active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link><Link className="data-button" to={sessionPath(active.id) + '?mode=advanced'}>Изменить активную тренировку</Link></> :
-          <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <><p>{formatDay(plan.date)}</p><PlannedCard assistant key={plan.id} plan={plan} exercises={data.exercises}
+          <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <><p>{formatDay(plan.date)}</p><PlannedCard assistant readOnly={!!active} key={plan.id} plan={plan} exercises={data.exercises}
             template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
             onEdit={() => {
               if (editing) { editor.current?.focus(); return }
@@ -75,7 +75,7 @@ export function AssistantPage() {
               setEditing(plan)
             }} />
             {planNotice && <p role="status">{planNotice}</p>}
-            {editing?.id === plan.id && <section className="surface atlas-panel" ref={editor} tabIndex={-1} aria-label="Редактор планового занятия">
+            {!active && editing?.id === plan.id && <section className="surface atlas-panel" ref={editor} tabIndex={-1} aria-label="Редактор планового занятия">
               <h2>Редактор планового занятия</h2>
               <PlanForm key={editing.id} plan={editing} date={editing.date}
                 cycle={data.cycles.find((row) => row.id === editing.cycleId)} templates={data.templates} exercises={data.exercises}

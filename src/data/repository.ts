@@ -920,9 +920,13 @@ export class AtlasRepository {
   }
 
   savePlanned(input: PlannedInput, expected?: PlannedWorkout,
-    options: { allowSameDay?: boolean; requestId?: string; shiftFuture?: boolean; reuseSame?: boolean; refreshRotation?: boolean; expectedTemplate?: WorkoutTemplate } = {}) {
+    options: { allowSameDay?: boolean; requestId?: string; shiftFuture?: boolean; reuseSame?: boolean; refreshRotation?: boolean; expectedTemplate?: WorkoutTemplate; requireIdle?: boolean } = {}) {
     return this.run('Не удалось сохранить занятие.', () =>
-      this.db.transaction('rw', [this.db.cycles, this.db.planned, this.db.templates, this.db.exercises], async () => {
+      this.db.transaction('rw', [this.db.cycles, this.db.planned, this.db.templates, this.db.exercises,
+        ...(options.requireIdle ? [this.db.sessions] : [])], async () => {
+        if (options.requireIdle && await this.db.sessions.get({ activeKey: 'current' })) {
+          throw new WorkoutRepositoryError('Завершите текущую тренировку, чтобы запланировать следующую.')
+        }
         const retry = !expected && options.requestId ? await this.db.planned.get(options.requestId) : undefined
         if (retry && !retry.hidden && retry.templateId === input.templateId && retry.date === input.date && retry.cycleId === input.cycleId) return retry
         if (retry) throw new WorkoutRepositoryError('Это предложение уже обработано.')
@@ -992,20 +996,24 @@ export class AtlasRepository {
 
   confirmNextWorkout(sessionId: string, cycleId: string, date: string, templateId: string, expected?: PlannedWorkout, requestId?: string) {
     if (expected && expected.date === date && expected.templateId === templateId) {
-      return this.run('Не удалось подтвердить занятие.', async () => {
-        const row = await this.db.planned.get(expected.id)
-        if (!row || row.status !== 'planned' || row.date !== date || row.templateId !== templateId) {
-          throw new WorkoutRepositoryError('Расписание изменилось. Откройте предложение заново.')
-        }
-        return row
-      })
+      return this.run('Не удалось подтвердить занятие.', () =>
+        this.db.transaction('r', [this.db.planned, this.db.sessions], async () => {
+          if (await this.db.sessions.get({ activeKey: 'current' })) {
+            throw new WorkoutRepositoryError('Завершите текущую тренировку, чтобы запланировать следующую.')
+          }
+          const row = await this.db.planned.get(expected.id)
+          if (!row || row.status !== 'planned' || row.date !== date || row.templateId !== templateId) {
+            throw new WorkoutRepositoryError('Расписание изменилось. Откройте предложение заново.')
+          }
+          return row
+        }))
     }
     const preserve = expected?.templateId === templateId
     return this.savePlanned({ cycleId, date, templateId,
       ...(preserve && expected.positions ? { positions: expected.positions } : {}),
       ...(preserve && expected.extras ? { extras: expected.extras } : {}),
       ...(preserve && expected.overrides ? { overrides: expected.overrides } : {}),
-    }, expected, { requestId: requestId ?? 'next:' + sessionId, reuseSame: true, refreshRotation: !expected })
+    }, expected, { requestId: requestId ?? 'next:' + sessionId, reuseSame: true, refreshRotation: !expected, requireIdle: true })
   }
 
   async nextWorkoutFor(session: WorkoutSession) {
@@ -1017,6 +1025,15 @@ export class AtlasRepository {
       ?? data.cycles.filter((item) => item.start <= date && date <= item.end).sort((a, b) => b.start.localeCompare(a.start))[0]
     if (!cycle || cycle.end < today) return { ...data, cycle, suggestion: undefined }
     return { ...data, cycle, suggestion: suggestedWorkout(cycle, session, data.allPlans, data.templates, today) }
+  }
+
+  watchNextWorkout(
+    session: WorkoutSession,
+    onData: (data: Awaited<ReturnType<AtlasRepository['nextWorkoutFor']>>) => void,
+    onError: (error: unknown) => void,
+  ) {
+    const subscription = liveQuery(() => this.nextWorkoutFor(session)).subscribe({ next: onData, error: onError })
+    return () => subscription.unsubscribe()
   }
 
   saveWorkoutDraftWithExercises(input: WorkoutDraft, additions: Exercise[]): Promise<WorkoutTemplate> {

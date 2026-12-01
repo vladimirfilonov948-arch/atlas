@@ -71,34 +71,15 @@ function Progress({ value, max, label }: { value: number; max: number; label: st
   return <progress className="guide-progress" aria-label={label} max={Math.max(1, max)} value={Math.min(value, max)} />
 }
 
-function Feedback({ session, exercise, history }: {
-  session: WorkoutSession; exercise: SessionExercise; history: WorkoutSession[]
+function Feedback({ session, exercise, history, children }: {
+  session: WorkoutSession; exercise: SessionExercise; history: WorkoutSession[]; children: ReactNode
 }) {
   const stat = exercisePerformance(exercise)
   const prior = comparePerformance(session, exercise, history)
-  const maxWeight = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done')
-    .flatMap((set) => set.actual?.weight === undefined ? [] : [set.actual.weight])
-  const weights = [...new Set(maxWeight)]
-  const amount = exercise.sets.reduce((sum, set) => sum + (set.kind === 'work' && set.status === 'done'
-    ? (stat.timed ? set.actual?.seconds : set.actual?.reps) ?? 0 : 0), 0)
-  const unit = stat.timed ? 'с' : 'повт.'
   return <>
     {prior?.record && <p className="guide-record"><Trophy size={23} aria-hidden="true" /> Новый личный рекорд</p>}
-    <p className="guide-improved">{stat.completed === stat.required ? 'Упражнение завершено' : 'Упражнение закончено досрочно'}</p><Hero label="Выполнено">{amount} {unit}</Hero>
-    <div className="guide-metrics">
-      <span>Рабочие подходы<strong>{stat.completed}/{stat.required}</strong></span>
-      {weights.length === 1 && <span>Рабочий вес<strong>{weights[0]} {weightLabel(exercise.adjusted)}</strong></span>}
-      {exerciseVolume(exercise)!==undefined && <span>Тоннаж<strong>{volumeLabel(exercise,exerciseVolume(exercise)!)}</strong></span>}
-    </div>
-    <details><summary>Сравнить с планом</summary><p>План · {stat.plan} {unit} · Время {timeLabel(session.flow?.exerciseTimes[exercise.id] ?? 0)}</p>
-    {weights.length > 0 && <p>Тоннаж · сумма веса × повторы каждого подтверждённого рабочего подхода.</p>}</details>
-    {stat.comparable ? <p className={stat.delta > 0 ? 'guide-improved' : undefined}>
-      {stat.delta === 0 ? 'План выполнен' : <>{percent.format(stat.delta)} {unit} к плану
-        {stat.percent !== null && <> · {percent.format(stat.percent)}%</>}</>}
-    </p> : <p>Сопоставление с планом ограничено составом подходов или нагрузкой.</p>}
-    {prior && <p>Предыдущая сопоставимая тренировка · {prior.previous} {unit} · {percent.format(prior.delta)} {unit}</p>}
-    {session.week?.type === 'light' && <p>Лёгкая неделя · базовая цель сохранена</p>}
-    <ProgressionPreview session={session} exercise={exercise} />
+    <p className="guide-improved">{stat.completed === stat.required ? 'Упражнение завершено' : 'Упражнение закончено досрочно'}</p>
+    {children}
   </>
 }
 
@@ -234,7 +215,13 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     }))
   }
   const savedExercise = committed.exercises.find(({ id }) => id === current?.id)
-  const preview = savedExercise && <ProgressionPreview session={committed} exercise={savedExercise} />
+  const facts = current && current.sets.filter((row) => row.status === 'done' && row.actual)
+  const factActions = current && facts?.length ? <div className="live-facts">{facts.map((row) =>
+    <button type="button" className="fact-row" key={row.id} aria-expanded={correction?.id === row.id} onClick={() => inspectSet(row)}>
+      <span>{row.kind === 'warmup' ? 'Разминка' : 'Подход'} {current.sets.filter(({ kind }) => kind === row.kind).indexOf(row) + 1}</span>
+      <strong>{actualLabel(current.adjusted, row.actual!)}</strong><Pencil size={15} aria-hidden />
+    </button>)}</div> : undefined
+  const preview = savedExercise && <ProgressionPreview key={savedExercise.id} session={committed} exercise={savedExercise} factActions={factActions} />
   const weightNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 
   function updateFlow(update: (current: GuidedFlow, active: number) => GuidedFlow) {
@@ -342,7 +329,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
         : <button className="data-button" type="button" disabled={blocked} onClick={complete}>Пропустить кардио</button>}
     </>
   } else if (flow.review && current) {
-    content = <><h2>{current.name}</h2>{savedExercise && <Feedback session={committed} exercise={savedExercise} history={history} />}
+    content = <><h2>{current.name}</h2>{savedExercise && <Feedback session={committed} exercise={savedExercise} history={history}>{preview}</Feedback>}
       {next ? main('Следующее упражнение · ' + next.name, () => change((latest) => {
         if (!latest.flow || latest.flow.review !== current.id) return latest
         const { review: _review, ...prior } = latest.flow
@@ -424,10 +411,10 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     content = <>
       <header className="guide-exercise-heading">
         <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
-          disabled={blocked} onClick={requestPosition}>{current.name} <Pencil size={14} aria-hidden /></button>}</h2>
+          disabled={blocked} onClick={requestPosition}><span>{current.name}</span><Pencil size={14} aria-hidden /></button>}</h2>
         <p>{run && <strong className="guide-set-target">{repGoal !== undefined ? `Цель · ${repGoal} повт. · ` : 'Цель · '}</strong>}{targetLabel(current.adjusted, run ? set.target : plan, !weighted)}{'tempo' in current.adjusted && current.adjusted.tempo && ' · Темп ' + current.adjusted.tempo}</p>
       </header>
-      {!run && goal}
+      {!run && !resting && goal}
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
@@ -437,7 +424,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           const update = () => change(latest => ({ ...latest, rest }))
           if (rest) update()
           else switchPanel(update)
-        }} compact />
+        }} compact>{preview}</SessionRest>
+        {goal}
         {back}
       </> : <>
         {!ended && (run ? <Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>
@@ -461,7 +449,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',
               () => recordSet({ seconds: String(Math.round(seconds * 10) / 10) }))
             : <><h3>Сколько повторений?</h3>{other !== set.id && <div className="guide-reps">
-              {repChoices.map((value) => <button type="button" className="data-button" key={value} disabled={blocked}
+              {repChoices.map((value) => <button type="button" className={value === repGoal ? "data-button data-button-accent" : "data-button"} key={value} disabled={blocked}
                 aria-label={value + ' повторений'} onClick={() => recordSet({ reps: String(value) })}>{value}</button>)}
               <button type="button" className="data-button" onClick={() => setOther(set.id)}>Другое</button>
             </div>}</>}
@@ -503,7 +491,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
         </div>}
       </>}
       {current.sets.filter(s=>s.id===inspect).map(s=>renderSet(current,s))}
-      {preview}
+      {!resting && preview}
     </>
   }
 
@@ -514,11 +502,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     </header>
     <Progress value={flow.phase === 'strength' ? workoutStats.resolved : stage} max={flow.phase === 'strength' ? session.exercises.length : phasesPresent.length} label="Этапы тренировки" />
     <div className="guide-content" key={flow.phase + (flow.transition ?? '') + (flow.review ?? '')}>{content}</div>
-    <div className="live-facts">{flow.phase === 'strength' && current && completed.filter(item => item.exercise.id === current.id).map(({ row }) =>
-      <button type="button" className="fact-row" key={row.id} aria-expanded={correction?.id === row.id} onClick={() => inspectSet(row)}>
-        <span>✓ {row.kind === 'warmup' ? 'Разминка' : 'Подход'} {current.sets.filter((set) => set.kind === row.kind).indexOf(row) + 1}</span>
-        <strong>{actualLabel(current.adjusted, row.actual!)}</strong><Pencil size={15} aria-hidden />
-      </button>)}</div>
+    {paused && flow.phase === 'strength' && factActions}
     {correction && editing && <div ref={editorRoot} tabIndex={-1} role="region" aria-label="Исправление подхода" onKeyDown={event => { if (event.key === 'Escape') closeCorrection() }}><SessionSetCard inline open history allowInlineRemove disabled={blocked}
       exercise={editing.exercise} set={{ ...editing.row, draft: correction.draft }} index={editing.exercise.sets.filter((set) => set.kind === editing.row.kind).indexOf(editing.row) + 1}
       error={correction.error} onOpen={closeCorrection} onDraft={patch => {

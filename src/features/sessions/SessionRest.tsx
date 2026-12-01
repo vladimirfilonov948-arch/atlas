@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { remainingRest, startRest } from '../../domain/sessions'
 import type { RestTimer } from '../../domain/sessions'
 import { DurationField } from '../DurationField'
 import { timeLabel } from './sessionLabels'
 
-export function SessionRest({ rest, now, paused, onChange, compact=false }: {
-  compact?:boolean; rest: RestTimer; now: number; paused: boolean; onChange: (next: RestTimer | null) => void
+export function SessionRest({ rest, now, paused, onChange, compact = false, children }: {
+  children?: ReactNode; compact?: boolean; rest: RestTimer; now: number; paused: boolean; onChange: (next: RestTimer | null) => void
 }) {
   const [durationRevision, setDurationRevision] = useState(0)
   const left = remainingRest(rest, now)
@@ -37,6 +38,7 @@ export function SessionRest({ rest, now, paused, onChange, compact=false }: {
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(30)}>+30 с</button>}
       </div>
       <button className="data-button skip-rest" type="button" onClick={() => onChange(null)}>Пропустить отдых</button>
+      {children}
       {!compact && <div className="data-actions">
         {[-30, -15, 15, 30].map((seconds) => (
           <button className="data-button" type="button" disabled={paused} key={seconds}

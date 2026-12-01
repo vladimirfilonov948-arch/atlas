@@ -92,6 +92,10 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [planOpen, setPlanOpen] = useState(false)
   const [planDirty, setPlanDirty] = useState(false)
   const [guideDirty, setGuideDirty] = useState(false)
+  const [scheduleRevision, setScheduleRevision] = useState(0)
+  const [plannedEdit, setPlannedEdit] = useState({ dirty: false, busy: false })
+  const reportPlannedEdit = useCallback((dirty: boolean, busy: boolean) => setPlannedEdit({ dirty, busy }), [])
+  const refreshGoals = useCallback(() => setScheduleRevision((value) => value + 1), [])
   const [pick, setPick] = useState('')
   const [action, setAction] = useState<Action>()
   const [actionError, setActionError] = useState<string>()
@@ -101,7 +105,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const navigate = useNavigate()
   const now = useClock()
   const { data, error: libraryError } = useStoredData(library)
-  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty), !deleted && (busy || deleting))
+  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty || plannedEdit.dirty), !deleted && (busy || deleting || plannedEdit.busy))
   const history = committed.endedAt !== null
   useEffect(() => {
     if (!deleted) return
@@ -329,9 +333,11 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
       {history && <GuidedSummary session={session} />}
-      {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed} /><LinkCompletedWorkout session={committed} /></aside>}
+      {history && <div className="finished-progression"><SessionRecommendations compact={!!session.flow} session={committed}
+        scheduleRevision={scheduleRevision} onChanged={refreshGoals} /></div>}
+      {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed}
+        onPlanSaved={refreshGoals} onEditState={reportPlannedEdit} /><LinkCompletedWorkout session={committed} /></aside>}
       {history && <SessionChangesSummary session={committed} />}
-      {history && <div className="finished-progression"><SessionRecommendations compact={!!session.flow} session={committed} /></div>}
       <section className="surface calendar-panel session-header" aria-label="Сводка тренировки">
         <h2>{history ? (session.early ? 'Итоги · завершена досрочно' : 'Параметры занятия') : paused ? 'Тренировка на паузе' : 'Активная тренировка'}</h2>
         {!history && <p className="session-summary">

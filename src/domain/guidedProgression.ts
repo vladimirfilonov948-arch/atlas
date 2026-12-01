@@ -32,10 +32,14 @@ export function exercisePerformance(exercise: SessionExercise) {
   const livePlan = liveMatched.reduce((sum, row) => sum + goalAmount(row.target!, timed), 0)
   const liveActual = liveMatched.reduce((sum, row) => sum + row.amount!, 0)
   const extras = exercise.sets.filter(({ id, kind }) => kind === 'work' && !rows.some((row) => row.id === id))
+  const recordedExtras = extras.filter(({ status, actual }) => status === 'done' && actual)
+  const total = actual + recordedExtras.reduce((sum, { actual }) => sum + ((timed ? actual?.seconds : actual?.reps) ?? 0), 0)
+  const recorded = completedRows.length + recordedExtras.length
+  const relativeChange = matchedPlan ? (matchedActual - matchedPlan) / matchedPlan * 100 : null
   const liveTotal = exercise.sets.reduce((sum, set) => sum + (set.kind === 'work' && set.status !== 'skipped' ? goalAmount(set.target, timed) : 0), 0)
   const remainingPlan = rows.reduce((sum, row) =>
     sum + (row.status === 'pending' && row.target ? goalAmount(row.target, timed) : 0), 0)
-  return { rows, extras, plan, actual, liveTotal, comparison: matchedPlan ? matchedActual / matchedPlan * 100 : null, completed: completedRows.length, required: rows.length, timed, comparable,
+  return { rows, extras, plan, actual, total, recorded, liveTotal, relativeChange, completed: completedRows.length, required: rows.length, timed, comparable,
     matched: matched.length, matchedPlan, matchedActual, liveMatched: liveMatched.length, livePlan, liveActual, remainingPlan,
     delta: actual - plan, percent: comparable && plan ? Math.round((actual - plan) / plan * 1000) / 10 : null }
 }

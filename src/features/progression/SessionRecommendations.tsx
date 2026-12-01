@@ -40,8 +40,10 @@ function SetTrend({ previous, current, target }: { previous?: number | undefined
   </svg>
 }
 
-export function SessionRecommendations({ session,compact=false }: { session: WorkoutSession; compact?:boolean }) {
-  const load = useCallback(() => atlasRepository.getProgression(session), [session])
+export function SessionRecommendations({ session, compact = false, scheduleRevision, onChanged }: {
+  session: WorkoutSession; compact?: boolean; scheduleRevision: number; onChanged: () => void
+}) {
+  const load = useCallback(() => atlasRepository.getProgression(session), [session, scheduleRevision])
   const { data, error: loadError, reload } = useStoredData(load)
   const [selected, setSelected] = useState<string[]>([])
   const [editing, setEditing] = useState<string>()
@@ -65,7 +67,7 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
       setPending(undefined)
       setUndo(undefined)
       setNotice(message)
-      reload()
+      onChanged()
     } catch (cause) {
       setError(errorMessage(cause))
       reload()
@@ -152,8 +154,7 @@ export function SessionRecommendations({ session,compact=false }: { session: Wor
           </ol>}
           {goal.seconds !== undefined && <p className="data-description">{exercise.base.workSets} подх. по {goal.seconds} с</p>}
         </div>
-        {suggested && <p className="data-description">{recommendation.reason} <strong>Ожидает подтверждения.</strong></p>}
-        {(localEstimate || manualEstimate) && <p className="data-description">{recommendation.reason}</p>}
+        {suggested && <p className="data-description"><strong>Ожидает подтверждения.</strong></p>}
         {planned && <div className="analytics-next-goal">
           <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
           <strong>{loadLabel(planned.load, exercise.base)} · {planned.count} подх.</strong>

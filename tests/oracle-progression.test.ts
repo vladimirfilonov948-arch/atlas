@@ -214,5 +214,8 @@ it('P12/P13: абсолютная цель применяется один ра�
     const begun = await repo.startSession(workout.id, new Date(next.date + 'T12:00:00').getTime(), true, next.date, next.id)
     expect(begun.exercises[0]?.sets.map((set) => set.target)).toMatchObject(
       Array.from({ length: 3 }, () => ({ weight: 9, goalReps: 12 })))
+    await expect(repo.savePlanned({ date: period, templateId: workout.id }, undefined, { requireIdle: true }))
+      .rejects.toThrow('Завершите текущую тренировку')
+    expect(await db.planned.count()).toBe(3)
   } finally { await db.delete() }
 })

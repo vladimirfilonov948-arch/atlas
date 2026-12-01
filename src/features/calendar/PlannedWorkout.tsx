@@ -48,14 +48,14 @@ function planInfo(template: WorkoutTemplate, session: WorkoutSession) {
   }
 }
 
-export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
-  plan?: Planned | undefined; date: string; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
+export function PlanForm({ plan: currentPlan, date, initialTemplateId, requireIdle, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
+  plan?: Planned | undefined; date: string; initialTemplateId?: string | undefined; requireIdle?: boolean; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
   exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean) => void; onSaved: () => void; onClose: () => void
 }) {
   const [plan] = useState(currentPlan)
   const [templates] = useState(currentTemplates)
   const [day, setDay] = useState(plan?.date ?? date)
-  const [templateId, setTemplate] = useState(plan?.templateId ?? '')
+  const [templateId, setTemplate] = useState(plan?.templateId ?? initialTemplateId ?? '')
   const [positions, setPositions] = useState(plan?.positions)
   const [extras, setExtras] = useState(plan?.extras ?? [])
   const [order, setOrder] = useState(plan?.overrides?.order)
@@ -86,7 +86,7 @@ export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTem
   const initial = template && plannedStages(template, templateId === plan?.templateId ? plan?.overrides : undefined)
   const originalPrescriptions = new Map(templateId === plan?.templateId
     ? plan?.overrides?.prescriptions?.map((entry) => [entry.key, entry]) : undefined)
-  const dirty = fieldsChanged || day !== (plan?.date ?? date) || templateId !== (plan?.templateId ?? '') ||
+  const dirty = fieldsChanged || day !== (plan?.date ?? date) || templateId !== (plan?.templateId ?? initialTemplateId ?? '') ||
     JSON.stringify(draftPositions) !== JSON.stringify(originalPositions) ||
     JSON.stringify(extras) !== JSON.stringify(plan?.extras ?? []) || order !== plan?.overrides?.order ||
     pickedExtra !== '' || allowSameDay || shiftFuture
@@ -137,7 +137,7 @@ export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTem
       lock.current = true
       setBusy(true)
       if (save) {
-        await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template })
+        await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template, ...(requireIdle ? { requireIdle } : {}) })
         onSaved()
       } else setPreview(await atlasRepository.previewPlannedDraft(input, plan))
     } catch (cause) { setError(errorMessage(cause)) }
@@ -259,8 +259,8 @@ function PreviewContents({ session }: { session: WorkoutSession }) {
   </div>
 }
 
-export function PlannedCard({ plan, template, onEdit, onChanged, compact = false, assistant = false, exercises = [], cycle, onMoved }: {
-  plan: Planned; template: WorkoutTemplate | undefined; onEdit?: () => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
+export function PlannedCard({ plan, template, onEdit, onChanged, compact = false, assistant = false, readOnly = false, exercises = [], cycle, onMoved }: {
+  plan: Planned; template: WorkoutTemplate | undefined; onEdit?: () => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; readOnly?: boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
 }) {
   const [action, setAction] = useState<'skipped' | 'cancelled' | 'delete'>()
   const [busy, setBusy] = useState(false)
@@ -284,7 +284,7 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
         {!assistant && info && <p className="data-description">{info.items} упр. · {info.workSets} раб. подх.</p>}
         <p className="atlas-status" data-status={plan.status}>{plannedStatuses[plan.status]}</p>
       </div>
-      {onChanged && !plan.sessionId && <details className="atlas-card-menu">
+      {!readOnly && onChanged && !plan.sessionId && <details className="atlas-card-menu">
         <summary aria-label="Действия с тренировкой"><MoreHorizontal size={20} aria-hidden="true" /></summary>
         <div>
           {plan.status === 'planned' && <>
@@ -304,13 +304,13 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
     </div>}
     {assistant && info && <p className="data-description">{info.stages.map(s => phases[s]).join(' · ')}</p>}
     {plan.status === 'planned' && <>
-      {!onChanged && <div className="atlas-split-actions">
+      {!readOnly && !onChanged && <div className="atlas-split-actions">
         <button className="data-button" type="button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>
         <Link className="data-button" to={calendarPath(plan.date, plan.id)}>Изменить занятие</Link>
       </div>}
-      {template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
+      {!readOnly && (template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
         to={'/workouts?weights=' + encodeURIComponent(template.id)}>Указать стартовые веса</Link> :
-        onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />}
+        onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />)}
       {assistant && <button type="button" className="data-button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Состав тренировки</button>}
       {showProgram && (template?.pendingWeights?.length ? <ul className="workout-facts">
         {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>{exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} подхода · вес уточняется</li>)}

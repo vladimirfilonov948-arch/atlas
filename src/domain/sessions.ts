@@ -238,9 +238,7 @@ export function changeExercisePlan(
     .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: targetFor(adjusted, 'work') } : set)
   for (let index = pending.length; index < remaining; index += 1) sets.push(newSet(adjusted, 'work', nextId()))
   return { ...exercise, adjusted, sets,
-    ...('baseWeight' in adjusted && (exercise.workingWeight !== undefined ||
-      'baseWeight' in exercise.adjusted && adjusted.baseWeight !== exercise.adjusted.baseWeight)
-      ? { workingWeight: adjusted.baseWeight } : {}) }
+    ...('baseWeight' in adjusted && exercise.workingWeight !== undefined ? { workingWeight: adjusted.baseWeight } : {}) }
 }
 
 export function removeExercise(session: WorkoutSession, id: string): WorkoutSession {
