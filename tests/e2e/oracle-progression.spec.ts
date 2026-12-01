@@ -212,3 +212,47 @@ test('P20: аналитика показывает один факт и стро
   const profile = page.getByRole('region', { name: 'Тренировочный профиль' })
   await expect(profile.locator('.profile-breakdown').first().locator('li').last()).toHaveCSS('border-bottom-width', '0px')
 })
+
+test('P14/P16: первое состояние следующего упражнения отделено от прошлого факта, замена сохраняет историю', async ({ page }) => {
+  const first = { ...exercise, prescription: { ...prescription, workSets: 1 } }
+  const spare = { ...plank, id: 'oracle-personal-plank', name: 'Моя боковая планка' }
+  const two = { ...program, items: [
+    { ...program.items[0]!, prescription: first.prescription },
+    { id: 'second-position', exerciseId: plank.id, prescription: plank.prescription },
+  ] }
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'atlas.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({
+      settings: {}, exercises: [first, plank, spare], templates: [two],
+    }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  await guide.getByRole('button', { name: 'Начать подход' }).click()
+  await guide.getByRole('button', { name: 'Закончить подход' }).click()
+  await guide.getByRole('button', { name: '15 повторений', exact: true }).click()
+  await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
+  await guide.getByRole('button', { name: 'Следующее упражнение · Планка' }).click()
+  const current = guide.locator('.guide-sets [aria-current="step"]')
+  await expect(current).toHaveAttribute('aria-label', 'Рабочий подход 1, запланирован')
+  await guide.getByRole('button', { name: 'Предыдущий подход' }).click()
+  const editor = guide.getByRole('region', { name: 'Исправление подхода' })
+  await expect(editor).toContainText('8 кг на гантель · 15 повт.')
+  await expect(current).toHaveAttribute('aria-label', 'Рабочий подход 1, запланирован')
+  await editor.getByRole('button', { name: 'Отмена', exact: true }).click()
+
+  await guide.getByText('Настроить занятие', { exact: true }).click()
+  await guide.getByLabel('Упражнение из моей библиотеки').selectOption(spare.id)
+  await guide.getByRole('button', { name: 'Заменить текущее' }).click()
+  await page.getByRole('dialog', { name: 'Заменить упражнение?' }).getByRole('button', { name: 'Заменить', exact: true }).click()
+  await expect(guide.getByRole('button', { name: 'Изменить план · ' + spare.name })).toBeVisible()
+  await guide.getByRole('button', { name: 'Убрать упражнение из занятия' }).click()
+  await page.getByRole('dialog', { name: 'Убрать упражнение?' }).getByRole('button', { name: 'Убрать', exact: true }).click()
+  await expect(guide.getByRole('button', { name: 'Изменить план · ' + spare.name })).toHaveCount(0)
+  await expect(page.locator('.training-side')).toContainText(first.name)
+  await expect(page.locator('.training-side')).not.toContainText(spare.name)
+})
