@@ -119,6 +119,10 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
   const goals = linked ? strict.current.reps ?? [] :
     Array.from({ length: Math.min(50, required) }, (_, index) => strict.current.reps?.[index] ?? base.minReps)
   const weighted = 'baseWeight' in base
+  const linearGoals = weighted && base.progression === 'linear' ? goals.map((goal, index) => {
+    const target = rows[index]?.target
+    return Math.min(base.maxReps, Math.max(base.minReps, target?.goalReps ?? target?.minReps ?? goal))
+  }) : undefined
   const workingWeight = done[0]?.actual?.weight
   if (weighted && done.some(({ actual }) => actual?.weight === undefined)) {
     return result('insufficient', 'Вес указан не во всех подходах. Проверьте факты и задайте цель вручную.')
@@ -137,7 +141,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     const weight = Math.min(2000, Math.max(0, Math.round((base.baseWeight + rounded * base.weightStep) * 1e9) / 1e9))
     return result(manual ? 'manual' : 'reps', explanation + 'Смешанные веса. Тоннаж обязательных подходов разделён на число повторений. ' +
       'Оценка округлена к более лёгкой нагрузке по настроенному шагу и требует ручного подтверждения.',
-      { ...strict.current, weight, reps: goals.map(() => base.minReps) })
+      { ...strict.current, weight, reps: linearGoals ?? goals.map(() => base.minReps) })
   }
 
   const observed = { ...strict.current, ...(weighted && workingWeight !== undefined ? { weight: workingWeight } : {}) }
@@ -148,7 +152,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     const raw = workingWeight + (base.kind === 'assisted' ? -base.weightStep : base.weightStep)
     const weight = Math.min(2000, Math.max(0, Math.round(raw * 1e9) / 1e9))
     if (weight !== workingWeight) {
-      const proposed = { ...observed, weight, reps: goals.map(() => base.minReps) }
+      const proposed = { ...observed, weight, reps: linearGoals ?? goals.map(() => base.minReps) }
       return result('increase', explanation + 'Цель достигнута на подтверждённом рабочем весе.' + confirmation, proposed,
         !!session.flow && policy.autoWeight === true && !changedWeight && samePlan &&
           strict.kind === 'increase' && strict.proposed.weight === weight)
@@ -156,7 +160,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
   }
 
   const advancedStrictReps = !session.flow && samePlan && !changedWeight && strict.kind === 'reps' ? strict.proposed.reps : undefined
-  const reps = advancedStrictReps ?? goals.map((goal, index) => {
+  const reps = linearGoals ?? advancedStrictReps ?? goals.map((goal, index) => {
     const amount = rows[index]?.amount
     return amount === undefined ? goal : Math.min(base.maxReps, Math.max(base.minReps, goal, amount))
   })
