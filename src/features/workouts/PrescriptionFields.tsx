@@ -87,12 +87,12 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       <NumberField name="rir" label="Целевой RIR" min={0} max={10} value={repetitions?.rir ?? (initialMethod ? methods[initialMethod].targetRir : 2)} />
     </>}
     {weighted && <>
-      <Field label="Единица веса"><Choices name="unit" options={weightUnits} value={unit}
-        onChange={(event) => setUnit(event.currentTarget.value as keyof typeof weightUnits)} /></Field>
       {assisted || fixed
         ? <input type="hidden" name="weightBasis" value={effectiveBasis} />
         : <Field label="Способ учёта веса"><Choices name="weightBasis" options={weightBases} value={basis}
           onChange={(event) => setBasis(event.currentTarget.value as keyof typeof weightBases)} /></Field>}
+      <Field label="Единица веса"><Choices name="unit" options={weightUnits} value={unit}
+        onChange={(event) => setUnit(event.currentTarget.value as keyof typeof weightUnits)} /></Field>
       <NumberField key={context} name="weightStep" label={assisted ? 'Шаг изменения противовеса' : 'Шаг увеличения веса'}
         min={0.001} max={500} step="any" value={unchanged ? weight.weightStep : value ? undefined : 2.5} />
     </>}
@@ -148,7 +148,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
     </div>
     {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
       <summary>Расширенные настройки</summary>
-      <div className="atlas-fields">{advanced}</div>
+      <div className="prescription-options">{advanced}</div>
     </details> : advanced}
   </div>
 }

@@ -10,7 +10,7 @@ import { workoutDate } from '../../domain/sessions'
 import { useState } from 'react'
 import { MoveDown, MoveUp, Settings2 } from 'lucide-react'
 import { newRecordId } from '../../data/repository'
-import { addSessionSet, changeStageLength, finishExerciseNow, gentleLoad, remainingTraining, removePendingSet } from '../../domain/sessionChanges'
+import { addSessionSet, changeStageLength, finishExerciseNow, gentleLoad, remainingTraining, removePendingSet, withWorkCount } from '../../domain/sessionChanges'
 import { removeExercise, sessionDuration, snapshotExercise, updateExercise } from '../../domain/sessions'
 import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
 import { moveWorkoutItem } from '../../domain/workouts'
@@ -95,7 +95,8 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         <button className="data-button" type="button" disabled={blocked || (undo.added ? !current.sets.some(s => s.id === undo.row.id && removableSet(session,s)) : current.sets.length >= 120)} onClick={() => {
           change(latest => undo.added ? removePendingSet(latest,current.id,undo.row.id,false,Date.now()) : updateExercise(latest,current.id,e => {
             if (e.sets.some(s => s.id === undo.row.id) || e.sets.length >= 120) return e
-            const sets = [...e.sets]; sets.splice(undo.index,0,undo.row); return {...e,sets}
+            const sets = [...e.sets]; sets.splice(undo.index,0,undo.row)
+            return undo.row.kind === 'work' ? withWorkCount(e, sets) : { ...e, sets }
           })); setUndo(undefined)
         }}>Отменить</button></div>}
       <button className="data-button" type="button" onClick={closeCounts}>Готово</button>
@@ -125,7 +126,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
           <div className="data-actions">
             <button className="data-button" type="button" onClick={() => change((latest) => removePendingSet(latest, current.id, set.id, true, Date.now()))}>Пропустить подход</button>
             {!flow?.setRun && !Object.values(set.draft).some(Boolean) && <button className="data-button" type="button" onClick={() => change((latest) => removePendingSet(latest, current.id, set.id, false, Date.now()))}>Убрать подход</button>}
-            <button className="data-button" type="button" onClick={() => change((latest) => finishExerciseNow(latest, current.id, Date.now()))}>Завершить упражнение досрочно</button>
+            <button className="data-button" type="button" onClick={() => change((latest) => finishExerciseNow(latest, current.id, Date.now(), true))}>Завершить упражнение досрочно</button>
           </div>
         </>}
         {(phase === 'strength' || phase === 'warmup') && !flow?.setRun && <>

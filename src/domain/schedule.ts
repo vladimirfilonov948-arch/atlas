@@ -41,7 +41,7 @@ export interface PlannedWorkout {
 
 export interface PlannedOverrides {
   order?: string[]
-  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[] }[]
+  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[]; carryWorkSets?: true }[]
   warmup?: WarmupItem[]
   cardio?: CardioPlan | null
   cooldown?: WarmupItem[]
@@ -76,7 +76,8 @@ function parseOverrides(value: unknown): PlannedOverrides | undefined {
       throw new Error('Проверьте цели повторений для рабочих подходов.')
     }
     return { key: key(entry.key), exerciseId: string(entry.exerciseId, 'Упражнение', 100), value,
-      ...(Array.isArray(entry.reps) ? { reps: [...entry.reps] as number[] } : {}) }
+      ...(Array.isArray(entry.reps) ? { reps: [...entry.reps] as number[] } : {}),
+      ...(entry.carryWorkSets === true ? { carryWorkSets: true as const } : {}) }
   }, (entry) => entry.key)
   const overrides: PlannedOverrides = {
     ...(row.order !== undefined ? { order: unique(row.order, key, (id) => id) } : {}),

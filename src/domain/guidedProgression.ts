@@ -1,6 +1,6 @@
 import { activeWorkWeight } from './sessionChanges'
 import { workoutDate } from './sessions'
-import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, progressionEvidence, targetsEqual } from './progression'
+import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, progressionEvidence, revisedWorkSets, targetsEqual } from './progression'
 import type { Recommendation } from './progression'
 import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
 
@@ -10,8 +10,7 @@ const sameWeight = (left: number | undefined, right: number | undefined) =>
 const goalAmount = (target: SetTarget, timed: boolean) =>
   (timed ? target.seconds : target.goalReps ?? target.minReps) ?? 0
 
-export function exercisePerformance(exercise: SessionExercise) {
-  const required = exercise.origin?.required ?? exercise.sets.filter((set) => set.kind === 'work')
+export function exercisePerformance(exercise: SessionExercise, required = exercise.origin?.required ?? exercise.sets.filter((set) => set.kind === 'work')) {
   const timed = exercise.base.kind === 'timed'
   const sets = new Map(exercise.sets.map((set) => [set.id, set]))
   const rows = required.map(({ id, target }) => {
@@ -44,7 +43,19 @@ export function exercisePerformance(exercise: SessionExercise) {
     delta: actual - plan, percent: comparable && plan ? Math.round((actual - plan) / plan * 1000) / 10 : null }
 }
 
-export function forecastProgression(session: WorkoutSession, exercise: SessionExercise) {
+export function forecastProgression(session: WorkoutSession, original: SessionExercise) {
+  const work = original.sets.filter(({ kind }) => kind === 'work')
+  const completedWork = original.finishedEarly ? work.filter(({ status }) => status === 'done') : []
+  const early = completedWork.length > 0 && completedWork.length <= 50 && completedWork.length < work.length &&
+    work.every(({ status }) => status !== 'pending')
+  const workSets = early ? completedWork.length : revisedWorkSets(original)
+  const exercise = workSets === undefined ? original : {
+    ...original,
+    base: { ...original.base, workSets },
+    ...(original.origin ? { origin: { ...original.origin, required: early ? completedWork : work } }
+      : early ? { sets: completedWork } : {}),
+  }
+  const originalPerformance = exercisePerformance(original)
   // The strict evaluator remains the gate for automatic increases. The forecast
   // can use confirmed evidence even when a session's load differs from its origin.
   const strict = evaluateProgression({ ...session, endedAt: session.endedAt ?? session.startedAt }, exercise)
@@ -56,7 +67,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
   const policy = exercise.origin?.policy ?? defaultPolicy
   const partial = session.endedAt === null && completed < required
   const sourceNotice = linked ? '' : ' Ориентир для упражнения этого занятия. Перенос цели доступен в итогах тренировки.'
-  const evidence = { sessionId: session.id, revision: session.revision, signature: progressionEvidence(exercise) }
+  const evidence = { sessionId: session.id, revision: session.revision, signature: progressionEvidence(original) }
   const done = rows.filter(({ amount }) => amount !== undefined)
   const limited = done.some(({ actual }) => !actual?.technique || (!timed && actual.rir === undefined))
 
@@ -69,11 +80,17 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     kind: Recommendation['kind'], reason: string, proposed = strict.current, canAutoApply = false,
     status: 'insufficient' | 'interim' | 'final' | 'limited' = kind === 'insufficient' ? 'insufficient' : kind === 'warning' ? 'limited' : partial ? 'interim' : 'final',
   ) {
+    const transfersCount = workSets !== undefined && status !== 'limited' && status !== 'insufficient' && kind !== 'warning'
     const recommendation: Recommendation = {
-      ...strict, kind, reason: reason + (linked || status === 'insufficient' || status === 'limited' ? '' : sourceNotice), proposed,
+      ...strict, kind: transfersCount && kind === 'hold' ? 'reps' : kind,
+      reason: (early ? `Досрочное завершение. Выполнено ${completedWork.length} из ${work.length} рабочих подходов. ` : '') +
+        reason + (transfersCount ? ' Цель переносится только после подтверждения.' : '') +
+        (linked || status === 'insufficient' || status === 'limited' ? '' : sourceNotice),
+      proposed: transfersCount ? { ...proposed, workSets } : proposed,
       confidence: limited || partial || status === 'insufficient' || status === 'limited' ? 'предварительная' : 'подтверждённая',
     }
-    return { recommendation, performance, status, evidence, canAutoApply: linked && !partial && canAutoApply,
+    return { recommendation, performance: early ? exercisePerformance(original, work) : performance, originalPerformance, early, status, evidence,
+      canAutoApply: workSets === undefined && linked && !partial && canAutoApply,
       mixedCalculation: mixedTonnage === undefined || kind !== 'reps' && kind !== 'manual' ? undefined :
         { tonnage: mixedTonnage, reps: performance.actual, average: mixedTonnage / performance.actual } }
   }

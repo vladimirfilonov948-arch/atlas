@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createBackup } from '../src/data/backup'
-import { fixture, at, longExercise, program } from './fixture'
+import { fixture, at, exercises, longExercise, program } from './fixture'
 
 const output = process.env.ATLAS_AUDIT_EVIDENCE ?? 'audit-results/evidence'
 mkdirSync(output, { recursive: true })
@@ -85,6 +85,32 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await page.screenshot({ path: `${output}/d151-position-closed-${width}-${theme}.png`, animations: 'disabled' })
     await weight.fill('44.375')
     await position.getByText('Расширенные настройки', { exact: true }).click()
+    const warmups = position.getByLabel('Разминочные подходы', { exact: true })
+    const initialWarmups = await warmups.inputValue()
+    await warmups.fill('2')
+    const advanced = position.locator('.prescription-options')
+    const advancedBoxes = await advanced.evaluate((grid) => {
+      const bounds = grid.getBoundingClientRect()
+      const fields = Array.from(grid.querySelectorAll('input:not([type=hidden]), select'), (node) => {
+        const cell = node.closest('.atlas-field, .prescription-row')!
+        const box = cell.getBoundingClientRect()
+        const field = node.getBoundingClientRect()
+        return { name: (node as HTMLInputElement).name, left: box.left, right: box.right, height: field.height,
+          top: field.top, centerDelta: Math.abs((field.left + field.right - box.left - box.right) / 2) }
+      })
+      const field = (name: string) => fields.find((entry) => entry.name === name)!
+      const pairs = [['warmupSets', 'warmupSetSeconds'], ['secondsPerRep', 'rir'], ['unit', 'weightStep']]
+      return { width: bounds.width, fields, pairs: pairs.map(([a, b]) => ({
+        gap: field(b!).left - field(a!).right, topDelta: Math.abs(field(a!).top - field(b!).top),
+      })), overflow: grid.scrollWidth - grid.clientWidth }
+    })
+    expect(advancedBoxes.fields.every(({ height, centerDelta }) => height >= 44 && centerDelta <= 1)).toBe(true)
+    expect(advancedBoxes.pairs.every(({ gap, topDelta }) => Math.abs(gap - 8) <= 1 && topDelta <= 1)).toBe(true)
+    expect(advancedBoxes.overflow).toBe(0)
+    report({ id: 'advanced-matrix', width, theme, advancedBoxes })
+    await advanced.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+    await page.screenshot({ path: `${output}/d151-advanced-${width}-${theme}.png`, animations: 'disabled' })
+    await warmups.fill(initialWarmups)
     const actions = position.locator('[data-position-navigation]')
     const positionBoxes = await actions.evaluate(node => {
       const [save, back] = Array.from(node.querySelectorAll('button'), button => button.getBoundingClientRect())
@@ -115,8 +141,21 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     const templatePosition = template.getByRole('button', { name: '1. ' + longExercise, exact: true })
     await templatePosition.locator('.plan-position-metrics').click()
     await expect(position.getByText('Параметры позиции в шаблоне', { exact: true })).toBeVisible()
+    await position.getByText('Расширенные настройки', { exact: true }).click()
+    await expect(position.getByLabel('Способ учёта веса')).toBeVisible()
     await position.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(templatePosition).toBeFocused()
+
+    for (const [index, proof] of [[3, 'Целевой RIR'], [4, 'Шаг увеличения времени, с']] as const) {
+      const name = exercises[index]!.name
+      await template.getByRole('button', { name: `${index + 1}. ${name}`, exact: true }).click()
+      const editor = page.getByRole('dialog', { name, exact: true })
+      await editor.getByText('Расширенные настройки', { exact: true }).click()
+      await expect(editor.getByLabel(proof, { exact: true })).toBeVisible()
+      await expect(editor.getByLabel('Единица веса')).toHaveCount(0)
+      expect(await editor.locator('.prescription-options').evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+      await editor.getByRole('button', { name: 'Отмена', exact: true }).click()
+    }
 
     await page.goto('/dashboard')
     const strength = page.locator('[data-widget=strength]')

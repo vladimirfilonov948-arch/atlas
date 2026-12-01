@@ -13,6 +13,7 @@ export interface ProgressionPolicy {
 export const defaultPolicy: ProgressionPolicy = { allowMedium: false, minSeconds: 1, maxSeconds: 3600 }
 
 export interface ProgressionLoad {
+  workSets?: number
   weight?: number
   unit?: keyof typeof weightUnits
   weightBasis?: keyof typeof weightBases
@@ -118,7 +119,10 @@ export function parsePolicy(value: unknown): ProgressionPolicy {
     ...(input.autoWeight !== undefined ? { autoWeight: input.autoWeight } : {}) }
 }
 
-export function applyLoad(plan: Prescription, load: ProgressionLoad, policy: ProgressionPolicy) {
+export function applyLoad(original: Prescription, load: ProgressionLoad, policy: ProgressionPolicy) {
+  const plan = load.workSets === undefined ? original : {
+    ...original, workSets: number(load.workSets, 'Рабочие подходы', 1, 50, true),
+  }
   if (plan.kind === 'timed') {
     return { plan: { ...plan, durationSeconds: number(load.seconds, 'Длительность', policy.minSeconds, policy.maxSeconds, true) } }
   }
@@ -158,15 +162,24 @@ function targetSignature(target: SetTarget) {
   return [target.weight, target.minReps, target.maxReps, target.seconds, target.rir, target.goalReps]
 }
 
-// Exclude drafts and notes. Additional sets contribute only a confirmed pain flag.
+export function revisedWorkSets(exercise: SessionExercise) {
+  const original = exercise.origin?.required.length ?? exercise.base.workSets
+  const actual = exercise.sets.filter(({ kind }) => kind === 'work').length
+  const count = exercise.adjusted.workSets
+  return count !== original && count === actual ? count : undefined
+}
+
+// Drafts and notes do not affect a confirmed result. A deliberate count change includes the current plan in its evidence.
 export function progressionEvidence(exercise: SessionExercise) {
   const pain = exercise.sets.some((set) => set.kind === 'work' && set.status === 'done' && set.actual?.pain)
-  return JSON.stringify([exercise.skipped, pain, exercise.origin?.required.map(({ id, target }) => {
+  const count = revisedWorkSets(exercise)
+  const required = count === undefined && !exercise.finishedEarly ? exercise.origin?.required : exercise.sets.filter(({ kind }) => kind === 'work')
+  return JSON.stringify([exercise.skipped, pain, required?.map(({ id, target }) => {
     const set = exercise.sets.find((item) => item.id === id)
     const value = set?.actual
     return [id, targetSignature(target), set?.status, set && targetSignature(set.target), value?.weight, value?.reps, value?.seconds,
       value?.rir, value?.technique, value?.pain]
-  })])
+  }), ...(count === undefined ? [] : [count]), ...(exercise.finishedEarly ? ['early'] : [])])
 }
 
 export function evaluateProgression(

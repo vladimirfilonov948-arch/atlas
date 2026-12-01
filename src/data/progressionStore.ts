@@ -80,7 +80,7 @@ export class ProgressionStore {
   async recordExerciseTransfer(session: WorkoutSession, exercise: SessionExercise, template: WorkoutTemplate,
     item: WorkoutItem, reps: number[] | undefined, scope: 'next' | 'program') {
     if (scope === 'program') await this.setState(template.id, item, defaultPolicy, reps)
-    await this.addHistory(template, item, baseLoad(exercise.base), baseLoad(item.prescription, reps),
+    await this.addHistory(template, item, baseLoad(exercise.base), { ...baseLoad(item.prescription, reps), ...(item.prescription.workSets !== exercise.base.workSets ? { workSets: item.prescription.workSets } : {}) },
       scope === 'next' ? 'Цель перенесена в следующее занятие.' : 'Упражнение с целью добавлено в программу.',
       'recommendation', session.id)
   }
@@ -172,7 +172,10 @@ export class ProgressionStore {
       const recommendation = row.status === 'pending' && available && !row.needsReview &&
         progressionEvidence(exercise) === row.evidence ? completionRecommendation(session, exercise) : row.recommendation
       return { exerciseId: exercise.id, recommendation, record: row, available, previous,
-        target: item && item.exerciseId === exercise.exerciseId ? baseLoad(item.prescription, state?.reps) : undefined }
+        target: item && item.exerciseId === exercise.exerciseId ? {
+          ...baseLoad(item.prescription, state?.reps),
+          ...(row.applied?.workSets !== undefined ? { workSets: item.prescription.workSets } : {}),
+        } : undefined }
     }))
   }
 
@@ -222,14 +225,22 @@ export class ProgressionStore {
       const before = baseLoad(item.prescription, state?.reps)
       let applied: ReturnType<typeof applyLoad>
       try {
-        applied = applyLoad(item.prescription, decision.override ?? recommendation.proposed, policy)
+        let load = recommendation.proposed
+        if (decision.override) {
+          const { workSets: _manualCount, ...manual } = decision.override
+          load = { ...manual, ...(load.workSets === undefined ? {} : { workSets: load.workSets }) }
+        }
+        applied = applyLoad(item.prescription, load, policy)
       } catch (cause) {
         throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
       }
       const updated = { ...item, prescription: applied.plan }
       await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === item.id ? updated : entry) })
       const generation = await this.setState(template.id, updated, policy, applied.reps)
-      const acceptedLoad = baseLoad(applied.plan, applied.reps)
+      const acceptedLoad = {
+        ...baseLoad(applied.plan, applied.reps),
+        ...(applied.plan.workSets !== item.prescription.workSets ? { workSets: applied.plan.workSets } : {}),
+      }
       await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: acceptedLoad, ...(automatic ? { auto: generation } : {}) })
       await this.markPosition(template.id, item.id)
       await this.addHistory(template, item, before, acceptedLoad,

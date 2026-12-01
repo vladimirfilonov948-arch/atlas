@@ -55,6 +55,44 @@
 .prescription-basic { display: contents; }
 .prescription-kind { grid-column: 1 / -1; }
 .prescription-advanced { border-top: 1px solid var(--edge); }
+.prescription-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.prescription-options > :is(.atlas-field, .prescription-row) {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-content: stretch;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--space-8);
+  background: var(--canvas);
+}
+.prescription-options > :has([name="progression"], [name="weightBasis"]:not([type="hidden"]), [name="durationStep"]),
+.prescription-options:not(:has([name="warmupSetSeconds"])) > :has([name="warmupSets"]) {
+  grid-column: 1 / -1;
+}
+.prescription-options :is(.atlas-field > span, .prescription-row > label) {
+  align-self: center;
+  margin: 0;
+  font-size: var(--text-caption);
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.prescription-options :is(input:not([type="hidden"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  margin: 0;
+  text-align: center;
+}
+.prescription-options select { text-align-last: center; }
 .workout-stage .workout-add { justify-self: start; }
 @media (max-width: 600px) {
   .exercise-picker { inset: auto 0 0; width: 100%; max-width: 100%; max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top))); margin: 0; border-radius: 16px 16px 0 0; } }

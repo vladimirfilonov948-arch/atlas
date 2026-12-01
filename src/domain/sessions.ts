@@ -64,6 +64,7 @@ export interface SessionExercise {
   adjusted: Prescription
   beforeGentle?: {weight?:number; rest:number; sets:SessionSet[]; removed:string[]}
   workingWeight?: number
+  finishedEarly?: true
   skipped: boolean
   sets: SessionSet[]
 }
@@ -279,12 +280,13 @@ export function sessionDuration(session: WorkoutSession, now: number): number {
   return Math.max(0, (session.endedAt ?? session.pausedAt ?? now) - session.startedAt - session.pausedMs)
 }
 
-export function finishSession(session: WorkoutSession, now: number): WorkoutSession {
+export function finishSession(session: WorkoutSession, now: number, forecastCompleted = false): WorkoutSession {
   const { activeKey: _activeKey, ...resumed } = resumeSession(session, now)
   const early = resumed.exercises.some((exercise) => !exercise.skipped && exercise.sets.some((set) => set.status === 'pending'))
   return { ...resumed, endedAt: now, rest: null, early,
     ...(resumed.flow ? { flow: closeFlow(resumed.flow, sessionDuration(resumed, now)) } : {}), exercises: resumed.exercises.map((exercise) => ({
-    ...exercise, sets: exercise.sets.map((set) => set.status === 'pending' ? clearSetResult(set, 'skipped', now) : set),
+    ...exercise, ...(forecastCompleted && exercise.sets.some(({ kind, status }) => kind === 'work' && status === 'pending') ? { finishedEarly: true as const } : {}),
+    sets: exercise.sets.map((set) => set.status === 'pending' ? clearSetResult(set, 'skipped', now) : set),
   })) }
 }
 

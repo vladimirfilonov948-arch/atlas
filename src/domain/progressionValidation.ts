@@ -28,6 +28,7 @@ export function parseProgressionLoad(value: unknown): ProgressionLoad {
     ...(row.weightBasis !== undefined ? { weightBasis: option(row.weightBasis, weightBases, 'Способ учёта веса') } : {}),
     ...(row.seconds !== undefined ? { seconds: number(row.seconds, 'Длительность', 1, 3600, true) } : {}),
     ...(row.reps !== undefined ? { reps: reps(row.reps) } : {}),
+    ...(row.workSets !== undefined ? { workSets: number(row.workSets, 'Рабочие подходы', 1, 50, true) } : {}),
   }
 }
 

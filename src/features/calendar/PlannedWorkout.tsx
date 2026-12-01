@@ -145,7 +145,10 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       const reps = value.kind !== 'timed' && goals?.length === value.workSets &&
         goals.every((rep) => rep >= value.minReps && rep <= value.maxReps) ? goals : undefined
       if (reps || JSON.stringify(value) !== JSON.stringify(baseline)) {
-        prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}) })
+        const carryWorkSets = position && baseline && value.workSets !== baseline.workSets &&
+          (edit || (original?.exerciseId === exerciseId && original.carryWorkSets))
+        prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}),
+          ...(carryWorkSets ? { carryWorkSets: true as const } : {}) })
       }
     }
     if (prescriptions.length) overrides.prescriptions = prescriptions

@@ -239,9 +239,9 @@ test('стартовые веса отделены от прогрессии, н
   await card.getByText('Состав шаблона', { exact: true }).click()
   await card.getByText('Прогрессия позиций', { exact: true }).click()
   await card.getByRole('button', { name: 'Указать стартовые веса' }).click()
-  await capture(page, 'B-weights-320-dark', ['.workout-facts li', '.workout-card .workout-disclosure', '.starter-weights', '.starter-weights summary'])
+  await capture(page, 'B-weights-320-dark', ['.workout-facts li', '.plan-position-list li', '.workout-card .workout-disclosure', '.starter-weights', '.starter-weights summary'])
   if (!baseline) {
-    await expect(card.locator('.workout-facts li')).toHaveText([/^1\. Планка/, /^2\. Жим/])
+    await expect(card.locator('.plan-position-list .plan-position-tile > strong')).toHaveText([/^1\. Планка/, /^2\. Жим/])
     expect(await gap(card.locator('.workout-disclosure').last(), card.locator('.starter-weights'))).toBeCloseTo(8, 0)
   }
 })

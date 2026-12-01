@@ -25,7 +25,7 @@ import { dayNumber, dayString, isDate, todayDate } from '../domain/dates'
 import { canRun, generateSchedule, nextPlanned, parsePlanned, parseSchedule, plannedCatalogExercise, plannedComposition, plannedExtraKey, plannedStages, suggestedWorkout, plannedPositionKey } from '../domain/schedule'
 import type { CycleSchedule, PlannedInput, PlannedWorkout } from '../domain/schedule'
 import { presentPhases } from '../domain/workoutStages'
-import { createSession, weekAtDate, workoutDate } from '../domain/sessions'
+import { adjustPrescription, createSession, newSet, weekAtDate, workoutDate } from '../domain/sessions'
 import type { WorkoutSession } from '../domain/sessions'
 import { parseWorkoutSession } from '../domain/sessionValidation'
 import { parseExerciseDraft, parsePrescription, parseWorkoutDraft } from '../domain/workouts'
@@ -1101,7 +1101,9 @@ export class AtlasRepository {
       const baseline = position?.prescription ?? exercise.prescription
       const prescription = override?.kind === baseline.kind ? override : baseline
       const reps = override === prescription ? entry?.reps : undefined
-      return [{ item: { id, exerciseId, prescription }, exercise, position, baseline, reps, local: !position || prescription !== baseline }]
+      const countOnly = position && entry?.carryWorkSets && !reps && prescription.workSets !== baseline.workSets &&
+        JSON.stringify({ ...prescription, workSets: baseline.workSets }) === JSON.stringify(baseline)
+      return [{ item: { id, exerciseId, prescription }, exercise, position, baseline, reps, countOnly, local: !position || prescription !== baseline }]
     })
     const stages = plannedStages(template, plan?.overrides)
     const phases = presentPhases(stages, !!resolved.length)
@@ -1118,11 +1120,32 @@ export class AtlasRepository {
         .concat(projection?.state && inherited.has(projection.positionId) ? [projection.state] : [], localGoals),
       guided || (!resolved.length && phases.length > 0), date)
     session.exercises = session.exercises.map((exercise, index) => {
-      const { item, local, position, baseline } = resolved[index]!
+      const { item, local, position, baseline, countOnly } = resolved[index]!
       const trial = position && plan?.trialWeights?.positions.find(({ id }) => id === position.id)
       const adjusted = trial && 'baseWeight' in item.prescription && 'baseWeight' in baseline &&
         item.prescription.baseWeight === baseline.baseWeight && item.prescription.unit === baseline.unit
         ? withWorkingWeight(exercise, trial.weight) : exercise
+      if (countOnly && adjusted.origin) {
+        const state = states.find((row) => row.positionId === item.id && row.exerciseId === item.exerciseId &&
+          row.basis === progressionBasis(baseline))
+        const originalPlan = adjustPrescription(baseline, session.week)
+        const originalSets = adjusted.origin.required
+        const required = Array.from({ length: originalPlan.workSets }, (_, index) => {
+          const { id, target } = originalSets[index] ?? newSet(originalPlan, 'work', newRecordId())
+          const goalReps = state?.reps?.[index]
+          return { id, target: goalReps === undefined ? target : { ...target, goalReps } }
+        })
+        const originalTargets = new Map(required.map(({ id, target }) => [id, target.goalReps]))
+        const sets = adjusted.sets.map((set) => {
+          const goalReps = originalTargets.get(set.id)
+          return goalReps === undefined ? set : { ...set, target: { ...set.target, goalReps } }
+        })
+        return {
+          ...adjusted, base: baseline, sets,
+          origin: { positionId: item.id, required, policy: state?.policy ?? { ...defaultPolicy },
+            ...(state ? { generation: state.generation } : {}) },
+        }
+      }
       if (local) delete adjusted.origin
       return adjusted
     })

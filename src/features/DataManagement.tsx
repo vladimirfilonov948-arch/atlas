@@ -11,6 +11,10 @@ import { AtlasDataError } from '../data/model'
 import { atlasRepository } from '../data/repository'
 
 const exportDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })
+const buildDate = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  timeZone: 'UTC', timeZoneName: 'short',
+})
 const offlineLabels = {
   ready: 'Готов к работе без интернета',
   preparing: 'Подготовка автономных ресурсов…',
@@ -24,6 +28,25 @@ const updateLabels = {
   installing: 'Установка обновления…',
   installed: 'Обновление завершено',
   failed: 'Ошибка обновления',
+}
+
+const updateSummary = {
+  downloading: 'Загружается',
+  ready: 'Готово к установке',
+  installing: 'Устанавливается',
+  installed: 'Установлено',
+  failed: 'Ошибка проверки или установки',
+}
+
+function updateStatus(offline: ReturnType<typeof useOffline>) {
+  if (offline.deferred && offline.updateStatus === 'ready') return 'Отложено'
+  if (offline.updateStatus) return updateSummary[offline.updateStatus]
+  if (offline.update) return 'Доступно'
+  if (offline.connection === 'offline') return 'Проверка без сети недоступна'
+  if (offline.connection === 'unreachable') return 'Сервис обновлений недоступен'
+  if (offline.status === 'unavailable') return 'В этой сборке недоступно'
+  if (offline.status !== 'ready' || offline.connection === 'checking') return 'Подготовка'
+  return 'Новых обновлений не обнаружено'
 }
 
 type PendingChange = { kind: 'delete' } | { kind: 'import'; backup: AtlasBackup }
@@ -192,6 +215,14 @@ export function DataManagement({ onDataChanged, profileDirty, profileBusy }: {
       <p className="data-description">Данные хранятся в этом браузере. JSON-копию можно перенести на другое устройство.</p>
       <dl className="app-data-status">
         <div><dt>Версия</dt><dd>{__ATLAS_VERSION__}</dd></div>
+        <div><dt>Коммит</dt><dd>{__ATLAS_BUILD__.commit ? <>
+          <code title={__ATLAS_BUILD__.commit}>{__ATLAS_BUILD__.commit.slice(0, 7)}</code>
+          {__ATLAS_BUILD__.dirty && ' · локальные правки'}
+        </> : 'Недоступен'}</dd></div>
+        <div><dt>Дата сборки</dt><dd>{__ATLAS_BUILD__.builtAt
+          ? <time dateTime={__ATLAS_BUILD__.builtAt}>{buildDate.format(new Date(__ATLAS_BUILD__.builtAt))}</time>
+          : 'Режим разработки'}</dd></div>
+        <div><dt>Статус обновления</dt><dd>{updateStatus(offline)}</dd></div>
         <div><dt>Автономная работа</dt><dd>{offlineLabels[offline.status]}</dd></div>
         <div><dt>Подключение</dt><dd>{connectionLabels[offline.connection]}</dd></div>
         <div><dt>Локальная база</dt><dd>{database}</dd></div>

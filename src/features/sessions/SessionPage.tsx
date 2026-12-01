@@ -215,7 +215,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     }
     setAction(undefined)
     setOpenedSet(undefined)
-    if (action.kind === 'finish') change((latest) => finishSession(latest, Date.now()))
+    if (action.kind === 'finish') change((latest) => finishSession(latest, Date.now(), true))
     if (action.kind === 'exercise') change((latest) => removeExercise(latest, action.id))
     if (action.kind === 'set') change((original) => {
       const latest = original.flow?.setRun?.id === action.id ? clearGuidedSet(original) : original

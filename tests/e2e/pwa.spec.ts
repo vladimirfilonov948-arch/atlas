@@ -30,6 +30,16 @@ test('ставит приложение офлайн, впервые откры�
   const start = Date.UTC(2026, 10, 27, 11)
   await page.clock.setFixedTime(start)
   await importRoutine(page)
+  const buildInfo = page.locator('.app-data-status')
+  const hash = buildInfo.locator('code')
+  const buildTime = buildInfo.locator('time')
+  await expect(hash).toHaveText(/^[0-9a-f]{7}$/)
+  await expect(hash).toHaveAttribute('title', /^[0-9a-f]{40}$/)
+  await expect(buildTime).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/)
+  const identity = await hash.getAttribute('title')
+  const builtAt = await buildTime.getAttribute('datetime')
+  const updateStatus = buildInfo.locator('div').filter({ hasText: 'Статус обновления' }).locator('dd')
+  await expect(updateStatus).toHaveText('Новых обновлений не обнаружено')
   const stats = await page.evaluate(async () => {
     const manifest = await fetch('/manifest.webmanifest').then((response) => response.json()) as { display: string; lang: string }
     const names = await caches.keys()
@@ -41,6 +51,10 @@ test('ставит приложение офлайн, впервые откры�
   expect(stats.files.some((url) => url.includes('SessionPage-'))).toBe(true)
   expect(stats.files.some((url) => url.includes('manrope-cyrillic'))).toBe(true)
   await context.setOffline(true)
+  await page.reload()
+  await expect(hash).toHaveAttribute('title', identity!)
+  await expect(buildTime).toHaveAttribute('datetime', builtAt!)
+  await expect(updateStatus).toHaveText('Проверка без сети недоступна')
 
   for (const [path, title] of [['/calendar', 'Календарь'], ['/nutrition', 'Питание'], ['/measurements', 'Замеры'], ['/analytics', 'Аналитика']] as const) {
     await page.goto(path)
