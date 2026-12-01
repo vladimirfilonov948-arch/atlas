@@ -115,6 +115,7 @@ jobs:
           path: |
             test-results/ux150-*/ux150-*
             test-results/ux08-*/ux08-*
+            test-results/ux09-*/ux09-*
           if-no-files-found: ignore
           retention-days: 7
 

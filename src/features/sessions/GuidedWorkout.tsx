@@ -5,20 +5,20 @@ import type { WellnessSettings, feelings } from '../../domain/wellness'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Pencil, ArrowRight, Check, CircleCheck, HeartPulse, Timer, Trophy } from 'lucide-react'
+import { ArrowLeft, Pencil, ArrowRight, Check, HeartPulse, Timer, Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
 import { comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
-  exerciseVolume, updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
+  updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
   startRest, techniques, updateSet,
 } from '../../domain/sessions'
 import type { SessionSet, SessionExercise, SetDraft, WorkoutSession } from '../../domain/sessions'
-import { advancePhase, cardioTime, enterPhase, phaseOrder, presentPhases, phases } from '../../domain/workoutStages'
+import { advancePhase, cardioTime, enterPhase, presentPhases, phases } from '../../domain/workoutStages'
 import type { GuidedFlow } from '../../domain/workoutStages'
 import { Choices, Field, errorMessage } from '../formFields'
 import { useStoredData } from '../useStoredData'
-import { actualLabel, timeLabel, volumeLabel, weightLabel } from './sessionLabels'
+import { actualLabel, timeLabel, weightLabel, workoutClock } from './sessionLabels'
 import { LiveSessionTools } from './LiveSessionTools'
 import { draftWeight, followSetWeight, withWorkingWeight } from '../../domain/sessionChanges'
 import { methodNames } from '../../domain/trainingMethods'
@@ -29,14 +29,6 @@ import { SessionPlanForm } from './SessionPlanForm'
 import { ProgressionPreview } from './ProgressionPreview'
 
 const loadHistory = () => atlasRepository.getSessionHistory()
-const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
-function workoutClock(ms: number) {
-  const seconds = Math.ceil(ms / 1000)
-  if (seconds < 3600) return timeLabel(ms)
-  const hours = Math.floor(seconds / 3600)
-  const rest = timeLabel((seconds % 3600) * 1000).padStart(5, '0')
-  return hours + ':' + rest
-}
 function stepWeight(input: string, delta: number) {
   const value = Number(input.trim().replace(',', '.'))
   if (!Number.isFinite(value) || !input.trim()) return input
@@ -604,42 +596,4 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     {flow.phase === 'strength' && !flow.transition && current && !wellness?.helpDisabled && <details className="surface training-help"><summary>Как выполнять</summary><div className="training-help-copy"><p>{current.primaryMuscles.map(m=>muscles[m]).join(', ')}</p>
     {'method' in current.adjusted && current.adjusted.method && <p>{methodNames[current.adjusted.method]}</p>}
     <p>Отдых · {current.adjusted.restSeconds} с</p>{'rir' in current.adjusted && <p>Запас · {current.adjusted.rir} повт.</p>}{'tempo' in current.adjusted && current.adjusted.tempo && <p>Темп · {current.adjusted.tempo}</p>}</div></details>}</aside></div></>
-}
-
-export function GuidedSummary({ session, children }: { session: WorkoutSession; children?: ReactNode }) {
-  const { data: history, error } = useStoredData(loadHistory)
-  const stats = sessionStats(session)
-  const comparisons = session.exercises.flatMap((exercise) => {
-    const change = comparePerformance(session, exercise, history ?? [])
-    return change ? [{ exercise, ...change }] : []
-  })
-  const improvements = comparisons.filter((item) => item.delta > 0)
-  const volumes = session.exercises.flatMap((exercise) => {
-    const volume = exerciseVolume(exercise)
-    return volume === undefined ? [] : [{ exercise, volume }]
-  })
-  return <section className="surface guide guide-summary" aria-label="Итоговый экран ассистента">
-    <CircleCheck size={25} className="guide-icon atlas-finished-icon" aria-hidden="true" /><h2>Результаты сохранены</h2>
-    <Hero label={session.manualDurationSeconds === undefined ? "Общее время" : "Общее время · уточнено вручную"}>{workoutClock(session.manualDurationSeconds === undefined ? sessionDuration(session, Date.now()) : session.manualDurationSeconds * 1000)}</Hero>
-    <div className="guide-metrics">
-      <span>Упражнения<strong>{stats.exercises}/{session.exercises.length}</strong></span>
-      <span>Рабочие подходы<strong>{stats.work}</strong></span>
-      <span>Разминочные<strong>{stats.warmup}</strong></span>
-      <span>Повторения<strong>{stats.reps}</strong></span>
-    </div>
-    {(session.flow || volumes.length > 0) && <details className="finished-breakdown">
-      <summary>Разбивка тренировки</summary>
-      {session.flow && <div className="guide-metrics">{phaseOrder.filter((phase) => session.flow?.times[phase] !== undefined)
-        .map((phase) => <span key={phase}>{phases[phase]}<strong>{timeLabel(session.flow?.times[phase] ?? 0)}</strong></span>)}</div>}
-      {volumes.map(({ exercise, volume }) => <p key={exercise.id}>{exercise.name} · {volumeLabel(exercise, volume)}</p>)}
-    </details>}
-    {history && <p>{comparisons.length ? `Улучшение в ${improvements.length} из ${comparisons.length} сопоставимых упражнений`
-      : 'Сопоставимых результатов в истории пока нет'}</p>}
-    {error && <p className="storage-error" role="alert">{error}</p>}
-    {comparisons.map(({ exercise, delta, previous, record }) => <p key={exercise.id} className={delta > 0 ? 'guide-improved' : undefined}>
-      {exercise.name} · {record && 'Личный рекорд · '}{percent.format(delta)} {exercise.base.kind === 'timed' ? 'с' : 'повт.'} к прошлому результату ({previous})
-    </p>)}
-    {children}
-    <Link to="/" className="data-button">На главную</Link>
-  </section>
 }

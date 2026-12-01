@@ -28,10 +28,11 @@ import { useUnsavedChanges } from '../useUnsavedChanges'
 import { prescriptionLabel } from '../workouts/labels'
 import { sessionDate, timeLabel, volumeLabel } from './sessionLabels'
 import { SessionRecommendations } from '../progression/SessionRecommendations'
-import { GuidedSummary, GuidedWorkout } from './GuidedWorkout'
+import { GuidedWorkout } from './GuidedWorkout'
 import { ProgressionPreview } from './ProgressionPreview'
 import { SessionPlanForm } from './SessionPlanForm'
 import { SessionRest } from './SessionRest'
+import { SessionResults } from './SessionResults'
 import { SessionSetCard } from './SessionSetCard'
 import { useSessionEditor } from './useSessionEditor'
 
@@ -94,6 +95,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [planDirty, setPlanDirty] = useState(false)
   const [guideDirty, setGuideDirty] = useState(false)
   const [scheduleRevision, setScheduleRevision] = useState(0)
+  const goalsPanel = useRef<HTMLDetailsElement>(null)
   const [plannedEdit, setPlannedEdit] = useState({ dirty: false, busy: false })
   const reportPlannedEdit = useCallback((dirty: boolean, busy: boolean) => setPlannedEdit({ dirty, busy }), [])
   const refreshGoals = useCallback(() => setScheduleRevision((value) => value + 1), [])
@@ -337,8 +339,14 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     <>
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
-      {history && <GuidedSummary session={session} />}
-      {history && <details className="finished-progression session-result-group" open>
+      {history && <SessionResults session={session} onShowGoals={() => {
+        const panel = goalsPanel.current
+        if (!panel) return
+        panel.open = true
+        panel.querySelector('summary')?.focus()
+        panel.scrollIntoView({ block: 'start' })
+      }} />}
+      {history && <details ref={goalsPanel} className="finished-progression session-result-group" open>
         <summary><span>Цели следующих тренировок</span><small>{session.exercises.length} упр.</small></summary>
         <SessionRecommendations compact={!!session.flow} session={committed}
           scheduleRevision={scheduleRevision} onChanged={refreshGoals} />
