@@ -163,6 +163,8 @@
 .finished-progression:has(.result-goal){padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:14px}
 
 .set-strip{flex-wrap:wrap;align-items:center}
+.set-strip > .guide-set-controls { color: var(--accent); }
+.set-strip > .guide-set-controls[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .set-strip .guide-sets{display:contents}
 .set-strip li{list-style:none;flex:none}
 .set-strip li[data-kind="warmup"]{border-style:dashed}

@@ -402,12 +402,34 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     </form>
     const runWeight = run && weighted && (editor ? weightField : <button ref={weightTrigger} className="data-button"
       type="button" onClick={openWeight}>Изменить фактический вес</button>)
-    const indicators = <><div className="set-strip">        <ol className="guide-sets" aria-label="Подходы">{current.sets.map((entry, i) => <li key={entry.id}
-          data-kind={entry.kind} data-status={entry.status} aria-current={entry.id === set.id ? 'step' : undefined}
-          aria-label={`${entry.kind === 'warmup' ? 'Разминочный подход' : 'Рабочий подход'} ${current.sets.filter((row) => row.kind === entry.kind).indexOf(entry) + 1}, ${entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'}`}>
-          <button type="button" aria-label={'Управление подходом ' + (i+1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
-            onClick={()=>inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : i + 1}</button></li>)}</ol><button type="button" className="data-button" aria-label="Количество подходов" aria-expanded={counts} onClick={()=>switchPanel(()=>{setCorrection(undefined);setWeightEditor(undefined);setInspect(undefined);setCounts(!counts)})}>⚙</button></div>
-        </>
+    const indicators = <div className="set-strip">
+      <ol className="guide-sets" aria-label="Подходы">
+        {current.sets.map((entry, index) => {
+          const label = entry.kind === 'warmup' ? 'Разминочный подход' : 'Рабочий подход'
+          const number = current.sets.filter((row) => row.kind === entry.kind).indexOf(entry) + 1
+          const status = entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'
+          return <li key={entry.id} data-kind={entry.kind} data-status={entry.status}
+            aria-current={entry.id === set.id ? 'step' : undefined} aria-label={`${label} ${number}, ${status}`}>
+            <button type="button" aria-label={'Управление подходом ' + (index + 1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
+              onClick={() => inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : index + 1}</button>
+          </li>
+        })}
+      </ol>
+      <button type="button" className="data-button guide-set-controls" aria-label="Количество подходов"
+        aria-expanded={counts} onClick={() => switchPanel(() => {
+          setCorrection(undefined)
+          setWeightEditor(undefined)
+          setInspect(undefined)
+          setCounts(!counts)
+        })}>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+          strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" focusable="false">
+          <path d="M3 6h3m4 0h7M3 14h7m4 0h3" />
+          <circle cx="8" cy="6" r="2" />
+          <circle cx="12" cy="14" r="2" />
+        </svg>
+      </button>
+    </div>
     content = <>
       <header className="guide-exercise-heading">
         <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}

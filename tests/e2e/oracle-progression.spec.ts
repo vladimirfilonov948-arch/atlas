@@ -65,6 +65,9 @@ for (const theme of ['light', 'dark'] as const) {
           await page.reload()
           await expect(factPanel).toContainText('2 из 3 подх.')
           await expect(guide.getByRole('region', { name: 'Таймер отдыха' })).toBeVisible()
+          const setControls = guide.getByRole('button', { name: 'Количество подходов', exact: true })
+          await expect(setControls.locator('svg')).toHaveAttribute('stroke', 'currentColor')
+          await expect(setControls).toHaveCSS('min-height', '44px')
           await page.evaluate(() => document.fonts.ready.then(() => undefined))
           const measurements = []
           for (const width of [320, 375, 390, 430, 768, 899, 900, 1440]) {
