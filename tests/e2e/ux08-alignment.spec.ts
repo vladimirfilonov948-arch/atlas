@@ -164,3 +164,58 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(dateInput).toHaveValue(date)
   })
 }
+
+test('U08: на отдыхе цель остаётся в заголовке, предыдущий подход рядом с основным действием', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.clock.setFixedTime(new Date(`${date}T12:00:00`))
+  const prescription = { ...press.prescription, warmupSets: 0, restSeconds: 90 }
+  const exercise = { ...press, prescription }
+  const program = { ...template, items: [{ id: 'ux08-rest-position', exerciseId: exercise.id, prescription }] }
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'ux08-rest.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: { theme: 'dark' }, exercises: [exercise], templates: [program] }))) })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  const header = guide.locator('.guide-exercise-heading')
+  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+  if (!baseline) await expect(header.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+  await guide.getByRole('button', { name: 'Начать подход' }).click()
+  await guide.getByRole('button', { name: 'Закончить подход' }).click()
+  await guide.getByRole('button', { name: '8 повторений', exact: true }).click()
+  const rest = guide.getByRole('region', { name: 'Таймер отдыха' })
+  const skip = rest.getByRole('button', { name: 'Пропустить отдых' })
+  const previous = guide.getByRole('button', { name: 'Предыдущий подход' })
+  await expect(skip).toBeVisible()
+  await expect(goal).toHaveCount(1)
+  await expect(previous).toHaveCount(1)
+  await expect(guide.getByRole('region', { name: 'Прогноз следующей цели' })).toBeVisible()
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await measure(guide.locator('.guide-content'), '.step-counter .data-button, .skip-rest, .previous-set', info, 'rest')
+    if (!baseline) {
+      await expect(header.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+      const [primary, secondary] = await Promise.all([skip.boundingBox(), rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox()])
+      expect(primary!.height).toBeGreaterThanOrEqual(44)
+      expect(secondary!.height).toBe(primary!.height)
+      expect(Math.abs(primary!.y - secondary!.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(secondary!.x - primary!.x - primary!.width - 8)).toBeLessThanOrEqual(1)
+    }
+  }
+  await goal.click()
+  const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
+  await expect(input).toBeFocused()
+  await input.fill('9')
+  await input.press('Enter')
+  await expect(goal).toContainText('9 повт.')
+  await expect(goal).toBeFocused()
+  await previous.click()
+  const correction = guide.getByRole('region', { name: 'Исправление подхода' })
+  await expect(correction).toBeVisible()
+  await expect(correction.getByLabel('Фактические повторения')).toHaveValue('8')
+  await correction.press('Escape')
+  await expect(previous).toBeFocused()
+  await expect(rest).toBeVisible()
+})

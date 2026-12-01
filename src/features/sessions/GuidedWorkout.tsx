@@ -441,8 +441,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           {run && runGoal && <strong className="guide-set-target">Цель · {runGoal}</strong>}
           {run && runGoal && setContext && ' · '}{setContext}
         </p>}
+        {!run && goal}
       </header>
-      {!run && !resting && goal}
       {resting && session.rest ? <>
         <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
@@ -452,9 +452,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           const update = () => change(latest => ({ ...latest, rest }))
           if (rest) update()
           else switchPanel(update)
-        }} compact>{preview}</SessionRest>
-        {goal}
-        {back}
+        }} compact secondaryAction={back}>{preview}</SessionRest>
       </> : <>
         {!ended && (run ? <Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>
           : weighted && 'unit' in current.adjusted ? editor ? weightField : <div className="live-weight">

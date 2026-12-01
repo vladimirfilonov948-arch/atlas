@@ -140,8 +140,8 @@
 .training-layout .guide-top{font-size:12px}
 .training-layout .guide, .guide-content { gap: var(--space-8); }
 .guide-exercise-heading { display: grid; gap: var(--space-2); }
-.guide-content>.step-counter{padding-inline:8px;border:1px solid var(--edge);border-radius:8px}
-.guide-content>.step-counter .counter-actions>.data-button{padding-inline:8px}
+.guide-exercise-heading > .step-counter { justify-content: center; gap: var(--space-4); }
+.guide-exercise-heading > .step-counter .counter-actions > .data-button { padding-inline: var(--space-8); }
 .guide-primary{position:static}
 .guide-primary .data-button,.assistant-day .atlas-primary,.session-rest .skip-rest,.data-button.data-button-accent{background:var(--action);color:white;border-color:transparent}
 .guide-sets li,.guide-sets button,.set-strip>.data-button{width:44px;height:44px}
@@ -198,7 +198,6 @@
 .fact-row strong{margin-inline-start:auto}
 
 .guide-set-target { color: var(--ink); font-variant-numeric: tabular-nums; }
-.guide-content > .step-counter { background: var(--tile); }
 .live-weight .weight-value { gap: var(--space-2); overflow-wrap: anywhere; }
 .live-weight .weight-value small:empty { display: none; }
 .guide-primary .data-button { text-align: center; }
@@ -274,7 +273,7 @@
 .guide-forecast-detail ol { display: grid; gap: var(--space-8); }
 .guide-forecast-detail li { display: grid; gap: var(--space-4); }
 .session-history-exercise > summary { min-height: 44px; align-content: center; cursor: pointer; }
-.guide-content > .step-counter:has(.counter-editor) { padding: var(--space-8); }
+.guide-exercise-heading > .step-counter:has(.counter-editor) { padding: var(--space-8); background: var(--tile); border-radius: var(--control-radius); }
 .guide-content .counter-editor .data-button { min-height: 44px; padding-inline: var(--space-8); }
 .finished-layout .session-history-exercise { margin: 0; min-width: 0; }
 .finished-layout .session-history-exercise > .session-exercise { border: 0; padding-inline: 0; }
