@@ -81,13 +81,19 @@ for (const theme of ['dark', 'light'] as const) {
         const rightEdges = Array.from(element.querySelectorAll('.result-change'), item => item.getBoundingClientRect().right)
         const heights = Array.from(element.querySelectorAll('.result-exercise > summary'), item => item.getBoundingClientRect().height)
         const goals = document.querySelector('.finished-progression')!.getBoundingClientRect()
+        const title = getComputedStyle(element.querySelector('.result-exercise-name > b')!)
         return { width: innerWidth, actual: document.documentElement.scrollWidth, rightEdges, heights,
+          titleFontSize: title.fontSize, titleLineHeight: title.lineHeight,
           beforeGoals: goals.top - element.getBoundingClientRect().bottom }
       })
       expect(values.actual).toBe(viewport)
       expect(Math.max(...values.rightEdges) - Math.min(...values.rightEdges)).toBeLessThanOrEqual(1)
       expect(Math.min(...values.heights)).toBeGreaterThanOrEqual(44)
       expect(Math.abs(values.beforeGoals - 8)).toBeLessThanOrEqual(1)
+      if (viewport === 390) {
+        expect(values.titleFontSize).toBe('14px')
+        expect(values.titleLineHeight).toBe('18px')
+      }
       geometry.push(values)
     }
     await writeFile(info.outputPath('ux09-geometry.json'), JSON.stringify(geometry, null, 2))

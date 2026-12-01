@@ -395,3 +395,10 @@
 .result-set-list li { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-8); font-size: var(--text-caption); }
 .result-set-list li > span { color: var(--muted); }
 .result-actions { gap: var(--space-8); }
+
+@container session-results (width < 560px) {
+  .result-exercise-name > b { font-size: var(--text-body); line-height: 18px; }
+  .result-exercise-detail, .result-facts, .result-set-list { gap: var(--space-4); }
+  .result-facts > :is(h3, p), .result-comparison dd { font-size: var(--text-body); line-height: 1.35; }
+  .result-set-list li { line-height: 1.35; }
+}

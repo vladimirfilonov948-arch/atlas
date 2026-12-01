@@ -9,11 +9,13 @@
       275
     ],
     "heights": [
-      97,
-      73,
-      73,
-      73
+      79,
+      61,
+      44,
+      61
     ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
     "beforeGoals": 8
   },
   {
@@ -26,11 +28,13 @@
       330
     ],
     "heights": [
-      97,
-      73,
-      49,
-      73
+      79,
+      61,
+      44,
+      44
     ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
     "beforeGoals": 8
   },
   {
@@ -43,11 +47,13 @@
       345
     ],
     "heights": [
-      97,
-      73,
-      49,
-      49
+      61,
+      44,
+      44,
+      44
     ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
     "beforeGoals": 8
   },
   {
@@ -60,11 +66,13 @@
       384.109375
     ],
     "heights": [
-      73,
-      49,
-      49,
-      49
+      61,
+      44,
+      44,
+      44
     ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
     "beforeGoals": 8
   },
   {
@@ -82,6 +90,8 @@
       49,
       49
     ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
     "beforeGoals": 8
   },
   {
@@ -94,11 +104,13 @@
       702.96875
     ],
     "heights": [
-      73,
-      49,
-      49,
-      49
+      61,
+      44,
+      44,
+      44
     ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
     "beforeGoals": 8
   },
   {
@@ -116,6 +128,8 @@
       49,
       49
     ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
     "beforeGoals": 8
   },
   {
@@ -133,6 +147,8 @@
       49,
       49
     ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
     "beforeGoals": 8
   },
   {
@@ -150,6 +166,8 @@
       49,
       49
     ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
     "beforeGoals": 8
   },
   {
@@ -167,6 +185,8 @@
       49,
       49
     ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
     "beforeGoals": 8
   },
   {
@@ -184,6 +204,8 @@
       49,
       49
     ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
     "beforeGoals": 8
   }
 ]
