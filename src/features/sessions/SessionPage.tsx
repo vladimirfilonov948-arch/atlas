@@ -1,3 +1,4 @@
+import { ExerciseResultSettings } from '../workouts/ExerciseResultSettings'
 import { LinkCompletedWorkout } from './LinkCompletedWorkout'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
 import { SessionChangesSummary } from "./SessionChangesSummary"
@@ -27,10 +28,11 @@ import { useUnsavedChanges } from '../useUnsavedChanges'
 import { prescriptionLabel } from '../workouts/labels'
 import { sessionDate, timeLabel, volumeLabel } from './sessionLabels'
 import { SessionRecommendations } from '../progression/SessionRecommendations'
-import { GuidedSummary, GuidedWorkout } from './GuidedWorkout'
+import { GuidedWorkout } from './GuidedWorkout'
 import { ProgressionPreview } from './ProgressionPreview'
 import { SessionPlanForm } from './SessionPlanForm'
 import { SessionRest } from './SessionRest'
+import { SessionResults } from './SessionResults'
 import { SessionSetCard } from './SessionSetCard'
 import { useSessionEditor } from './useSessionEditor'
 
@@ -93,6 +95,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [planDirty, setPlanDirty] = useState(false)
   const [guideDirty, setGuideDirty] = useState(false)
   const [scheduleRevision, setScheduleRevision] = useState(0)
+  const goalsPanel = useRef<HTMLDetailsElement>(null)
   const [plannedEdit, setPlannedEdit] = useState({ dirty: false, busy: false })
   const reportPlannedEdit = useCallback((dirty: boolean, busy: boolean) => setPlannedEdit({ dirty, busy }), [])
   const refreshGoals = useCallback(() => setScheduleRevision((value) => value + 1), [])
@@ -285,6 +288,10 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
               closePlan()
             }} />}
         </>}
+        {history && <ExerciseResultSettings name={exercise.name} exerciseId={exercise.exerciseId}>
+          <p>Записано подходов: {exercise.sets.filter(({ actual }) => actual).length}</p>
+          {volume !== undefined && <p>Объём рабочих подходов · {volumeLabel(exercise, volume)}</p>}
+        </ExerciseResultSettings>}
         {savedExercise && <ProgressionPreview session={committed} exercise={savedExercise} />}
         <div className="session-sets">
           {exercise.sets.map((set) => renderSet(exercise,set,set.kind === 'warmup' ? ++warmup : ++work,history ? deleting : !editable))}
@@ -332,9 +339,18 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     <>
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
-      {history && <GuidedSummary session={session} />}
-      {history && <div className="finished-progression"><SessionRecommendations compact={!!session.flow} session={committed}
-        scheduleRevision={scheduleRevision} onChanged={refreshGoals} /></div>}
+      {history && <SessionResults session={session} onShowGoals={() => {
+        const panel = goalsPanel.current
+        if (!panel) return
+        panel.open = true
+        panel.querySelector('summary')?.focus()
+        panel.scrollIntoView({ block: 'start' })
+      }} />}
+      {history && <details ref={goalsPanel} className="finished-progression session-result-group" open>
+        <summary><span>Цели следующих тренировок</span><small>{session.exercises.length} упр.</small></summary>
+        <SessionRecommendations compact={!!session.flow} session={committed}
+          scheduleRevision={scheduleRevision} onChanged={refreshGoals} />
+      </details>}
       {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed}
         onPlanSaved={refreshGoals} onEditState={reportPlannedEdit} /><LinkCompletedWorkout session={committed} /></aside>}
       {history && <SessionChangesSummary session={committed} />}
@@ -405,6 +421,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
       </AdaptiveCards>
       {!history && session.rest && <SessionRest rest={session.rest} now={now} paused={paused || finishing}
         onChange={(rest) => change((latest) => ({ ...latest, rest }))} />}
+      <div className="panel-stack session-details-stack">
       <section className="surface calendar-panel session-notes">
         <Field label="Заметки к тренировке"><textarea rows={2} maxLength={4000} disabled={finishing || deleting}
           value={session.notes} onChange={(event) => {
@@ -413,15 +430,17 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
           }} /></Field>
       </section>
 
-      {history ? (
-        <>
+      {history && <details className="surface atlas-panel session-result-group" open>
+          <summary><span>Подходы и результаты</span><small>{session.exercises.length} упр.</small></summary>
+          <div className="panel-stack session-result-list">
           {session.exercises.some((exercise) => exerciseVolume(exercise) !== undefined) &&
             <p className="data-description">Объём считается по рабочим подходам с внешним или дополнительным весом. Значения для разных единиц и способов учёта показаны отдельно по упражнениям.</p>}
           {session.exercises.map((exercise) => <details className="surface atlas-panel session-history-exercise" key={exercise.id} open={!session.flow}>
             <summary>{exercise.name} · подходы и результаты</summary>{renderExercise(exercise)}</details>)}
-        </>
-      ) : (
-        <div className="session-workspace">
+          </div>
+        </details>}
+      </div>
+      {!history && <div className="session-workspace">
           <section className="surface calendar-panel session-navigation" aria-label="Упражнения тренировки">
             <h2>Упражнения</h2>
             <ol className="session-exercise-order">
@@ -458,7 +477,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
           </section>
           {current ? renderExercise(current) : <p className="data-description">Добавьте упражнение из библиотеки.</p>}
         </div>
-      )}
+      }
       {leaving.dialog}
       {confirmation}
     </>

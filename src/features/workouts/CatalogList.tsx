@@ -15,7 +15,8 @@ const shortcutLabels = ['Грудь', 'Спина', 'Плечи', 'Ноги', '�
 const groups: Muscle[][] = [['chest'], ['lats', 'upperBack', 'lowerBack'], ['frontDelts', 'sideDelts', 'rearDelts'],
   ['quads', 'hamstrings', 'calves', 'glutes'], ['glutes'], ['abs']]
 
-export function CatalogList({ fixedStage, selected, onToggle, onCopy }: {
+export function CatalogList({ fixedStage, selected, onToggle, onCopy, canEdit, onEdit }: {
+  canEdit?: (source: CatalogExercise) => boolean; onEdit?: (source: CatalogExercise) => void;
   fixedStage?: Phase; selected: string[]; onToggle: (item: CatalogExercise) => void; onCopy?: (item: CatalogExercise) => void
 }) {
   const { data, error } = useLibraryPreferences()
@@ -57,7 +58,8 @@ export function CatalogList({ fixedStage, selected, onToggle, onCopy }: {
       return <article className="catalog-row" key={row.id} aria-label={row.name}>
         <span className="catalog-icon"><Icon size={16} aria-hidden="true" /></span>
         <div>
-          <h3>{row.name}</h3>
+          <h3>{onEdit && canEdit?.(row) ? <button className="data-button exercise-position-link" type="button"
+            aria-haspopup="dialog" onClick={() => onEdit(row)}>{row.name}</button> : row.name}</h3>
           <p>{[row.primaryMuscles.map((id) => muscles[id]).join(', ') || stageNames[row.stage], equipmentNames[row.equipment]].join(' · ')}</p>
           {row.secondaryMuscles.length > 0 && <p>Дополнительно: {row.secondaryMuscles.map((id) => muscles[id]).join(', ')}</p>}
           {onCopy && <details className="catalog-row-details"><summary>Подробнее</summary>

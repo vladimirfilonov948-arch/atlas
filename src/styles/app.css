@@ -264,7 +264,7 @@
 .today-card a { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
 .today-card a:hover { color: var(--accent); text-decoration: underline; }
 
-.empty-state { display: grid; justify-items: start; gap: 11px; padding: 22px; }
+.empty-state { display: grid; justify-items: center; gap: var(--space-8); padding: var(--space-16); text-align: center; }
 .empty-state h2 { font-size: 16px; font-weight: 800; }
 .empty-state p { color: var(--muted); font-size: 14px; }
 .return-link { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; color: var(--accent); }
@@ -436,6 +436,10 @@
   font-weight: 750;
   line-height: 1.35;
 }
+.data-button:where(:not(.progression-panel *, .guide-forecast *, .analytics-next-goal *)) {
+  justify-content: center;
+  text-align: center;
+}
 .data-button:hover, .data-button-accent, .data-button-danger:hover { background: var(--accent-soft); }
 .data-button-accent, .data-button-danger { color: var(--accent); }
 .data-button-danger { border-color: var(--focus); }
@@ -464,21 +468,38 @@
 .confirm-dialog {
   position: fixed;
   inset: 0;
-  width: min(440px, calc(100% - max(32px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
+  width: min(var(--dialog-width, 440px), calc(100% - max(32px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
   max-height: calc(100dvh - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 16px));
   margin: auto;
   overflow: auto;
-  padding: var(--space-16);
+  padding: var(--dialog-padding, var(--space-16));
   border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--panel);
   color: var(--ink);
 }
 .confirm-dialog::backdrop { background: rgb(17 12 16 / .56); }
-.confirm-dialog h2 { margin-block-end: var(--space-8); font-family: var(--font-display); font-size: var(--text-subtitle); line-height: 1.25; }
-.confirm-dialog p { color: var(--muted); font-size: 14px; }
+.confirm-dialog h2 { margin-block-end: var(--dialog-title-gap, var(--space-8)); font-family: var(--font-display); font-size: var(--dialog-title-size, var(--text-subtitle)); line-height: 1.25; }
+.confirm-dialog p { color: var(--muted); font-size: var(--dialog-copy-size, var(--text-body)); overflow-wrap: anywhere; }
 .confirm-dialog .storage-error { color: var(--accent); }
 .dialog-actions { justify-content: flex-end; }
+.confirm-dialog:where(:not(.progression-panel *, .progression-panel ~ .confirm-dialog)) > h2 { text-align: center; overflow-wrap: anywhere; }
+.confirm-dialog:where(:not(.progression-panel *, .progression-panel ~ .confirm-dialog)) > .dialog-actions { justify-content: center; }
+.confirm-notice:where(:not(.progression-panel *, .progression-panel ~ .confirm-dialog)) {
+  --dialog-width: 288px;
+  --dialog-padding: var(--space-12);
+  --dialog-title-gap: var(--space-4);
+  --dialog-title-size: 11px;
+  --dialog-copy-size: 11px;
+}
+.confirm-notice:where(:not(.progression-panel *, .progression-panel ~ .confirm-dialog)) > [id] {
+  text-align: center;
+}
+.confirm-notice > [id] > .confirm-copy-long { text-align: start; }
+.confirm-notice:where(:not(.progression-panel *, .progression-panel ~ .confirm-dialog)) > .dialog-actions .data-button {
+  padding-inline: var(--space-8);
+  font-size: var(--text-caption);
+}
 
 .atlas-form { margin-block-start: var(--space-8); }
 .atlas-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8) var(--space-12); }
@@ -496,6 +517,13 @@
   font-size: 16px;
 }
 .atlas-field input[type='date'] { display: block; }
+.atlas-field input:is([type='date'], [type='number']):where(:not(.progression-panel *, .guide-forecast *)),
+.numeric-field input:where(:not(.progression-panel *, .guide-forecast *)) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-field input[type='date']::-webkit-datetime-edit { display: flex; flex: 1; justify-content: center; }
+.atlas-field input[type='date']::-webkit-date-and-time-value { text-align: center; }
 .atlas-field textarea { resize: vertical; }
 .atlas-field :is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .atlas-form fieldset { min-width: 0; }
@@ -713,7 +741,7 @@
 .atlas-home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 14px; margin-top: 12px; }
 .atlas-results-link { margin-top: 9px; }
 .atlas-home-actions .return-link { color: var(--muted); }
-.atlas-panel .atlas-cycle-name { min-height: 28px; text-align: left; }
+.atlas-panel .atlas-cycle-name { min-height: var(--control-height); }
 .atlas-cycle-weights, .atlas-cycle-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 12px; }
 .atlas-cycle dt { margin: 0; color: var(--muted); font-size: 11px; }
 .atlas-cycle dd { margin: 2px 0; font-size: 18px; font-weight: 800; }
@@ -735,11 +763,8 @@
 .atlas-cycle-pick { justify-content: flex-start; }
 .atlas-schedule { margin-top: 10px; }
 .atlas-schedule .atlas-form { padding-top: 8px; }
-.atlas-month-nav { display: flex; align-items: center; gap: 3px; }
-.atlas-month-nav .data-button { min-height: 38px; padding-inline: 7px; border-color: transparent; }
-@media (width < 768px) {
-  .atlas-month-nav .data-button { min-width: 44px; min-height: 44px; justify-content: center; }
-}
+.atlas-month-nav { display: flex; align-items: center; justify-content: center; gap: var(--space-4); }
+.atlas-month-nav .data-button { min-width: var(--control-height); padding-inline: var(--space-8); border-color: transparent; }
 .atlas-calendar .month-grid { margin-top: 8px; }
 .atlas-calendar .calendar-day {
   min-height: clamp(44px, 8vw, 74px);
@@ -861,7 +886,7 @@
 .insight-weight-grid dt, .insight-weight-grid small, .insight-kpis small { color: var(--muted); font-size: 11px; }
 .insight-weight-grid dd { margin: 3px 0 0; font-size: clamp(14px, 2vw, 22px); font-weight: 800; }
 .insight-weight-grid small { color: var(--insight-green); }
-.insight-weight-head { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+.insight-weight-head { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: center; gap: var(--space-4) var(--space-8); text-align: center; }
 .insight-weight-head strong { font-size: clamp(21px, 3vw, 31px); font-weight: 800; }
 .insight-weight-head span { color: var(--muted); font-size: 12px; }
 .insight-progress, .insight-muscles progress { display: block; width: 100%; height: 7px; appearance: none; accent-color: var(--insight-trend); border: 0; border-radius: 8px; background: var(--edge); }
@@ -901,8 +926,8 @@
 .insight-exercise-log { display: block; font-size: 12px; }
 .insight-exercise-log p { color: var(--muted); }
 .insight-exercise-log:last-child, .profile-breakdown:has(+ .workout-disclosure) > li:last-child { border-bottom: 0; }
-.insight-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.insight-kpis > div { display: grid; gap: 4px; padding: 10px; background: var(--canvas); border-radius: 9px; }
+.insight-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
+.insight-kpis > div { display: grid; gap: var(--space-4); padding: var(--space-8); background: var(--canvas); border-radius: 9px; }
 .insight-kpis svg, .adaptation-panel h2 svg { color: var(--accent); }
 .insight-kpis span { font-size: 12px; }
 .insight-kpis strong { font-size: clamp(17px, 2vw, 24px); }
@@ -956,7 +981,7 @@
 .profile-shape { fill: color-mix(in srgb, var(--radar-ink) 24%, transparent); stroke: var(--radar-ink); stroke-width: 2; stroke-linejoin: round; animation: profile-reveal .18s ease-out; }
 .profile-axis { color: var(--muted); }
 .profile-axis[role='button'] { cursor: pointer; }
-.profile-axis[role='button']:focus-visible { outline: none; }
+.profile-axis[role='button']:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .profile-axis text { fill: currentColor; font: 650 12px var(--font-sans); }
 .profile-axis[data-selected='true'], .profile-axis:focus-visible { color: var(--accent); }
 .profile-axis[data-selected='true'] text, .profile-axis:focus-visible text { font-weight: 850; }

@@ -115,3 +115,46 @@
 .planned-editor-composition > .data-button { justify-self: start; }
 .planned-workout-editor :is(input[type="date"], select),
 .workout-launch-options input[type="date"] { max-width: 100%; }
+
+.exercise-dialog {
+  width: min(calc(100% - 2 * var(--space-16)), 560px);
+  overflow-wrap: anywhere;
+}
+.exercise-dialog > h2 { margin: 0; }
+.exercise-dialog-scope { margin-block: var(--space-4) var(--space-8); }
+.exercise-dialog > .workout-editor { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.exercise-position-link { color: var(--accent); text-align: start; max-width: 100%; }
+.exercise-result-content { display: grid; gap: var(--space-8); }
+
+@media (width < 560px) {
+  .workout-card > h2, .catalog-row h3 { font-size: var(--text-body); line-height: 18px; }
+  :is(.workout-card > h2, .catalog-row h3) .exercise-position-link { line-height: 18px; }
+  .catalog-row { gap: var(--space-8); padding-block: var(--space-8); }
+  .catalog-row p { margin-block-start: var(--space-2); }
+  .catalog-row .catalog-pick { min-width: var(--control-height); min-height: var(--control-height); }
+  .workout-template-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+  .workout-template-actions > .data-button { min-width: 0; padding-inline: var(--space-8); font-size: 13px; }
+  .workout-template-actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc((100% - var(--space-8)) / 2);
+  }
+}
+.exercise-result-content .data-button { justify-self: start; }
+
+@media (width < 768px) {
+  .exercise-dialog {
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    padding: max(var(--space-16), env(safe-area-inset-top))
+      max(var(--space-12), env(safe-area-inset-right))
+      max(var(--space-16), env(safe-area-inset-bottom))
+      max(var(--space-12), env(safe-area-inset-left));
+  }
+}

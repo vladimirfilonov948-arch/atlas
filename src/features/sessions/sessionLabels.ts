@@ -14,6 +14,14 @@ export function timeLabel(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+export function workoutClock(ms: number) {
+  const seconds = Math.ceil(ms / 1000)
+  if (seconds < 3600) return timeLabel(ms)
+  const hours = Math.floor(seconds / 3600)
+  const rest = timeLabel((seconds % 3600) * 1000).padStart(5, '0')
+  return hours + ':' + rest
+}
+
 export function weightLabel(plan: Prescription) {
   if (!('unit' in plan)) return ''
   return `${weightUnits[plan.unit]}${plan.weightBasis === 'perDumbbell' ? ' на гантель' : plan.kind === 'assisted' ? ' противовеса' : ''}`

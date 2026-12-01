@@ -146,9 +146,9 @@ export function NutritionPage() {
   }
 
   const details: Widget[] = valid && data ? [
-    { id: 'day', title: 'Ориентиры и предпросмотр дня', content: <details className="surface atlas-panel daily-calculation"><summary>Ориентиры и предпросмотр дня</summary><DayTargets key={[date, preview, valid.day.calories, valid.day.macros?.protein, valid.day.macros?.fat].join(':')}
+    { id: 'day', title: 'Ориентиры и предпросмотр дня', content: <details className="surface atlas-panel daily-calculation atlas-centered-disclosure"><summary>Ориентиры и предпросмотр дня</summary><DayTargets key={[date, preview, valid.day.calories, valid.day.macros?.protein, valid.day.macros?.fat].join(':')}
           result={valid} preview={preview} resetPreview={() => setPreview(undefined)} setPreview={setPreview} /></details> },
-    { id: 'method', title: 'Как это рассчитано', optional: true, content: <details className="surface atlas-panel workout-disclosure nutrition-method">
+    { id: 'method', title: 'Как это рассчитано', optional: true, content: <details className="surface atlas-panel workout-disclosure nutrition-method atlas-centered-disclosure">
         <summary>Как это рассчитано</summary>
         <dl>
           <div><dt>Профиль спортсмена</dt><dd>{fmt.format(valid.profile.weight)} кг {valid.usesMeasurement ? 'по замеру' : 'из профиля'} · {valid.profile.height} см · {valid.profile.age} лет · {valid.profile.sex === 'male' ? 'мужская формула' : 'женская формула'}</dd></div>
@@ -173,9 +173,11 @@ export function NutritionPage() {
     <div className="nutrition-toolbar">
       <Field label="Дата рекомендаций"><input type="date" min="1900-01-01" max="9998-12-31"
         value={date} onChange={(event) => select(event.currentTarget.value)} /></Field>
-      {date !== today && <button type="button" className="data-button" onClick={() => select(today)}>Сегодня</button>}
-      {settings && <button type="button" className="data-button" aria-expanded={showSettings} aria-controls="nutrition-settings-panel"
-        onClick={() => setShowSettings(!showSettings)}><Settings2 size={17} aria-hidden="true" /> Настройки питания</button>}
+      {(date !== today || settings) && <div className="nutrition-toolbar-actions">
+        {date !== today && <button type="button" className="data-button" onClick={() => select(today)}>Сегодня</button>}
+        {settings && <button type="button" className="data-button" aria-expanded={showSettings} aria-controls="nutrition-settings-panel"
+          onClick={() => setShowSettings(!showSettings)}><Settings2 size={17} aria-hidden="true" /> Настройки питания</button>}
+      </div>}
     </div>
     <div id="nutrition-settings-panel" hidden={!showSettings}>
       {settings && <NutritionSettingsForm settings={settings} onSaved={reload} />}

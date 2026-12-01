@@ -1,3 +1,4 @@
+import { LibraryExerciseDialog } from './LibraryExerciseDialog'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
 import { ProgramLibrary } from '../starter/ProgramLibrary'
 import { StarterWeights } from '../starter/StarterWeights'
@@ -32,7 +33,7 @@ const loadLibrary = () => atlasRepository.getWorkoutLibrary()
 type Deletion = { kind: 'exercise'; record: Exercise; linked: WorkoutTemplate[] } |
   { kind: 'template'; record: WorkoutTemplate }
 
-type Editor = { kind: 'activity'; source: ActivityReference; existing: boolean } | { kind: 'exercise'; existing?: Exercise; source?: CatalogExercise } | { kind: 'template'; existing?: WorkoutTemplate; catalogSelection?: string[] }
+type Editor = { kind: 'activity'; source: ActivityReference; existing: boolean } | { kind: 'exercise'; existing?: Exercise; source?: CatalogExercise } | { kind: 'template'; existing?: WorkoutTemplate; catalogSelection?: string[]; positionId?: string }
 
 export function WorkoutsPage() {
   const location = useLocation()
@@ -50,6 +51,9 @@ export function WorkoutsPage() {
   const [archive, setArchive] = useState(false)
   const [editorRevision, setEditorRevision] = useState(0)
   const [editor, setEditor] = useState<Editor>()
+  const [libraryExercise, setLibraryExercise] = useState<Exercise>()
+  const positionOnly = editor?.kind === 'template' && !!editor.positionId
+  const inlineEditor = !!editor && !positionOnly
   const [launchDates, setLaunchDates] = useState<Record<string, string>>({})
   const [replacement, setReplacement] = useState('')
   const { data: schedule } = useStoredData(loadSchedule)
@@ -86,14 +90,14 @@ export function WorkoutsPage() {
       setEditorRevision((value) => value + 1)
       setEditor(next)
       setNotice(undefined)
-      requestAnimationFrame(() => editorAnchor.current?.focus())
+      if (next.kind !== 'template' || !next.positionId) requestAnimationFrame(() => editorAnchor.current?.focus())
     })
   }
 
   function closeEditor() {
     setEditor(undefined)
     setEditState({ dirty: false, busy: false })
-    document.getElementById('workout-actions')?.focus()
+    if (!positionOnly) document.getElementById('workout-actions')?.focus()
   }
 
   function savedExercise() {
@@ -245,7 +249,7 @@ export function WorkoutsPage() {
       }} />}
       {section !== 'history' && section !== 'ready' && data && (
         <>
-          {!editor && <div className="workout-toolbar">
+          {!inlineEditor && <div className="workout-toolbar">
             {section === 'exercises' && libraryView === 'mine' && <Field label="Поиск упражнений">
               <input type="search" value={search} placeholder="Название или мышцы"
                 onChange={(event) => setSearch(event.currentTarget.value)} />
@@ -262,15 +266,15 @@ export function WorkoutsPage() {
               {...(editor.existing ? { exercise: editor.existing } : {})} {...(editor.source ? { source: editor.source } : {})} onClose={() => request(closeEditor)} onSave={savedExercise} onEditState={reportEditState} />}
             {editor?.kind === 'activity' && <ActivityEditor key={editorRevision} {...editor} onClose={() => request(closeEditor)}
               onSave={savedExercise} onEditState={reportEditState} />}
-            {editor?.kind === 'template' && <TemplateEditor key={editorRevision}
+            {editor?.kind === 'template' && <TemplateEditor key={editorRevision} initialPositionId={editor.positionId}
               {...(editor.existing ? { template: editor.existing } : {})} exercises={data.exercises} {...(editor.catalogSelection ? { catalogSelection: editor.catalogSelection } : {})} onClose={() => request(closeEditor)} onSave={savedTemplate}
               onExerciseCreated={addCreatedExercise} onEditState={reportEditState} requestExit={request} />}
           </div>
-          {!editor && section === 'exercises' && <div className="catalog-chips" role="group" aria-label="Библиотеки упражнений">
+          {!inlineEditor && section === 'exercises' && <div className="catalog-chips" role="group" aria-label="Библиотеки упражнений">
             <button type="button" aria-pressed={libraryView === 'catalog'} onClick={() => setLibraryView('catalog')}>Каталог АТЛАСА</button>
             <button type="button" aria-pressed={libraryView === 'mine'} onClick={() => setLibraryView('mine')}>Мои упражнения</button>
           </div>}
-          {editor ? null : section === 'exercises' ? libraryView === 'catalog' ? (
+          {inlineEditor ? null : section === 'exercises' ? libraryView === 'catalog' ? (
             <section className="surface atlas-panel catalog-panel" aria-label="Библиотека АТЛАСА">
               <h2>Библиотека АТЛАСА</h2>
               {picked.length > 0 && <div className="workout-toolbar">
@@ -286,6 +290,8 @@ export function WorkoutsPage() {
               <CatalogList selected={picked} onToggle={(row) => setPicked((current) => current.includes(row.id)
                 ? current.filter((id) => id !== row.id)
                 : [...current.filter((id) => row.stage !== 'cardio' || catalogById.get(id)?.stage !== 'cardio'), row.id])}
+                canEdit={(source) => library.has(source.id)}
+                onEdit={(source) => setLibraryExercise(library.get(source.id))}
                 onCopy={(source) => {
                   const activity = stageReference(source)
                   openEditor(activity ? { kind: 'activity', source: activity, existing: false } : { kind: 'exercise', source })
@@ -294,7 +300,7 @@ export function WorkoutsPage() {
             </section>
           ) : (
             <AdaptiveCards className="workout-cards">
-              {!visibleExercises?.length && !visibleActivities.length && <p className="data-description">
+              {!visibleExercises?.length && !visibleActivities.length && <p className="data-description atlas-center">
                 {query ? 'Упражнения не найдены.' : archive ? 'В архиве пока пусто.' : 'Упражнений пока нет.'}
               </p>}
               {visibleActivities.map((item) => <article className="surface calendar-panel workout-card" key={item.id} aria-label={item.name}>
@@ -307,7 +313,8 @@ export function WorkoutsPage() {
               </article>)}
               {visibleExercises?.map((exercise) => (
                 <article key={exercise.id} className="surface calendar-panel workout-card" aria-label={exercise.name}>
-                  <h2>{exercise.name}</h2>
+                  <h2><button className="data-button exercise-position-link" type="button" aria-haspopup="dialog"
+                    onClick={() => setLibraryExercise(exercise)}>{exercise.name}</button></h2>
                   <p className="data-description">{exercise.primaryMuscles.map((id) => muscles[id]).join(', ')}</p>
                   <p className="data-description">{prescriptionLabel(exercise.prescription)}</p>
                   <details className="workout-disclosure">
@@ -337,7 +344,7 @@ export function WorkoutsPage() {
             </AdaptiveCards>
           ) : (
             <AdaptiveCards className="workout-cards">
-              {data.templates.length === 0 && <p className="data-description">Шаблонов пока нет.</p>}
+              {data.templates.length === 0 && <p className="data-description atlas-center">Шаблонов пока нет.</p>}
               {data.templates.map((template) => {
                 const duration = estimateWorkoutDuration(template)
                 const launchDate = launchDates[template.id] ?? todayDate()
@@ -353,10 +360,16 @@ export function WorkoutsPage() {
                       <summary>Состав шаблона</summary>
                       <ol className="workout-facts">
                         {template.items.map((item, index) => <li key={item.id}>
-                          {index + 1}. {library.get(item.exerciseId)?.name ?? 'Упражнение удалено'} · {prescriptionLabel(item.prescription)}
+                          <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
+                            onClick={() => openEditor({ kind: 'template', existing: template, positionId: item.id })}>
+                            {index + 1}. {library.get(item.exerciseId)?.name ?? 'Упражнение удалено'}
+                          </button><span> · {prescriptionLabel(item.prescription)}</span>
                         </li>)}
                         {template.pendingWeights?.map(({ id, exerciseId, prescription }, index) => <li key={id}>
-                          {template.items.length + index + 1}. {library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется
+                          <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
+                            onClick={() => openEditor({ kind: 'template', existing: template, positionId: id })}>
+                            {template.items.length + index + 1}. {library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}
+                          </button><span> · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется</span>
                         </li>)}
                       </ol>
                       {template.notes && <p className="data-description cycle-notes-text">{template.notes}</p>}
@@ -387,7 +400,7 @@ export function WorkoutsPage() {
                       savedTemplate(saved, false)
                       setNotice('Стартовые веса сохранены.')
                     }} /> : <button type="button" className="data-button data-button-accent" onClick={() => setWeights(template.id)}>Указать стартовые веса</button>)}
-                    <div className="data-actions">
+                    <div className="data-actions workout-template-actions">
                       {!active && <button type="button" className="data-button data-button-accent"
                         disabled={busy || editState.busy || !launchDate || !ready || needWeights} onClick={() => startWorkout(template.id)}>{launchDate > todayDate() ? 'Запланировать тренировку' : 'Начать тренировку'}</button>}
                       <button type="button" className="data-button" onClick={() => openEditor({ kind: 'template', existing: template })}>Редактировать</button>
@@ -403,6 +416,11 @@ export function WorkoutsPage() {
           )}
         </>
       )}
+      {libraryExercise && <LibraryExerciseDialog exercise={libraryExercise} onClose={() => setLibraryExercise(undefined)} onSaved={(saved) => {
+        addCreatedExercise(saved)
+        setLibraryExercise(undefined)
+        setNotice('Упражнение сохранено.')
+      }} />}
       {dialog}
       {deleteActivity && <ConfirmDialog open title="Удалить активность?" danger confirmLabel="Удалить активность" busy={busy}
         error={actionError} onCancel={() => setDeleteActivity(undefined)} onConfirm={() => {

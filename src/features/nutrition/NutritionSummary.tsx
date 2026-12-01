@@ -38,7 +38,7 @@ export function NutritionSummary({ date, home = false }: { date?: string; home?:
   ].filter(Boolean).join(' · ')
   return <section className={home ? 'surface atlas-panel nutrition-compact' : 'nutrition-calendar'} aria-label={home ? 'Питание на сегодня' : 'Питание на выбранный день'}>
     <h2 className="atlas-kicker">{home ? 'Питание на сегодня' : 'Питание на этот день'}</h2>
-    <header className="nutrition-compact-heading">
+    <header className="nutrition-compact-heading atlas-balanced-heading">
       <div><strong>{formatNutrition.format(calories)} ккал</strong>{size !== 'S' && <p className="data-description">{description}</p>}</div>
       <Utensils size={19} aria-hidden="true" />
     </header>

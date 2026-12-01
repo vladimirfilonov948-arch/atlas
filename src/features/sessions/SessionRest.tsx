@@ -5,8 +5,9 @@ import type { RestTimer } from '../../domain/sessions'
 import { DurationField } from '../DurationField'
 import { timeLabel } from './sessionLabels'
 
-export function SessionRest({ rest, now, paused, onChange, compact = false, children }: {
-  children?: ReactNode; compact?: boolean; rest: RestTimer; now: number; paused: boolean; onChange: (next: RestTimer | null) => void
+export function SessionRest({ rest, now, paused, onChange, compact = false, children, secondaryAction }: {
+  children?: ReactNode; compact?: boolean; secondaryAction?: ReactNode; rest: RestTimer; now: number; paused: boolean
+  onChange: (next: RestTimer | null) => void
 }) {
   const [durationRevision, setDurationRevision] = useState(0)
   const left = remainingRest(rest, now)
@@ -22,6 +23,7 @@ export function SessionRest({ rest, now, paused, onChange, compact = false, chil
     })
   }
 
+  const skip = <button className="data-button skip-rest" type="button" onClick={() => onChange(null)}>Пропустить отдых</button>
   return (
     <section className={compact ? "surface calendar-panel session-rest session-rest-compact" : "surface calendar-panel session-rest"} aria-label="Таймер отдыха">
       {!compact && <div className="session-line">
@@ -37,7 +39,7 @@ export function SessionRest({ rest, now, paused, onChange, compact = false, chil
         }}>{running ? 'Пауза отдыха' : 'Продолжить отдых'}</button>
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(30)}>+30 с</button>}
       </div>
-      <button className="data-button skip-rest" type="button" onClick={() => onChange(null)}>Пропустить отдых</button>
+      {secondaryAction ? <div className="guide-primary">{skip}{secondaryAction}</div> : skip}
       {children}
       {!compact && <div className="data-actions">
         {[-30, -15, 15, 30].map((seconds) => (

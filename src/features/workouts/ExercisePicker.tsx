@@ -51,7 +51,7 @@ export function ExercisePicker({ exercises, limit, close, choose, create, onEdit
     event.preventDefault()
     if (!saveBusy) close()
   }}>
-    <header className="picker-header"><h2 id={title}>Добавить упражнение</h2>
+    <header className="picker-header atlas-balanced-heading"><h2 id={title}>Добавить упражнение</h2>
       <button className="icon-button" type="button" aria-label="Закрыть окно выбора" disabled={saveBusy} onClick={close}><X size={20} /></button>
     </header>
     {creating ? <ExerciseEditor compact onSave={(exercise) => create(exercise, selected)} onClose={() => { setCreating(false); onEditState(false, false) }}

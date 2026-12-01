@@ -123,8 +123,9 @@ test('F01: редактирует нужное занятие и запуска�
     await page.getByRole('button', { name: 'Добавить к занятию' }).click()
   }
   await page.locator('.workout-stage').filter({ hasText: builtin.name }).getByRole('button', { name: 'Выше' }).click()
-  await page.getByText('Параметры · ' + press.name, { exact: true }).click()
+  await page.getByRole('button', { name: 'Параметры · ' + press.name, exact: true }).click()
   await page.getByLabel('Рабочие подходы', { exact: true }).filter({ visible: true }).fill('5')
+  await page.getByRole('dialog', { name: press.name }).getByRole('button', { name: 'Применить к занятию' }).click()
   await page.getByText('Разминка, кардио и заминка', { exact: true }).click()
   await page.getByRole('button', { name: 'Добавить в разминку' }).click()
   await page.getByLabel('Пункт разминки 1').fill('Подготовка суставов')

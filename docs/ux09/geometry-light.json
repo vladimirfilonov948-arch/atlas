@@ -1,0 +1,211 @@
+[
+  {
+    "width": 320,
+    "actual": 320,
+    "rightEdges": [
+      275,
+      275,
+      275,
+      275
+    ],
+    "heights": [
+      79,
+      61,
+      44,
+      61
+    ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 375,
+    "actual": 375,
+    "rightEdges": [
+      330,
+      330,
+      330,
+      330
+    ],
+    "heights": [
+      79,
+      61,
+      44,
+      44
+    ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 390,
+    "actual": 390,
+    "rightEdges": [
+      345,
+      345,
+      345,
+      345
+    ],
+    "heights": [
+      61,
+      44,
+      44,
+      44
+    ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 430,
+    "actual": 430,
+    "rightEdges": [
+      384.109375,
+      384.109375,
+      384.109375,
+      384.109375
+    ],
+    "heights": [
+      61,
+      44,
+      44,
+      44
+    ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 767,
+    "actual": 767,
+    "rightEdges": [
+      708.59375,
+      708.59375,
+      708.59375,
+      708.59375
+    ],
+    "heights": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 768,
+    "actual": 768,
+    "rightEdges": [
+      702.96875,
+      702.96875,
+      702.96875,
+      702.96875
+    ],
+    "heights": [
+      61,
+      44,
+      44,
+      44
+    ],
+    "titleFontSize": "14px",
+    "titleLineHeight": "18px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 899,
+    "actual": 899,
+    "rightEdges": [
+      833,
+      833,
+      833,
+      833
+    ],
+    "heights": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 900,
+    "actual": 900,
+    "rightEdges": [
+      834,
+      834,
+      834,
+      834
+    ],
+    "heights": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 1024,
+    "actual": 1024,
+    "rightEdges": [
+      958,
+      958,
+      958,
+      958
+    ],
+    "heights": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 1440,
+    "actual": 1440,
+    "rightEdges": [
+      1367,
+      1367,
+      1367,
+      1367
+    ],
+    "heights": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
+    "beforeGoals": 8
+  },
+  {
+    "width": 1920,
+    "actual": 1920,
+    "rightEdges": [
+      1847,
+      1847,
+      1847,
+      1847
+    ],
+    "heights": [
+      49,
+      49,
+      49,
+      49
+    ],
+    "titleFontSize": "16px",
+    "titleLineHeight": "24px",
+    "beforeGoals": 8
+  }
+]

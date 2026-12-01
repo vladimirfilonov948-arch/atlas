@@ -1,0 +1,130 @@
+import { useId } from 'react'
+import { Link } from 'react-router-dom'
+import { Trophy } from 'lucide-react'
+import { atlasRepository } from '../../data/repository'
+import { comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
+import { comparableSessions } from '../../domain/progression'
+import { exerciseVolume, sessionDuration, sessionStats } from '../../domain/sessions'
+import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
+import { phaseOrder, phases } from '../../domain/workoutStages'
+import { useStoredData } from '../useStoredData'
+import { sessionDate, timeLabel, volumeLabel, weightLabel, workoutClock } from './sessionLabels'
+
+const loadHistory = () => atlasRepository.getSessionHistory()
+const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
+const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3, signDisplay: 'exceptZero' })
+const percent = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumSignificantDigits: 3, signDisplay: 'exceptZero' })
+
+function previousExercise(session: WorkoutSession, exercise: SessionExercise, history: WorkoutSession[]) {
+  // The repository returns sessions newest first. The same ORACLE comparison gates every candidate.
+  for (const previous of history) {
+    if (!comparePerformance(session, exercise, [previous])) continue
+    const match = previous.exercises.find(item =>
+      comparableSessions(session, exercise, previous, item, true) && exercisePerformance(item).comparable)
+    if (match) return { session: previous, exercise: match }
+  }
+}
+
+const workingSets = (exercise: SessionExercise) => exercise.sets.filter(({ kind, status }) => kind === 'work' && status === 'done')
+
+function ResultFacts({ title, exercise, total, date }: {
+  title: string; exercise: SessionExercise; total: number; date: string
+}) {
+  const sets = workingSets(exercise)
+  const unit = exercise.base.kind === 'timed' ? 'с' : 'повт.'
+  return <section className="result-facts" aria-label={title}>
+    <h3>{title}</h3>
+    <p>{date} · {sets.length} раб. подх.</p>
+    <strong>{number.format(total)} {unit}</strong>
+    {sets.length > 0 && <ol className="result-set-list" aria-label="Выполненные рабочие подходы">
+      {sets.map(({ id, actual }, index) => {
+        const amount = unit === 'с' ? actual?.seconds : actual?.reps
+        return <li key={id}><span>Подход {index + 1}</span><b>{[
+          actual?.weight !== undefined && `${number.format(actual.weight)} ${weightLabel(exercise.adjusted)}`,
+          amount !== undefined && `${number.format(amount)} ${unit}`,
+        ].filter(Boolean).join(' · ') || '—'}</b></li>
+      })}
+    </ol>}
+  </section>
+}
+
+export function SessionResults({ session, onShowGoals }: { session: WorkoutSession; onShowGoals: () => void }) {
+  const group = useId()
+  const { data: history, error } = useStoredData(loadHistory)
+  const stats = sessionStats(session)
+  const rows = session.exercises.map(exercise => {
+    const performance = exercisePerformance(exercise)
+    const comparison = history && comparePerformance(session, exercise, history)
+    const relative = comparison && comparison.previous > 0 ? comparison.delta / comparison.previous : undefined
+    return { exercise, performance, comparison, relative }
+  })
+  const improvements = rows.filter(({ comparison }) => comparison && comparison.delta > 0).length
+  const records = rows.filter(({ comparison }) => comparison?.record).length
+  const duration = session.manualDurationSeconds === undefined ? sessionDuration(session, session.endedAt ?? session.startedAt) : session.manualDurationSeconds * 1000
+  const volumes = session.exercises.flatMap(exercise => {
+    const volume = exerciseVolume(exercise)
+    return volume === undefined ? [] : [{ exercise, volume }]
+  })
+  const showHistoryCount = (value: number) => history ? value : '—'
+  const missingHistory = history ? 'Нет данных о сопоставимой тренировке.' : error ? 'История недоступна.' : 'История загружается…'
+  return <section className="surface guide guide-summary session-results" aria-label="Итоговый экран ассистента" data-size="L">
+    <details className="atlas-centered-disclosure session-results-window" open>
+      <summary><h2>Результаты сохранены</h2></summary>
+      <div className="session-results-content">
+        <dl className="result-metrics">
+          <div><dt>{session.manualDurationSeconds === undefined ? 'Общее время' : 'Уточнённое время'}</dt><dd>{workoutClock(duration)}</dd></div>
+          <div><dt>Выполнено упражнений</dt><dd>{stats.exercises}/{session.exercises.length}</dd></div>
+          <div><dt>Рабочие подходы</dt><dd>{stats.work}</dd></div>
+          <div><dt>Упражнений с ростом</dt><dd>{showHistoryCount(improvements)}</dd></div>
+          <div><dt>Личные рекорды</dt><dd>{showHistoryCount(records)}</dd></div>
+        </dl>
+        {error && <p className="storage-error" role="alert">{error}</p>}
+        {!!rows.length && <details className="session-results-list" open>
+          <summary><span>Результаты по упражнениям</span><small>{rows.length} упр.</small></summary>
+          <ol className="result-exercise-list">
+            {rows.map(({ exercise, performance, comparison, relative }) => {
+              const previous = comparison && history && previousExercise(session, exercise, history)
+              const unit = performance.timed ? 'с' : 'повт.'
+              const trend = relative === undefined ? 'missing' : relative > 0 ? 'up' : relative < 0 ? 'down' : 'equal'
+              return <li key={exercise.id}><details className="result-exercise" name={group}>
+                <summary>
+                  <span className="result-exercise-name"><b>{exercise.name}</b>
+                    <small>{workingSets(exercise).length} раб. подх.
+                      {comparison?.record && <Trophy size={15} role="img" aria-label="Личный рекорд" />}</small></span>
+                  <strong className="result-change" data-trend={trend}>{relative === undefined ? history ? 'Нет данных' : '—' : percent.format(relative)}</strong>
+                </summary>
+                <div className="result-exercise-detail">
+                  {comparison && <dl className="result-comparison">
+                    <div><dt>Показатель</dt><dd>{performance.timed ? 'Время обязательных рабочих подходов' : 'Повторения в обязательных рабочих подходах'}</dd></div>
+                    <div><dt>Изменение к прошлому результату</dt><dd>{signed.format(comparison.delta)} {unit}
+                      {relative !== undefined && ` · ${percent.format(relative)}`}</dd></div>
+                  </dl>}
+                  <div className="result-facts-grid">
+                    {previous ? <ResultFacts title="Предыдущий результат" exercise={previous.exercise} total={comparison!.previous}
+                      date={sessionDate(previous.session.startedAt, previous.session.date)} /> :
+                      <div className="result-facts"><h3>Предыдущий результат</h3><p>{missingHistory}</p></div>}
+                    <ResultFacts title="Текущий результат" exercise={exercise} total={comparison ? performance.actual : performance.total}
+                      date={sessionDate(session.startedAt, session.date)} />
+                  </div>
+                </div>
+              </details></li>
+            })}
+          </ol>
+        </details>}
+        <details className="finished-breakdown">
+          <summary><span>Разбивка тренировки</span><small><span>{stats.reps}</span> повт.</small></summary>
+          <div className="guide-metrics">
+            <span>Разминочные<strong>{stats.warmup}</strong></span>
+            {session.flow && phaseOrder.filter(phase => session.flow?.times[phase] !== undefined)
+              .map(phase => <span key={phase}>{phases[phase]}<strong>{timeLabel(session.flow?.times[phase] ?? 0)}</strong></span>)}
+          </div>
+          {volumes.map(({ exercise, volume }) => <p key={exercise.id}>{exercise.name} · {volumeLabel(exercise, volume)}</p>)}
+        </details>
+        <div className="atlas-split-actions result-actions">
+          <Link to="/" className="data-button">На главную</Link>
+          <button type="button" className="data-button data-button-accent" onClick={onShowGoals}>К целям следующих тренировок</button>
+        </div>
+      </div>
+    </details>
+  </section>
+}

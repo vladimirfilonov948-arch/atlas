@@ -107,6 +107,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Save synthetic UX geometry evidence
+        if: ${{ always() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ux-geometry-${{ github.run_attempt }}
+          path: |
+            test-results/ux150-*/ux150-*
+            test-results/ux08-*/ux08-*
+            test-results/ux09-*/ux09-*
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Select the verified site for publication
         id: site
         if: ${{ inputs.pages_target != '' }}
