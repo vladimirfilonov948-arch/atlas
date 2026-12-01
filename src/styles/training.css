@@ -212,7 +212,6 @@
 .training-help > p:last-child { padding-bottom: var(--atlas-space); }
 .finished-layout .session-history-exercise { margin: 0; min-width: 0; }
 .finished-layout .session-history-exercise > .session-exercise { border: 0; padding-inline: 0; }
-.insight-exercise-log:last-child { border-bottom: 0; }
 .guide-position-trigger {
   min-height: 44px;
   max-width: 100%;

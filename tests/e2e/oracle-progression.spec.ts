@@ -209,4 +209,6 @@ test('P20: аналитика показывает один факт и стро
   await expect(graph).toBeVisible()
   await strength.getByText('Подходы и повторения', { exact: true }).click()
   await expect(strength.locator('.insight-exercise-log')).toHaveCount(2)
+  const profile = page.getByRole('region', { name: 'Тренировочный профиль' })
+  await expect(profile.locator('.profile-breakdown').first().locator('li').last()).toHaveCSS('border-bottom-width', '0px')
 })

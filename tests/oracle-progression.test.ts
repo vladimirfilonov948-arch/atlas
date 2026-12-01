@@ -88,6 +88,14 @@ it.each([
   expect(guidedRecommendation(adjusted, exercise).kind).not.toBe('increase')
 })
 
+it('P09: снижение цели RIR сессии не отменяет ограничение из исходного плана', () => {
+  const { session, exercise } = fixture([15, 15, 15], { technique: 'good', rir: 1 }, plan, true)
+  exercise.sets.forEach((set) => { set.target = { ...set.target, rir: 0 } })
+  expect(forecastProgression(session, exercise)).toMatchObject({
+    recommendation: { kind: 'warning', proposed: { weight: 8 } }, canAutoApply: false,
+  })
+})
+
 it('P07/P19: своё добавленное упражнение получает ориентир из четырёх рабочих подходов; разминка исключена', () => {
   const base = { ...plan, baseWeight: 20, weightStep: 2, minReps: 8, maxReps: 12, workSets: 4 }
   const { session, exercise } = fixture([10, 8, 6, 4], { technique: 'good', rir: 2 }, base, true)

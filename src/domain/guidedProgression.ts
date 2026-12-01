@@ -88,8 +88,8 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     done.length !== rows.filter(({ status }) => status === 'done').length || (!partial && completed < required)))) {
     return result('insufficient', 'Для базовой цели нужны подтверждённые обязательные подходы исходной позиции.')
   }
-  if (done.some(({ actual, target }) => actual?.technique === 'poor' || actual?.technique === 'fair' ||
-    (actual?.rir !== undefined && actual.rir < (target?.rir ?? 0)))) {
+  if (done.some(({ actual, baseline, target }) => actual?.technique === 'poor' || actual?.technique === 'fair' ||
+    (actual?.rir !== undefined && actual.rir < Math.max(baseline.rir ?? 0, target?.rir ?? 0)))) {
     return result('warning', 'Нагрузка сохранена. Отмечены отклонения техники или низкий RIR.')
   }
 
