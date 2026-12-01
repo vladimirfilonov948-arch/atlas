@@ -956,7 +956,7 @@
 .profile-shape { fill: color-mix(in srgb, var(--radar-ink) 24%, transparent); stroke: var(--radar-ink); stroke-width: 2; stroke-linejoin: round; animation: profile-reveal .18s ease-out; }
 .profile-axis { color: var(--muted); }
 .profile-axis[role='button'] { cursor: pointer; }
-.profile-axis[role='button']:focus-visible { outline: none; }
+.profile-axis[role='button']:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .profile-axis text { fill: currentColor; font: 650 12px var(--font-sans); }
 .profile-axis[data-selected='true'], .profile-axis:focus-visible { color: var(--accent); }
 .profile-axis[data-selected='true'] text, .profile-axis:focus-visible text { font-weight: 850; }

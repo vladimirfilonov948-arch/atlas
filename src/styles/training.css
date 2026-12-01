@@ -60,13 +60,11 @@
 .guide-summary .atlas-next h2 { font-family: var(--font-sans); }
 .guide-summary .atlas-finished-icon { color: var(--atlas-done); }
 
-.finished-layout { display: grid; gap: 12px;  margin-block: 12px 16px; align-items: start; }
+.finished-layout { display: grid; gap: var(--panel-gap); margin-block: 0 var(--panel-gap); align-items: start; }
 .finished-results { min-width: 0; display: grid; gap: 12px; }
 .finished-layout .guide-summary, .finished-progression, .finished-next { width: 100%; max-width: none; margin: 0; }
 .finished-next:empty { display: none; }
 .finished-next .atlas-next { border: 0; padding: 0; margin: 0; }
-.finished-progression > summary { font-weight: 800; cursor: pointer; }
-.finished-progression[open] .progression-panel { margin-top: 8px; }
 .progression-result span, .progression-set-goals span { color: var(--muted); font-size: .76rem; }
 .progression-set-goals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(70px,100%),1fr)); gap: 5px; padding: 0; margin-top: 7px; }
 .progression-set-goals li { display: grid; gap: 1px; text-align: center; border-radius: 8px; background: var(--canvas); padding: 6px 3px; }
@@ -75,7 +73,6 @@
 .finished-breakdown { border-top: 1px solid var(--edge); padding-block: 4px; text-align: left; }
 .finished-breakdown > summary { cursor: pointer; min-height: 33px; align-content: center; color: var(--muted); font-size: .84rem; }
 .finished-breakdown[open] > summary { margin-bottom: 6px; }
-.finished-progression > summary { min-height: var(--control-height); align-content: center; }
 @media (max-width: 600px) {
   .finished-results .guide-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: .88rem; } }
 .live-tools { margin: 16px auto 0; width: min(100%, 640px); display: grid; gap: 9px; text-align: left; }
@@ -102,11 +99,30 @@
 .set-counters,.intake-metric { display:grid; gap:.5rem }
 .step-counter {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .step-counter small { display:block; font-size:.78rem }
-.counter-actions,.counter-editor{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0}
+.counter-actions{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-4);min-width:0}
 .counter-actions>.data-button{min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:9px;padding:0}
 .counter-actions>b,.counter-value{min-width:40px;text-align:center;font-weight:700}
 .counter-value{min-height:44px;background:transparent;color:var(--ink);border:0;padding:0 4px}
-.counter-editor{flex-wrap:wrap}.counter-editor input{width:80px;padding:6px;background:var(--canvas);border:1px solid var(--edge);border-radius:7px}
+.step-counter:has(> .counter-editor) { display: grid; grid-template-columns: minmax(0, 1fr); text-align: center; }
+.counter-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 22rem);
+  margin-inline: auto;
+  gap: var(--space-8);
+}
+.counter-editor input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  text-align: center;
+  padding: var(--space-8);
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+}
+.counter-editor .data-button { justify-content: center; text-align: center; }
 .intake-metric .step-counter{grid-column:1/-1;align-items:center}.intake-energy .counter-value{font-size:clamp(20px,3vw,32px)}
 .step-counter small{color:var(--muted)}
 .guide-sets button { color:inherit; background:transparent; border:0; cursor:pointer }
@@ -160,7 +176,8 @@
 .training-side .training-help{padding-inline:var(--atlas-space);border-radius:var(--atlas-radius)}.training-help summary{cursor:pointer;font-weight:650;min-height:44px;align-content:center}.guide.adjusting-sets .live-tools{border-top:1px solid var(--edge)}
 .result-goal{border-top:1px solid var(--edge);padding:10px 0}
 .result-goal>summary{min-height:44px;cursor:pointer;color:var(--ink)}.result-goal>summary span{display:block;margin-left:18px;color:var(--muted);font-size:13px}
-.finished-progression:has(.result-goal){padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:14px}
+.finished-progression { padding: var(--space-4) var(--atlas-space); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--atlas-radius); }
+.finished-progression[open] { padding-block-end: var(--atlas-space); }
 
 .set-strip{flex-wrap:wrap;align-items:center}
 .set-strip > .guide-set-controls { color: var(--accent); }
@@ -257,9 +274,7 @@
 .guide-forecast-detail li { display: grid; gap: var(--space-4); }
 .session-history-exercise > summary { min-height: 44px; align-content: center; cursor: pointer; }
 .guide-content > .step-counter:has(.counter-editor) { padding: var(--space-8); }
-.guide-content .counter-editor { gap: var(--space-8); }
 .guide-content .counter-editor .data-button { min-height: 44px; padding-inline: var(--space-8); }
-.training-help > p:last-child { padding-bottom: var(--atlas-space); }
 .finished-layout .session-history-exercise { margin: 0; min-width: 0; }
 .finished-layout .session-history-exercise > .session-exercise { border: 0; padding-inline: 0; }
 .guide-position-trigger {
@@ -275,8 +290,7 @@
   overflow-wrap: anywhere;
 }
 .guide-position-trigger svg { flex: 0 0 auto; color: var(--muted); }
-.guide-position-dialog { max-height: calc(100dvh - 2 * var(--atlas-space)); overflow-y: auto; }
-.guide-position-dialog > p { margin-block: var(--space-4) var(--space-8); }
+
 .assistant-next-plan {
   display: grid;
   justify-items: start;
@@ -284,3 +298,26 @@
 }
 .assistant-next-plan > div { display: grid; gap: var(--space-4); }
 .assistant-next-plan > section, .assistant-next-editor { width: 100%; min-width: 0; }
+
+.guide-reps-form {
+  display: grid;
+  gap: var(--space-8);
+}
+.guide-reps-form .data-button { justify-content: center; text-align: center; }
+.guide-reps-form input { text-align: center; font-variant-numeric: tabular-nums; }
+.training-help[open] { padding-block-end: var(--atlas-space); }
+.training-help > ul, .training-help-copy {
+  display: grid;
+  gap: var(--space-8);
+}
+.training-help > ul > li { padding: var(--space-8) 0 0; }
+.training-side .training-help p { margin-block: 0; }
+.training-side .training-help li p { margin-block-start: var(--space-4); }
+.session-result-group { min-width: 0; overflow-wrap: anywhere; }
+.session-result-group > summary span { font-weight: 800; }
+.session-result-group > summary small { color: var(--muted); font-size: var(--text-caption); }
+.session-result-group .progression-panel, .session-result-list > .session-history-exercise { margin: 0; }
+.session-details-stack .session-notes { margin: 0; }
+.session-details-stack + .session-workspace { margin-block-start: var(--panel-gap); }
+
+.finished-progression > .progression-panel { padding-block-start: var(--space-8); }

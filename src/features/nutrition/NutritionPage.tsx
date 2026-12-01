@@ -173,9 +173,11 @@ export function NutritionPage() {
     <div className="nutrition-toolbar">
       <Field label="Дата рекомендаций"><input type="date" min="1900-01-01" max="9998-12-31"
         value={date} onChange={(event) => select(event.currentTarget.value)} /></Field>
-      {date !== today && <button type="button" className="data-button" onClick={() => select(today)}>Сегодня</button>}
-      {settings && <button type="button" className="data-button" aria-expanded={showSettings} aria-controls="nutrition-settings-panel"
-        onClick={() => setShowSettings(!showSettings)}><Settings2 size={17} aria-hidden="true" /> Настройки питания</button>}
+      {(date !== today || settings) && <div className="nutrition-toolbar-actions">
+        {date !== today && <button type="button" className="data-button" onClick={() => select(today)}>Сегодня</button>}
+        {settings && <button type="button" className="data-button" aria-expanded={showSettings} aria-controls="nutrition-settings-panel"
+          onClick={() => setShowSettings(!showSettings)}><Settings2 size={17} aria-hidden="true" /> Настройки питания</button>}
+      </div>}
     </div>
     <div id="nutrition-settings-panel" hidden={!showSettings}>
       {settings && <NutritionSettingsForm settings={settings} onSaved={reload} />}

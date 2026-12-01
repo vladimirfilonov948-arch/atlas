@@ -1,3 +1,4 @@
+import { ExerciseResultSettings } from '../workouts/ExerciseResultSettings'
 import { PersonalizedCards } from '../../components/PersonalizedCards'
 import { useCardLayout } from '../../components/useCardLayout'
 import { useNutrition } from '../nutrition/useNutrition'
@@ -164,7 +165,7 @@ export function AnalyticsPage() {
         {Object.keys(stats.volume).length > 0 && <details className="workout-disclosure">
           <summary>Тоннаж по способам учёта</summary>
           <p>Сумма веса × повторы по подтверждённым рабочим подходам.</p>
-          {Object.entries(stats.volume).map(([key, value]) => <p key={key}>{groupTitle(key)} · {fmt.format(value)} × повт.</p>)}
+          {Object.entries(stats.volume).map(([key, value]) => <p key={key}>{groupTitle(key)} · {fmt.format(value)} {weightUnits[key.split(':')[1] as keyof typeof weightUnits]}·повт.</p>)}
         </details>}
         <div className="insight-block">
           <h2>Распределённая нагрузка по мышцам</h2>
@@ -213,6 +214,10 @@ export function AnalyticsPage() {
             })) },
             { name: 'Базовая нагрузка', tone: 'muted', dashed: true, points: comparablePoints.flatMap((row) => row.base === undefined ? [] : [{ date: row.date, value: row.base }]) },
           ]} /> : <p className="data-description">Первая точка записана. График появится после второго сопоставимого занятия.</p>}
+          <ExerciseResultSettings key={selected} name={top.exercise.name} exerciseId={top.exercise.exerciseId}>
+            <p>Последний результат · {formatDay(top.date)} · {fmt.format(top.score)} {unit}</p>
+            <p>{top.sets.length} подх. · {top.seconds === undefined ? `${top.reps} повт.` : `${fmt.format(top.seconds)} с`}</p>
+          </ExerciseResultSettings>
           <details className="workout-disclosure"><summary>Подходы и повторения</summary>
             {recent.slice().reverse().map((row) => <div className="insight-exercise-log" key={row.exercise.id}>
               <strong>{formatDay(row.date)} · {row.sets.length} подх. · {row.reps} повт.</strong>

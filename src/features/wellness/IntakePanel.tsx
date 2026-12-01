@@ -78,12 +78,14 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
       style={{ '--water-level': percent + '%' } as CSSProperties}><span>{percent}%</span></div>}
     <p className="intake-value">{fmt.format(water / 1000)} <small>/ {fmt.format(waterTarget / 1000)} л</small></p>
     <p className="data-description">Личный ориентир по чистой воде. Общая вода из еды и напитков показана в расчётах питания.</p>
-    <div className="live-actions">{[200, 250, 500].map((ml) => <button key={ml} className="data-button" type="button"
+    <div className="water-portions">{[200, 250, 500].map((ml) => <button key={ml} className="data-button" type="button"
       disabled={disabled} onClick={() => quick(ml)}>+{ml} мл</button>)}</div>
-    {lastPortion && <button type="button" className="data-button" disabled={disabled} onClick={() => void save(() => lastPortion.ml > 250 ?
-      atlasRepository.saveWater({...lastPortion,ml:lastPortion.ml-250}) : atlasRepository.deleteWater(lastPortion.id))}>−{Math.min(250,lastPortion.ml)} мл</button>}
-    {lastPortion && <button type="button" className="data-button water-undo" aria-label="Отменить последнюю порцию" disabled={disabled}
-      onClick={() => void save(() => atlasRepository.deleteWater(lastPortion.id), () => setPortion(undefined))}>↶</button>}
+    {lastPortion && <div className="water-correction">
+      <button type="button" className="data-button" disabled={disabled} onClick={() => void save(() => lastPortion.ml > 250 ?
+        atlasRepository.saveWater({...lastPortion,ml:lastPortion.ml-250}) : atlasRepository.deleteWater(lastPortion.id))}>−{Math.min(250,lastPortion.ml)} мл</button>
+      <button type="button" className="data-button water-undo" aria-label="Отменить последнюю порцию" disabled={disabled}
+        onClick={() => void save(() => atlasRepository.deleteWater(lastPortion.id), () => setPortion(undefined))}>↶</button>
+    </div>}
     {home === 'water' && size === 'L' && <div><h3>Записи за день</h3>
       {waterEntries.length ? <ul>{waterEntries.map(entry => <li key={entry.id}>{fmt.format(entry.ml)} мл</li>)}</ul> : <p>Сегодня записей пока нет.</p>}
       <Link className="return-link" to="/nutrition">Управлять записями</Link></div>}
@@ -139,7 +141,7 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
     })}
     {target !== undefined && calories?.kcal !== undefined && <p>Отклонение от ориентира · {fmt.format(calories.kcal-target)} ккал</p>}
     {calories && <p>{calories.complete ? 'Дневной итог отмечен как завершённый' : 'Промежуточная запись'}</p>}
-    {home ? <Link to="/nutrition">Открыть питание</Link> : <form className="atlas-form" hidden={!editing} key={date + calAction + JSON.stringify(calories)} onChange={event => {
+    {home ? <Link to="/nutrition">Открыть питание</Link> : <form className="atlas-form intake-totals" hidden={!editing} key={date + calAction + JSON.stringify(calories)} onChange={event => {
       if (!(event.target instanceof HTMLInputElement)) return
       const inputs = event.currentTarget.querySelectorAll('input')
       setIntakeDirty(Array.from(inputs).some(input => input.type === 'checkbox' ? input.checked !== input.defaultChecked :
@@ -154,11 +156,16 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
       onChange={event => { setCalAction(event.currentTarget.value === 'add' ? 'add' : 'set'); setIntakeDirty(false) }} /></Field><div className="atlas-fields">
       {intakeKeys.map(k => <Field key={k} label={k === 'kcal' ? (calAction === 'set' ? 'Всего за день, ккал' : 'Добавить к итогу, ккал') : intakeNames[k] + ', г'}>
         <input type="number" name={k} min="0" step={k === 'kcal' ? 1 : 'any'} max={k === 'kcal' ? 30000 : 5000} defaultValue={calAction === 'set' ? calories?.[k] : undefined} /></Field>)}</div>
-      {calories && <details><summary>Очистить показатель</summary>{intakeKeys.filter(k=>calories[k]!==undefined).map(k=><button type="button" key={k} className="data-button" onClick={()=>correct(k)}>{intakeNames[k]}</button>)}</details>}
-      <label><input type="checkbox" name="complete" defaultChecked={calories?.complete} /> Учёт за день завершён</label>
+      {calories && <details className="intake-clear"><summary>Очистить показатель</summary>
+        <div className="intake-clear-actions">{intakeKeys.filter(k=>calories[k]!==undefined).map(k=>
+          <button type="button" key={k} className="data-button" onClick={()=>correct(k)}>{intakeNames[k]}</button>)}</div>
+      </details>}
+      <label className="progression-check"><input type="checkbox" name="complete" defaultChecked={calories?.complete} /> Учёт за день завершён</label>
       <button className="data-button data-button-accent">{calAction === 'set' ? 'Записать итог' : 'Прибавить'}</button>
-      {calculated !== undefined && <p>По БЖУ ≈ {calculated} ккал. Разница возможна из-за округления, клетчатки или других источников энергии.
-        <button type="button" className="data-button" onClick={() => correct('kcal',calculated)}>Использовать расчёт из БЖУ</button></p>}
+      {calculated !== undefined && <div className="intake-calculated">
+        <p>По БЖУ ≈ {calculated} ккал. Разница возможна из-за округления, клетчатки или других источников энергии.</p>
+        <button type="button" className="data-button" onClick={() => correct('kcal',calculated)}>Использовать расчёт из БЖУ</button>
+      </div>}
       {calories && <button className="data-button" type="button" onClick={() => setRemove({kind:'calories',id:date})}>Удалить дневную запись</button>}
     </fieldset></form>}
     {undo?.date === date && <button type="button" className="data-button" disabled={disabled} onClick={() => void save(() => atlasRepository.replaceIntake(date,undo.after,undo.before),() => setUndo(undefined))}>Отменить изменение</button>}

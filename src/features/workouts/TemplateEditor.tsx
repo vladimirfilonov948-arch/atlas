@@ -1,3 +1,4 @@
+import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -13,6 +14,7 @@ import { ExercisePicker } from './ExercisePicker'
 import { PrescriptionFields, readPrescription } from './PrescriptionFields'
 
 interface Props {
+  initialPositionId?: string | undefined
   template?: WorkoutTemplate
   draft?: WorkoutDraft
   saveDraft?: (draft: WorkoutDraft) => Promise<WorkoutTemplate>
@@ -40,7 +42,7 @@ function splitPositions(positions: TemplatePosition[]) {
   return { items, pendingWeights }
 }
 
-export function TemplateEditor({ template, draft, saveDraft, exercises, catalogSelection = [], onExerciseCreated, onClose, onSave, onEditState, requestExit }: Props) {
+export function TemplateEditor({ initialPositionId, template, draft, saveDraft, exercises, catalogSelection = [], onExerciseCreated, onClose, onSave, onEditState, requestExit }: Props) {
   const initial = template ?? draft
   const [queue, setQueue] = useState(() => catalogSelection.filter((id) => catalogById.get(id)?.stage === 'strength'))
   const [replacing, setReplacing] = useState<string>()
@@ -84,7 +86,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
     })
   }
   const [transition, setTransition] = useState(String(initial?.transitionSeconds ?? 60))
-  const [editingId, setEditingId] = useState<string>()
+  const [editingId, setEditingId] = useState(initialPositionId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [itemError, setItemError] = useState<string>()
@@ -139,7 +141,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
     }, true)
   }
 
-  function updateItems(next: TemplatePosition[]) {
+  function updateItems(next: TemplatePosition[], close = false) {
     if (lock.current || next === itemsRef.current) return
     itemsRef.current = next
     setItems(next)
@@ -147,7 +149,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
     const previous = persisted.current
     if (previous) {
       const { items, pendingWeights } = splitPositions(next)
-      void write(() => atlasRepository.saveTemplateItems(previous.id, items, previous, pendingWeights), false)
+      void write(() => atlasRepository.saveTemplateItems(previous.id, items, previous, pendingWeights), close)
     }
   }
 
@@ -180,8 +182,8 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
       const current = itemsRef.current.find((item) => item.id === id)
       if (!current) return
       const position = makePosition(id, current.exerciseId, prescription, !formText(form, 'baseWeight'))
-      updateItems(itemsRef.current.map((item) => item.id === id ? position : item))
-      closeItem()
+      updateItems(itemsRef.current.map((item) => item.id === id ? position : item), !!initialPositionId)
+      if (!initialPositionId) closeItem()
     } catch (cause) {
       setItemError(errorMessage(cause))
     }
@@ -203,6 +205,29 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
     setQueue((current) => current.slice(1))
     setReplacing(undefined)
   }
+
+  const closePosition = () => {
+    const close = initialPositionId ? onClose : closeItem
+    if (itemDirty) requestExit(close)
+    else close()
+  }
+  const positionDialog = editing && <ExerciseDialog
+    title={library.get(editing.exerciseId)?.name ?? catalogById.get(editing.exerciseId)?.name ?? 'Упражнение'}
+    scope="Параметры позиции в шаблоне" onClose={() => { if (!busy) closePosition() }}>
+    <form key={editing.id} className="atlas-form position-prescription" onInput={() => setItemDirty(true)}
+      onChange={() => setItemDirty(true)} onSubmit={(event) => saveItem(event, editing.id)}>
+      <fieldset disabled={busy}>
+        <PrescriptionFields compact optionalWeight weightUnset={'order' in editing}
+          value={'order' in editing ? { ...editing.prescription, baseWeight: 0 } : editing.prescription} />
+        {(itemError || error) && <p className="storage-error" role="alert">{itemError ?? error}</p>}
+        <div className="data-actions">
+          <button className="data-button data-button-accent">Применить параметры</button>
+          <button className="data-button" type="button" onClick={closePosition}>Отмена</button>
+        </div>
+      </fieldset>
+    </form>
+  </ExerciseDialog>
+  if (initialPositionId) return positionDialog || null
 
   return (
     <section className="surface calendar-panel workout-editor" aria-labelledby="template-editor">
@@ -240,7 +265,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
         </form>
       </div>}
       <form hidden={!!preparing || !!editing} ref={templateForm} className="atlas-form" onSubmit={(event) => void submit(event)}>
-        <fieldset disabled={busy || editing !== undefined || !!preparing}>
+        <fieldset disabled={busy || !!preparing}>
           <details className="template-settings" open={!initial || undefined}><summary>Параметры программы</summary><div className="atlas-fields" onChange={() => setFieldsDirty(true)}>
             <Field label="Название шаблона"><input name="name" maxLength={120} defaultValue={initial?.name} required /></Field>
             <Field label="Категория"><Choices name="category" options={workoutCategories} defaultValue={initial?.category ?? 'upper'} /></Field>
@@ -273,7 +298,10 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
                   return (
                     <li key={item.id} className="workout-order-item">
                       <div>
-                        <strong>{index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}</strong>
+                        <button className="data-button exercise-position-link" type="button" aria-haspopup="dialog"
+                          onClick={() => { setItemError(undefined); setEditingId(item.id) }}>
+                          {index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}
+                        </button>
                         <p className="data-description">{'order' in item ? 'Стартовый вес не задан' : prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
                       </div>
                       <div className="data-actions">
@@ -287,10 +315,9 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
                           onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, 1))}>
                           <ArrowDown size={16} aria-hidden="true" />
                         </button>
-                        <button type="button" className="data-button" disabled={editing !== undefined} onClick={() => {
+                        <button type="button" className="data-button" aria-haspopup="dialog" onClick={() => {
                           setItemError(undefined)
                           setEditingId(item.id)
-                          requestAnimationFrame(() => itemEditor.current?.focus())
                         }}>Параметры</button>
                         <button type="button" className="data-button" onClick={() => {
                           setReplacing(item.id)
@@ -316,18 +343,7 @@ export function TemplateEditor({ template, draft, saveDraft, exercises, catalogS
         {error && <p className="storage-error" role="alert">{error}</p>}
       </form>
 
-      {editing && <div className="workout-item-editor" ref={itemEditor} tabIndex={-1}>
-        <h3>Параметры в шаблоне · {library.get(editing.exerciseId)?.name ?? catalogById.get(editing.exerciseId)?.name ?? 'Упражнение'}</h3>
-        <form key={editing.id} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={(event) => saveItem(event, editing.id)}>
-          <PrescriptionFields compact optionalWeight weightUnset={'order' in editing}
-            value={'order' in editing ? { ...editing.prescription, baseWeight: 0 } : editing.prescription} />
-          {itemError && <p className="storage-error" role="alert">{itemError}</p>}
-          <div className="data-actions">
-            <button className="data-button data-button-accent">Применить параметры</button>
-            <button className="data-button" type="button" onClick={() => itemDirty ? requestExit(closeItem) : closeItem()}>Отмена</button>
-          </div>
-        </form>
-      </div>}
+      {positionDialog}
     </section>
   )
 }

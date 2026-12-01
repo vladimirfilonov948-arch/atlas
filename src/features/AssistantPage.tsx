@@ -19,6 +19,7 @@ export function AssistantPage() {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const { data, error, reload } = useScheduleData()
   const notice = useLocation().state?.sessionNotice
+  const [positionRequest, setPositionRequest] = useState<{ key: string }>()
   const [editing, setEditing] = useState<PlannedWorkout>()
   const [editorDirty, setEditorDirty] = useState(false)
   const [editorBusy, setEditorBusy] = useState(false)
@@ -27,7 +28,7 @@ export function AssistantPage() {
   const trigger = useRef<HTMLElement>(null)
   const leaving = useUnsavedChanges(editorDirty, editorBusy)
   useLayoutEffect(() => {
-    if (editing) editor.current?.focus()
+    if (editing) { if (!positionRequest) editor.current?.focus() }
     else if (trigger.current?.isConnected) trigger.current.focus()
   }, [editing])
   const reportEdit = useRef((dirty: boolean, busy: boolean) => { setEditorDirty(dirty); setEditorBusy(busy) }).current
@@ -72,12 +73,19 @@ export function AssistantPage() {
               if (editing) { editor.current?.focus(); return }
               trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
               setPlanNotice('')
+              setPositionRequest(undefined)
               setEditing(plan)
+            }} onEditPosition={(key) => {
+              if (!editing) {
+                trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+                setEditing(plan)
+              }
+              setPositionRequest({ key })
             }} />
             {planNotice && <p role="status">{planNotice}</p>}
             {!active && editing?.id === plan.id && <section className="surface atlas-panel" ref={editor} tabIndex={-1} aria-label="Редактор планового занятия">
               <h2>Редактор планового занятия</h2>
-              <PlanForm key={editing.id} plan={editing} date={editing.date}
+              <PlanForm key={editing.id} plan={editing} date={editing.date} positionRequest={positionRequest}
                 cycle={data.cycles.find((row) => row.id === editing.cycleId)} templates={data.templates} exercises={data.exercises}
                 onEditState={reportEdit} onClose={() => setEditing(undefined)} onSaved={() => {
                   setEditing(undefined); setPlanNotice('Занятие сохранено.'); reload()

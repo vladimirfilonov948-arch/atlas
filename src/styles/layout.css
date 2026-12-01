@@ -81,7 +81,6 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .atlas-form[hidden] { display: none; }
 
 .data-storage-actions:empty { display: none; }
-.intake-water > button:not(.water-undo) { justify-self: start; }
 
 .page-heading:has(.layout-lock) { display: flex; justify-content: space-between; gap: var(--space-8); align-items: start; }
 .layout-lock { flex: none; min-height: 44px; }
@@ -217,3 +216,5 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   /* Balance the native calendar icon at the other end. */
   padding-inline-start: calc(var(--space-16) + var(--space-4));
 }
+
+.guide-content > .guide-reps-form { margin-block-start: 0; }

@@ -100,6 +100,7 @@ export function CalendarPage() {
   const initialDate = isDate(requestedDate) ? requestedDate : today
   const [month, setMonth] = useState(initialDate.slice(0, 7))
   const [day, setDay] = useState(initialDate)
+  const [positionRequest, setPositionRequest] = useState<{ key: string }>()
   const [planEditor, setPlanEditor] = useState<string | undefined>(() => parameters.get('edit') ?? undefined)
   const { data: schedule, reload: reloadSchedule, error: scheduleError } = useScheduleData()
   const [selectedId, setSelectedId] = useState<string | undefined>(() => parameters.get('cycle') ?? undefined)
@@ -145,6 +146,7 @@ export function CalendarPage() {
   }, [schedule])
 
   function selectDate(value: string) {
+    setPositionRequest(undefined)
     setPlanEditor(undefined)
     setDay(value)
     setMonth(value.slice(0, 7))
@@ -348,7 +350,10 @@ export function CalendarPage() {
             {schedule && selectedPlans.map((row) =>
               <PlannedCard key={row.id} plan={row} exercises={schedule.exercises} template={schedule.templates.find(({ id }) => id === row.templateId)}
                 cycle={schedule.cycles.find(({ id }) => id === row.cycleId)}
-                onEdit={() => { if (planEditor !== row.id) switchDay(() => setPlanEditor(row.id)) }} onChanged={reloadSchedule} onMoved={(date) => {
+                onEdit={() => { if (planEditor !== row.id) switchDay(() => setPlanEditor(row.id)) }} onEditPosition={(key) => {
+                  if (planEditor === row.id) setPositionRequest({ key })
+                  else switchDay(() => { setPlanEditor(row.id); setPositionRequest({ key }) })
+                }} onChanged={reloadSchedule} onMoved={(date) => {
                   switchDay(() => selectDate(date))
                   reloadSchedule()
                   setNotice('Занятие перенесено.')
@@ -362,8 +367,9 @@ export function CalendarPage() {
               if (plan?.status === 'active' && plan.sessionId && !planEdit.dirty) return <Link className="data-button"
                 to={sessionPath(plan.sessionId) + '?mode=advanced'}>Изменить активную тренировку</Link>
               if (plan && plan.status !== 'planned' && !planEdit.dirty) return null
-              return <PlanForm key={planEditor} plan={plan} cycle={cycle} date={day} templates={schedule.templates}
-                exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => setPlanEditor(undefined)} onSaved={() => {
+              return <PlanForm key={planEditor} plan={plan} positionRequest={positionRequest} cycle={cycle} date={day} templates={schedule.templates}
+                exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => { setPositionRequest(undefined); setPlanEditor(undefined) }} onSaved={() => {
+                  setPositionRequest(undefined)
                   setPlanEditor(undefined)
                   reloadSchedule()
                   setNotice('Занятие сохранено.')
@@ -374,7 +380,8 @@ export function CalendarPage() {
             <h3 className="atlas-kicker">Следующая тренировка</h3>
             <PlannedCard plan={future} compact exercises={schedule.exercises} template={schedule.templates.find(({ id }) => id === future.templateId)}
               cycle={schedule.cycles.find(({ id }) => id === future.cycleId)} onChanged={reloadSchedule}
-              onEdit={() => switchDay(() => { selectDate(future.date); setPlanEditor(future.id) })} onMoved={(date) => {
+              onEdit={() => switchDay(() => { selectDate(future.date); setPlanEditor(future.id) })}
+              onEditPosition={(key) => switchDay(() => { selectDate(future.date); setPlanEditor(future.id); setPositionRequest({ key }) })} onMoved={(date) => {
                 switchDay(() => selectDate(date))
                 reloadSchedule()
               }} />

@@ -17,7 +17,7 @@ const ring = (radius: number) => profileAxes.map((_, index) => point(index, radi
 
 function Radar({ profile, selected, choose }: { profile: Profile; selected: ProfileGroup; choose?: (group: ProfileGroup) => void }) {
   const points = profileAxes.map((id, index) => point(index, profile.max ? profile.groups[id].direct / profile.max * 109 : 0))
-  return <svg className="profile-radar" viewBox="0 0 360 310" role={choose ? 'group' : 'img'} aria-label="Диаграмма прямой нагрузки по шести группам мышц">
+  return <svg className="profile-radar" viewBox="0 0 360 310" role={choose ? 'group' : 'img'} aria-label="Распределённый эквивалент по шести группам мышц">
     {[109, 81.75, 54.5, 27.25].map((radius) => <polygon className="profile-grid" key={radius} points={ring(radius)} />)}
     {profileAxes.map((id, index) => {
       const [x, y] = point(index, 109)
@@ -52,7 +52,7 @@ export function TrainingProfilePanel({ data, compact = false }: { data?: Data | 
   const detail = profile.groups[id]
   return <section className={`surface atlas-panel profile-panel${compact ? ' profile-compact' : ''}`} id={compact ? undefined : 'training-profile'} aria-label="Тренировочный профиль">
     <header className="profile-header"><div><h2>Тренировочный профиль</h2>
-      <p className="data-description">{compact ? 'Последние семь дней' : 'Распределение прямой нагрузки'}</p></div>
+      <p className="data-description">{compact ? 'Последние семь дней' : 'Прямые подходы и распределённый эквивалент'}</p></div>
       <ChartNoAxesCombined size={18} aria-hidden="true" />
     </header>
     {!compact && <>
@@ -66,14 +66,14 @@ export function TrainingProfilePanel({ data, compact = false }: { data?: Data | 
     <div className="profile-layout" data-populated={profile.max > 0}>
       <div className="profile-visual">{profile.max > 0 ? <>
       <Radar key={`${period}:${cycleId}`} profile={profile} selected={id} {...(!compact ? { choose } : {})} />
-      <p className="profile-scale">Шкала относительно самой нагруженной группы{!compact && '. Масштаб меняется при смене периода.'}</p>
+      <p className="profile-scale">Шкала распределённого эквивалента относительно максимума{!compact && '. Масштаб меняется при смене периода.'}</p>
     </> : <p className="profile-empty">{period === 'cycle' && !cycle ? 'Выбрать пока не из чего. Добавь тренировочный цикл.' :
       'За этот период нет подтверждённых рабочих подходов с прямой нагрузкой.'}</p>}</div>
     {compact ? <Link className="return-link" to="/analytics#training-profile">Открыть тренировочный профиль</Link> : <div className="profile-readout">
       {(profile.max > 0 || profileAxes.some((key) => profile.groups[key].indirect > 0)) && <>
         <div className="profile-values" role="group" aria-label="Объём по группам мышц">
           {profileAxes.map((key) => <button type="button" key={key} aria-pressed={id === key} onClick={() => choose(key)}>
-            <span>{profileGroups[key].name}</span><strong>{amount.format(profile.groups[key].direct)}</strong><small>распр. подх.</small>
+            <span>{profileGroups[key].name}</span><strong>{profile.groups[key].directSets}</strong><small>прямых подх.</small><small>{amount.format(profile.groups[key].direct)} распр.</small>
           </button>)}
         </div>
         <div className="profile-details" aria-live="polite">

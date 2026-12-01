@@ -481,7 +481,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
                 aria-label={value + ' повторений'} onClick={() => recordSet({ reps: String(value) })}>{value}</button>)}
               <button type="button" className="data-button" onClick={() => setOther(set.id)}>Другое</button>
             </div>}</>}
-          {other === set.id && <form className="atlas-form" onSubmit={(event) => {
+          {other === set.id && <form className="atlas-form guide-reps-form" onSubmit={(event) => {
             event.preventDefault(); recordSet({ reps: set.draft.reps })
           }}><Field label="Фактические повторения"><input type="number" min={1} max={10000} required inputMode="numeric"
             value={set.draft.reps} onChange={(event) => updateDraft({ reps: event.currentTarget.value })} /></Field>
@@ -561,11 +561,11 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       }}>
       <p>Подход будет удалён из результатов упражнения.</p>
     </ConfirmDialog>
-    <dialog ref={positionDialog} className="confirm-dialog guide-position-dialog" aria-labelledby={positionTitle}
+    <dialog ref={positionDialog} className="confirm-dialog exercise-dialog guide-position-dialog" aria-labelledby={positionTitle}
       onCancel={(event) => { event.preventDefault(); switchPanel(closePosition) }}>
       {editedPosition && <>
         <h2 id={positionTitle}>{editedPosition.name}</h2>
-        <p className="data-description">План текущей тренировки</p>
+        <p className="exercise-dialog-scope">План текущей тренировки</p>
         <SessionPlanForm key={editedPosition.id} exercise={editedPosition} onDirty={() => setPositionDirty(true)}
           onClose={() => switchPanel(closePosition)} onSave={(next) => {
             change((latest) => updateExercise(latest, editedPosition.id, () => next))
@@ -601,9 +601,9 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           {item.reference?.notes && <p>{item.reference.notes}</p>}
         </li>)}</ul>
       </details>}
-    {flow.phase === 'strength' && !flow.transition && current && !wellness?.helpDisabled && <details className="surface training-help"><summary>Как выполнять</summary><p>{current.primaryMuscles.map(m=>muscles[m]).join(', ')}</p>
+    {flow.phase === 'strength' && !flow.transition && current && !wellness?.helpDisabled && <details className="surface training-help"><summary>Как выполнять</summary><div className="training-help-copy"><p>{current.primaryMuscles.map(m=>muscles[m]).join(', ')}</p>
     {'method' in current.adjusted && current.adjusted.method && <p>{methodNames[current.adjusted.method]}</p>}
-    <p>Отдых · {current.adjusted.restSeconds} с</p>{'rir' in current.adjusted && <p>Запас · {current.adjusted.rir} повт.</p>}{'tempo' in current.adjusted && current.adjusted.tempo && <p>Темп · {current.adjusted.tempo}</p>}</details>}</aside></div></>
+    <p>Отдых · {current.adjusted.restSeconds} с</p>{'rir' in current.adjusted && <p>Запас · {current.adjusted.rir} повт.</p>}{'tempo' in current.adjusted && current.adjusted.tempo && <p>Темп · {current.adjusted.tempo}</p>}</div></details>}</aside></div></>
 }
 
 export function GuidedSummary({ session, children }: { session: WorkoutSession; children?: ReactNode }) {
