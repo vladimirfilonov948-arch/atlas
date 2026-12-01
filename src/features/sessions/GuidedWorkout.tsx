@@ -184,7 +184,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     <ArrowLeft size={16} aria-hidden />Назад</button>
   const inspecting = !!inspect && current?.sets.some(s=>s.id===inspect)
   const resting = session.rest && remainingRest(session.rest, now) > 0 && set && !run
-  const next = session.exercises.find((item, i) => i > index && pending(item).length)
+  const next = session.exercises.find((item, i) => i > index && pending(item).length) ??
+    session.exercises.find((item, i) => i < index && pending(item).length)
     ?? session.exercises.find((item) => pending(item).length)
   const setWeight = set && (set.draft.weight || (set.target.weight === undefined ? '' : String(set.target.weight)))
   useEffect(() => {

@@ -116,6 +116,7 @@ jobs:
             test-results/ux150-*/ux150-*
             test-results/ux08-*/ux08-*
             test-results/ux09-*/ux09-*
+            test-results/ux10-*/ux10-*
           if-no-files-found: ignore
           retention-days: 7
 

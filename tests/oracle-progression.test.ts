@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exercisePerformance, forecastProgression, guidedRecommendation } from '../src/domain/guidedProgression'
+import { comparePerformance, exercisePerformance, forecastProgression, guidedRecommendation } from '../src/domain/guidedProgression'
 import { createSession, exerciseVolume, finishSession, newSet } from '../src/domain/sessions'
 import { trainingProfile } from '../src/domain/trainingProfile'
 import { AtlasDatabase } from '../src/data/database'
@@ -29,6 +29,27 @@ function fixture(reps: number[], facts: Partial<SetActual> = {}, base: Prescript
   if (ended) session.endedAt = start + 2000
   return { session, exercise }
 }
+
+describe('Сопоставимость упражнения без позиции в шаблоне', () => {
+  it('сравнивает все одинаково нагруженные рабочие подходы и исключает разминку, другие единицы и другую нагрузку', () => {
+    const current = fixture([12, 14, 15], { weight: 10 }, plan, true)
+    const older = (reps: number[], weight: number, base: Prescription = plan) => {
+      const { session, exercise } = fixture(reps, { weight }, base, true)
+      const warmup = { ...newSet(base, 'warmup', 'warmup'), status: 'done' as const, endedAt: start, actual: { reps: 20, pain: false, notes: '' } }
+      exercise.sets.unshift(warmup)
+      delete exercise.origin
+      return { ...session, templateId: 'old-program', startedAt: start - 1000 }
+    }
+    const previous = older([11, 12, 13], 10)
+    expect(comparePerformance(current.session, current.exercise, [previous])).toEqual({ previous: 36, delta: 5, record: true })
+    expect(comparePerformance(current.session, current.exercise, [
+      older([12, 14, 15], 11), older([12, 14], 10),
+      older([12, 14, 15], 10, { ...plan, unit: 'lb' }), older([12, 14, 15], 10, { ...plan, kind: 'weighted' }),
+    ])).toBeUndefined()
+    previous.exercises[0]!.sets[2]!.actual!.weight = 10.001
+    expect(comparePerformance(current.session, current.exercise, [previous])).toBeUndefined()
+  })
+})
 
 describe('Прогноз ORACLE по подтверждённым подходам', () => {
   it('P01: 45/36, 9 кг и 12/12/12 при неполной оценке RIR и техники', () => {
@@ -218,4 +239,34 @@ it('P12/P13: абсолютная цель применяется один ра�
       .rejects.toThrow('Завершите текущую тренировку')
     expect(await db.planned.count()).toBe(3)
   } finally { await db.delete() }
+})
+
+it('U10: повторное подтверждение не дублирует упражнение, резервная копия сохраняет индивидуальные цели и факты', async () => {
+  const db = new AtlasDatabase('oracle-transfer')
+  const restored = new AtlasDatabase('oracle-restored-transfer')
+  const repo = new AtlasRepository(db)
+  const destination = new AtlasRepository(restored)
+  const date = dayString(dayNumber(todayDate()) + 1)
+  const slot = { id: 'later', templateId: 'target', date, status: 'planned', source: 'manual', manual: true } as const
+  const entry = { ...press, prescription: plan }
+  const { session, exercise } = fixture([12, 13, 14], { weight: 10 })
+  delete exercise.origin
+  try {
+    await db.exercises.add(entry)
+    await db.templates.bulkAdd([workout, { ...workout, id: slot.templateId, items: [],
+      stages: { warmup: [{ id: 'warmup', name: 'Разминка', kind: 'check' }] } }])
+    await db.planned.add(slot)
+    await db.sessions.add(session)
+    const saved = await repo.saveSession(finishSession(session, start + 2000), session.revision)
+    await repo.transferExerciseGoal(saved.id, saved.revision, exercise.id, 'next', slot.id)
+    await expect(repo.transferExerciseGoal(saved.id, saved.revision, exercise.id, 'next', slot.id)).rejects.toThrow()
+    expect(await db.progressionHistory.count()).toBe(1)
+    await destination.importBackup(await repo.exportBackup())
+    const preview = await destination.previewPlanned(slot.id)
+    expect(preview?.exercises[0]?.sets.map((set) => set.target)).toMatchObject([
+      { weight: 10, goalReps: 12 }, { weight: 10, goalReps: 13 }, { weight: 10, goalReps: 14 },
+    ])
+    expect((await destination.getLastExerciseGoal(entry))?.reps).toEqual([12, 13, 14])
+    expect((await destination.getSession(saved.id))?.exercises).toEqual(saved.exercises)
+  } finally { await Promise.all([db.delete(), restored.delete()]) }
 })

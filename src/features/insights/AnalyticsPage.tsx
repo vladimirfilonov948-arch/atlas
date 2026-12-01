@@ -14,7 +14,7 @@ import { atlasRepository } from '../../data/repository'
 import { exerciseHistory, recordLabels, strengthForecast, trainingStatistics } from '../../domain/analytics'
 import { dayNumber, dayString, formatDay, todayDate } from '../../domain/dates'
 import { baseLoad, progressionBasis } from '../../domain/progression'
-import { exercisePerformance, plannedExerciseGoal } from '../../domain/guidedProgression'
+import { comparableWorkingFacts, exercisePerformance, plannedExerciseGoal } from '../../domain/guidedProgression'
 import { loadLabel } from '../progression/LoadFields'
 import { useStoredData } from '../useStoredData'
 import { activeCycle, dailyWeights, weightTrend } from '../../domain/measurements'
@@ -116,13 +116,18 @@ export function AnalyticsPage() {
   const weights = dailyWeights(measurements?.measurements ?? [], today)
   const trend = weightTrend(weights, today)
   const currentBase = top?.base
-  const comparablePoints = top ? recent.filter((row) =>
-    row.session.week?.type === top.session.week?.type && row.session.templateId === top.session.templateId &&
-    row.exercise.origin?.positionId === top.exercise.origin?.positionId && row.sets.length === top.sets.length
+  const localComparison = top && (!top.exercise.origin || recent.some((row) => !row.exercise.origin &&
+    comparableWorkingFacts(top.exercise, row.exercise)))
+  const comparablePoints = top ? recent.filter((row) => row === top || (localComparison
+    ? comparableWorkingFacts(top.exercise, row.exercise)
+    : !!row.exercise.origin && row.session.week?.type === top.session.week?.type && row.session.templateId === top.session.templateId &&
+      row.exercise.origin.positionId === top.exercise.origin?.positionId && row.sets.length === top.sets.length)
   ).filter((row, index, list) => !list.slice(index + 1).some((other) => other.session.id === row.session.id)) : []
   const previous = comparablePoints.at(-2)
-  const delta = top && previous ? top.score - previous.score : 0
+  const graphValue = (row: typeof recent[number]) => localComparison ? exercisePerformance(row.exercise).total : row.score
+  const delta = top && previous ? graphValue(top) - graphValue(previous) : 0
   const unit = top ? top.seconds !== undefined ? 'с' : 'unit' in top.exercise.base ? weightUnits[top.exercise.base.unit] : 'повт.' : ''
+  const graphUnit = localComparison && top?.seconds === undefined ? 'повт.' : unit
   const foodDays = useMemo(() => nutrition?.caloriesLog.filter(r => r.complete && r.date >= start && r.date <= end).map(entry => {
     const result = calculateNutrition({...nutrition,today},entry.date)
     return {entry,goal:'problem' in result ? undefined : result.day}
@@ -201,8 +206,8 @@ export function AnalyticsPage() {
         </div>}
         {goalError && <p className="data-description">{goalError}</p>}
         {top ? <>
-          <div className="insight-weight-head"><strong>{fmt.format(top.score)} {unit}</strong>
-            {previous && <span>{signedNumber.format(delta)} {unit} к сопоставимой сессии</span>}</div>
+          <div className="insight-weight-head"><strong>{fmt.format(graphValue(top))} {graphUnit}</strong>
+            {previous && <span>{signedNumber.format(delta)} {graphUnit} к сопоставимой сессии</span>}</div>
           {top.exercise.base.kind === 'assisted' && <p className="data-description">Противовес: меньший вес означает меньшую помощь.</p>}
           {!previous && performance?.comparable && <p className="data-description">
             Факт {performance.actual} · план {performance.plan} {performance.timed ? 'с' : 'повт.'}
@@ -210,9 +215,10 @@ export function AnalyticsPage() {
           {currentBase !== undefined && <p className="data-description">Базовая нагрузка на последнем занятии: {fmt.format(currentBase)} {unit}</p>}
           {comparablePoints.length > 1 ? <InsightChart key={selected + ':' + method + ':' + period} label="Фактические результаты упражнения" lines={[
             { name: 'Фактические результаты', tone: 'accent', interactive: true, points: comparablePoints.map((row) => ({
-              date: row.date, value: row.score, note: `${row.sets.length} подх. · ${row.seconds === undefined ? row.reps + ' повт.' : fmt.format(row.seconds) + ' с'}${row.session.week ? ' · ' + weekTypes[row.session.week.type] : ''}`,
+              date: row.date, value: graphValue(row), note: `${row.sets.length} подх. · ${row.seconds === undefined ? row.reps + ' повт.' : fmt.format(localComparison ? graphValue(row) : row.seconds) + ' с'}${row.session.week ? ' · ' + weekTypes[row.session.week.type] : ''}`,
             })) },
-            { name: 'Базовая нагрузка', tone: 'muted', dashed: true, points: comparablePoints.flatMap((row) => row.base === undefined ? [] : [{ date: row.date, value: row.base }]) },
+            ...(!localComparison ? [{ name: 'Базовая нагрузка', tone: 'muted' as const, dashed: true, points: comparablePoints.flatMap((row) =>
+              row.base === undefined ? [] : [{ date: row.date, value: row.base }]) }] : []),
           ]} /> : <p className="data-description">Первая точка записана. График появится после второго сопоставимого занятия.</p>}
           <ExerciseResultSettings key={selected} name={top.exercise.name} exerciseId={top.exercise.exerciseId}>
             <p>Последний результат · {formatDay(top.date)} · {fmt.format(top.score)} {unit}</p>
