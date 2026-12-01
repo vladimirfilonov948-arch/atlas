@@ -132,6 +132,13 @@
   .catalog-row { gap: var(--space-8); padding-block: var(--space-8); }
   .catalog-row p { margin-block-start: var(--space-2); }
   .catalog-row .catalog-pick { min-width: var(--control-height); min-height: var(--control-height); }
+  .workout-template-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+  .workout-template-actions > .data-button { min-width: 0; padding-inline: var(--space-8); font-size: 13px; }
+  .workout-template-actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc((100% - var(--space-8)) / 2);
+  }
 }
 .exercise-result-content .data-button { justify-self: start; }
 

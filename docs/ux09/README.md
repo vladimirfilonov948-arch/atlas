@@ -44,3 +44,5 @@ Playwright проверяет, что жим с более свежим несо
 | Собственные упражнения | Длинное название использует кегль 14 px и высоту строки 18 px | [До](mobile-review/own-exercises-before.png) · [После](mobile-review/own-exercises-after.png) |
 | Каталог упражнений | Вертикальный отступ строки 13 → 8 px, кнопка выбора 36 → 44 px | [До](mobile-review/catalog-before.png) · [После](mobile-review/catalog-after.png) |
 | История тренировок | Высота длинного названия 96 → 72 px на тех же данных | [До](mobile-review/history-before.png) · [После](mobile-review/history-after.png) |
+
+Действия программы собраны в сетку 2 × 2 на всю внутреннюю ширину карточки. На 390 px четыре кнопки занимают по 162 × 44 px с интервалами 8 px. На 320 px надпись запуска переносится целиком на две строки, у всех кнопок размеры 127 × 53,09 px. Подписи центрированы, кегль 13 px. Playwright проверяет пять ширин и открытие редактора кнопкой «Редактировать». [Программа до группировки кнопок](mobile-review/program-actions-before.png) · [После](mobile-review/program-actions-after.png)

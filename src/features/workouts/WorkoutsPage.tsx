@@ -400,7 +400,7 @@ export function WorkoutsPage() {
                       savedTemplate(saved, false)
                       setNotice('Стартовые веса сохранены.')
                     }} /> : <button type="button" className="data-button data-button-accent" onClick={() => setWeights(template.id)}>Указать стартовые веса</button>)}
-                    <div className="data-actions">
+                    <div className="data-actions workout-template-actions">
                       {!active && <button type="button" className="data-button data-button-accent"
                         disabled={busy || editState.busy || !launchDate || !ready || needWeights} onClick={() => startWorkout(template.id)}>{launchDate > todayDate() ? 'Запланировать тренировку' : 'Начать тренировку'}</button>}
                       <button type="button" className="data-button" onClick={() => openEditor({ kind: 'template', existing: template })}>Редактировать</button>

@@ -182,3 +182,47 @@ for (const theme of ['dark', 'light'] as const) {
     await goals.screenshot({ path: info.outputPath(`ux09-oracle-${width}.png`), animations: 'disabled' })
   })
 }
+
+test('мобильные действия программы занимают равные ячейки на всю ширину', async ({ page }, info) => {
+  const longProgram = { ...program, name: 'Программа с дополнительными упражнениями и индивидуальными темпами нагрузки' }
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'program-actions.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: { theme: 'dark' }, exercises: custom, templates: [longProgram] }))) })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/workouts')
+  const card = page.getByRole('article', { name: longProgram.name })
+  const actions = card.locator('.workout-template-actions')
+  const observations = []
+  for (const width of [320, 375, 390, 430, 559]) {
+    await page.setViewportSize({ width, height: 900 })
+    const geometry = await actions.evaluate(async panel => {
+      await document.fonts.ready
+      const read = (element: Element) => {
+        const { x, y, width, height, right, bottom } = element.getBoundingClientRect()
+        const style = getComputedStyle(element)
+        return { x, y, width, height, right, bottom, fontSize: style.fontSize, textAlign: style.textAlign }
+      }
+      return { viewport: innerWidth, actual: document.documentElement.scrollWidth, panel: read(panel),
+        buttons: Array.from(panel.querySelectorAll('button'), read) }
+    })
+    const [start, edit, copy, remove] = geometry.buttons
+    expect(geometry.actual).toBe(width)
+    expect(geometry.buttons).toHaveLength(4)
+    expect(geometry.buttons.every(button => button.height >= 44 && button.fontSize === '13px' && button.textAlign === 'center')).toBe(true)
+    expect(Math.max(...geometry.buttons.map(button => button.width)) - Math.min(...geometry.buttons.map(button => button.width))).toBeLessThanOrEqual(1)
+    expect(Math.max(...geometry.buttons.map(button => button.height)) - Math.min(...geometry.buttons.map(button => button.height))).toBeLessThanOrEqual(1)
+    expect(start!.y).toBe(edit!.y)
+    expect(copy!.y).toBe(remove!.y)
+    expect(Math.abs(start!.x - geometry.panel.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(edit!.right - geometry.panel.right)).toBeLessThanOrEqual(1)
+    expect(Math.abs(edit!.x - start!.right - 8)).toBeLessThanOrEqual(1)
+    expect(Math.abs(copy!.y - start!.bottom - 8)).toBeLessThanOrEqual(1)
+    observations.push(geometry)
+  }
+  await writeFile(info.outputPath('ux09-program-actions.json'), JSON.stringify(observations, null, 2))
+  await page.setViewportSize({ width: 390, height: 900 })
+  await card.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Редактировать шаблон' })).toBeVisible()
+})
