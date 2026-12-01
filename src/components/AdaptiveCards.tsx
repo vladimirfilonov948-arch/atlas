@@ -1,8 +1,30 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
-export function AdaptiveCards({ children, className = '', stackBeforeWideCard = false }: {
-  children: ReactNode; className?: string; stackBeforeWideCard?: boolean
+function placeStandardRows(items: HTMLElement[]) {
+  let row = 1
+  let filledLane = 0
+  for (const item of items) {
+    const savedLane = Number(item.dataset.column)
+    const lane = savedLane || (filledLane === 1 ? 2 : 1)
+    // An explicitly saved lane wins when successive cards request the same column.
+    if (lane === filledLane) {
+      row++
+      filledLane = 0
+    }
+    item.dataset.wide = 'false'
+    item.style.removeProperty('--widget-track')
+    item.style.setProperty('--card-column', String(lane))
+    item.style.setProperty('--card-row', String(row))
+    if (filledLane) {
+      row++
+      filledLane = 0
+    } else filledLane = lane
+  }
+}
+
+export function AdaptiveCards({ children, className = '', stackBeforeWideCard = false, alignedRows = false }: {
+  children: ReactNode; className?: string; stackBeforeWideCard?: boolean; alignedRows?: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
 
@@ -29,11 +51,14 @@ export function AdaptiveCards({ children, className = '', stackBeforeWideCard = 
       const tracks = dual ? (desktop.matches && widgetGrid && grid.clientWidth >= 640 &&
         items.some(item => item.dataset.size === 'S') ? 4 : 2) : 1
       grid.style.setProperty('--widget-columns', String(tracks))
+      const standard = dual && alignedRows && tracks === 2 && items.every(item => item.dataset.size === 'M')
+      grid.toggleAttribute('data-aligned-rows', standard)
+      if (standard) placeStandardRows(items)
       const gap = parseFloat(getComputedStyle(grid).getPropertyValue('--panel-gap')) || 0
       type Placement = { item: HTMLElement; column: number; span: number; start: number; end: number }
       const placements: Placement[] = []
       let secondInPair = false
-      for (const [i, item] of items.entries()) {
+      for (const [i, item] of (standard ? [] : items).entries()) {
         const size = item.dataset.size
         const paired: boolean = smallPair && size === 'S' && (secondInPair || items[i + 1]?.dataset.size === 'S')
         secondInPair = paired && !secondInPair
@@ -84,7 +109,7 @@ export function AdaptiveCards({ children, className = '', stackBeforeWideCard = 
         item.style.setProperty('--card-column', span === tracks ? '1 / -1' : String(best.column < tracks / 2 ? 1 : 2))
       }
       const lines = [...new Set(placements.flatMap(({ start, end }) => [start, end]))].sort((a, b) => a - b)
-      if (dual) {
+      if (dual && !standard) {
         grid.style.setProperty('--card-row-gap', '0px')
         grid.style.setProperty('--card-tracks', lines.slice(1).map((line, i) => (line - lines[i]!) + 'px').join(' '))
         for (const { item, start, end } of placements) {
@@ -136,7 +161,7 @@ export function AdaptiveCards({ children, className = '', stackBeforeWideCard = 
       compact.removeEventListener('change', schedule)
       cancelAnimationFrame(frame)
     }
-  }, [stackBeforeWideCard])
+  }, [stackBeforeWideCard, alignedRows])
 
   return <div ref={container} className={`adaptive-cards ${className}`}>{children}</div>
 }

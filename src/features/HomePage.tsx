@@ -51,8 +51,8 @@ export function HomePage() {
         {calendar}
         <Link className="data-button" to={`/calendar?cycle=${encodeURIComponent(cycle.id)}&schedule=1`}>Расписание</Link>
       </div>
-    </CyclePanel> : <section className="surface atlas-panel" aria-label="Текущий тренировочный цикл">
-      <h2>Тренировочный цикл</h2>{data && <p className="data-description">Активного цикла нет.</p>}{calendar}
+    </CyclePanel> : <section className="dashboard-empty" aria-label="Текущий тренировочный цикл">
+      {data && <p className="data-description">Активного цикла нет.</p>}{calendar}
     </section>,
     starter: <PanelEmpty description="Подбери программу и расписание под свои цели." to="/start" action="Открыть мастер настройки" />,
     today: null,
@@ -78,7 +78,7 @@ export function HomePage() {
   return <>
     <PageHeading title="Дашборд" description={formatDay(today)} action={layout.action} />
     {(error || preferencesError) && <p role="alert" className="storage-error">{error ?? preferencesError}</p>}
-    {ready && <PersonalizedCards layout={layout} className="home-training-stack" cards={preferences.panels.flatMap(({ id, visible }) => {
+    {ready && <PersonalizedCards layout={layout} className="home-training-stack" alignedRows cards={preferences.panels.flatMap(({ id, visible }) => {
       const content = panels[id]
       if (!content) return []
       const sizes = id === 'weight' || id === 'water' || id === 'nutrition' || id === 'cycle' ? ['S', 'M', 'L'] as const : undefined

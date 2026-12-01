@@ -3,12 +3,10 @@
 .panel-columns, .panel-stack, .adaptive-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--panel-gap) var(--panel-column-gap);
+  gap: var(--panel-gap);
   align-items: start;
   min-width: 0;
 }
-.adaptive-cards { column-gap: var(--panel-gap); }
-.settings-cards > .adaptive-cards { column-gap: var(--panel-column-gap); }
 .panel-stack > .surface, .adaptive-cards > .surface {
   width: 100%;
   max-width: none;
@@ -187,6 +185,11 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .widget-grid[data-dual="true"] > .widget-card[data-wide="true"] { grid-column: 1/-1; }
 .widget-grid[data-dual="false"] { grid-template-columns: minmax(0,1fr); }
+.widget-grid[data-aligned-rows] > .widget-card { display: grid; align-self: stretch; }
+.widget-grid[data-aligned-rows] > .widget-card[hidden],
+.widget-grid[data-aligned-rows] > .widget-card:has(> .widget-content:empty):not(:has(> .widget-editor)) { display: none; }
+.widget-grid[data-aligned-rows] > .widget-card > .widget-content { display: grid; }
+
 .widget-layout[data-editing] .widget-card { outline: 1px dashed var(--edge); border-radius: var(--atlas-radius); }
 .widget-layout[data-editing] .widget-card[data-dragging] {
   outline: 2px dashed var(--accent);
