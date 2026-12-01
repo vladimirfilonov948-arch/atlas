@@ -51,7 +51,7 @@ export function TrainingProfilePanel({ data, compact = false }: { data?: Data | 
   const id = chosen ?? profile.selected
   const detail = profile.groups[id]
   return <section className={`surface atlas-panel profile-panel${compact ? ' profile-compact' : ''}`} id={compact ? undefined : 'training-profile'} aria-label="Тренировочный профиль">
-    <header className="profile-header"><div><h2>Тренировочный профиль</h2>
+    <header className="profile-header atlas-balanced-heading"><div><h2>Тренировочный профиль</h2>
       <p className="data-description">{compact ? 'Последние семь дней' : 'Прямые подходы и распределённый эквивалент'}</p></div>
       <ChartNoAxesCombined size={18} aria-hidden="true" />
     </header>

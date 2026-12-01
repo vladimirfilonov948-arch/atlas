@@ -23,7 +23,7 @@
 .guide-content { display: grid; align-items: center; animation: guide-enter 140ms ease-out; }
 .guide-content h2, .guide-summary h2 { font-family: var(--font-display); font-size: clamp(20px, 5vw, 29px); line-height: 1.25; }
 .guide-content p, .guide-summary p { color: var(--muted); font-size: .88rem; }
-.guide-hero { display: grid; justify-items: center; gap: 2px; min-width: 0; }
+.guide-hero { display: grid; justify-items: center; gap: var(--space-2); min-width: 0; }
 .guide-hero > span { font-size: .82rem; color: var(--muted); }
 .guide-hero strong { font-size: clamp(32px, 9vw, 60px); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .guide-primary .data-button { width: 100%; min-block-size: 50px; justify-content: center; gap: 8px; }
@@ -41,8 +41,8 @@
 .guide-fields summary { min-height: 44px; align-content: center; cursor: pointer; }
 .guide-reps { display: grid; gap: 6px; }
 .guide-reps .data-button { justify-content: center; min-height: 54px; font-size: 1.13rem; }
-.guide-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(83px, 1fr)); gap: 6px; }
-.guide-metrics > * { padding: 8px 5px; border-radius: 8px; background: var(--canvas); }
+.guide-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(83px, 1fr)); gap: var(--space-8); }
+.guide-metrics > * { padding: var(--space-8) var(--space-4); border-radius: 8px; background: var(--canvas); }
 .guide-metrics strong { display: block; font-size: clamp(1rem, 4vw, 1.6rem); }
 .guide-record, .guide-improved { color: var(--ink) !important; font-weight: 750; }
 .guide-record svg { display: inline; vertical-align: middle; color: var(--accent); }
@@ -170,7 +170,8 @@
 .training-layout{width:100%}
 .training-layout .guide-content>.guide-hero strong{font-size:clamp(42px,7vw,60px)}
 .guide-footer .data-button{text-wrap:balance}
-.finished-layout .guide-summary{text-align:start;justify-items:stretch}.finished-layout .guide-summary>.guide-hero{justify-items:start}
+.finished-layout .guide-summary { text-align: start; justify-items: stretch; }
+.finished-layout .guide-summary > :is(h2, .guide-hero) { text-align: center; }
 .finished-layout .guide-summary>svg{display:none}.finished-layout .guide-summary>h2{font:650 15px var(--font-sans);color:var(--atlas-done)}@media (max-width:899px) {.training-side:has(.training-help){display:block} }@media (max-width:899px) {.training-side>section:first-child{display:none} }@media (max-width:899px) {.training-help{font-size:13px} }
 
 .training-side .training-help{padding-inline:var(--atlas-space);border-radius:var(--atlas-radius)}.training-help summary{cursor:pointer;font-weight:650;min-height:44px;align-content:center}.guide.adjusting-sets .live-tools{border-top:1px solid var(--edge)}

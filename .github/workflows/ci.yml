@@ -112,7 +112,9 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ux-geometry-${{ github.run_attempt }}
-          path: test-results/ux150-*/ux150-*
+          path: |
+            test-results/ux150-*/ux150-*
+            test-results/ux08-*/ux08-*
           if-no-files-found: ignore
           retention-days: 7
 

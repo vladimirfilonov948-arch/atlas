@@ -74,9 +74,11 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
   </section>
   const waterCard = (!home || home === 'water') && settings.water && <section className="surface atlas-panel intake-card intake-water" aria-label="Чистая вода">
     <h2><Droplets size={19} aria-hidden="true" /> Чистая вода</h2>
-    {(!home || water > 0) && <div className="water-glass" role="img" aria-label={'Записано ' + percent + '% от ориентира'}
-      style={{ '--water-level': percent + '%' } as CSSProperties}><span>{percent}%</span></div>}
-    <p className="intake-value">{fmt.format(water / 1000)} <small>/ {fmt.format(waterTarget / 1000)} л</small></p>
+    <div className="water-readout">
+      {(!home || water > 0) && <div className="water-glass" role="img" aria-label={'Записано ' + percent + '% от ориентира'}
+        style={{ '--water-level': percent + '%' } as CSSProperties}><span>{percent}%</span></div>}
+      <p className="intake-value">{fmt.format(water / 1000)} <small>/ {fmt.format(waterTarget / 1000)} л</small></p>
+    </div>
     <p className="data-description">Личный ориентир по чистой воде. Общая вода из еды и напитков показана в расчётах питания.</p>
     <div className="water-portions">{[200, 250, 500].map((ml) => <button key={ml} className="data-button" type="button"
       disabled={disabled} onClick={() => quick(ml)}>+{ml} мл</button>)}</div>

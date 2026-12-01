@@ -29,7 +29,7 @@ export function ConfirmDialog({
   }, [open])
 
   return (
-    <dialog className="confirm-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={detailId}
+    <dialog className="confirm-dialog confirm-notice" ref={dialog} aria-labelledby={titleId} aria-describedby={detailId}
       onCancel={(event) => {
         event.preventDefault()
         if (!busy) onCancel()

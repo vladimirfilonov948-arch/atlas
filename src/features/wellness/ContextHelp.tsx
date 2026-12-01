@@ -50,7 +50,7 @@ export function ContextHelp({ path, intro = false }: { path: string; intro?: boo
     {intro && first && <div className="context-tip"><Info size={17} aria-hidden="true" /><p>{tip}</p>
       <button type="button" className="icon-button" aria-label="Закрыть подсказку" onClick={() =>
         void atlasRepository.noteHelp(path).catch((cause: unknown) => setError(errorMessage(cause)))}><X size={17} /></button></div>}
-    {!intro && topics[path] && <details><summary><Info size={16} aria-hidden="true" /> Подсказки</summary>
+    {!intro && topics[path] && <details className={path === '/nutrition' ? undefined : 'atlas-centered-disclosure'}><summary><Info size={16} aria-hidden="true" /> Подсказки</summary>
       {topics[path]?.map(([title, text]) => <details className="context-topic" key={title}>
         <summary>{title}<Info size={15} aria-hidden="true" /></summary><p>{text}</p>
       </details>)}

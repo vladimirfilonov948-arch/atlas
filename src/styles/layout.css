@@ -52,6 +52,91 @@ details:not(.atlas-card-menu) > summary::after {
 details[open]:not(.atlas-card-menu) > summary::after { transform: rotate(225deg); }
 details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 
+/* Information headings and compact readouts use the card's content axis. */
+:where(.atlas-panel, .data-panel, .workout-card, .workout-editor, .nutrition-calendar) > h2,
+:where(.atlas-cycle, .assistant-aside .widget-content > .surface, .nutrition-week) > :is(h2, small, .atlas-kicker, .data-description),
+.assistant-day > :is(h2, p),
+.assistant-aside .starter-inset,
+.workout-card > .data-description:not(.cycle-notes-text),
+.intake-card h2,
+.adaptation-panel > h2,
+.atlas-cycle h2 > .atlas-cycle-name,
+.session-rest > .data-description,
+.profile-empty,
+.data-feedback:where(:not(.progression-panel *, .guide-forecast *)),
+.atlas-center,
+.theme-panel legend,
+.starter-step-heading,
+.exercise-dialog > .exercise-dialog-scope {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.atlas-center { display: block; }
+.theme-panel legend { width: 100%; }
+.intake-card h2, .adaptation-panel > h2 { justify-content: center; }
+.assistant-aside .widget-content > .surface > small { display: block; }
+
+.atlas-balanced-heading {
+  --heading-edge: calc(var(--space-16) + var(--space-4));
+  display: grid;
+  grid-template-columns: var(--heading-edge) minmax(0, 1fr) var(--heading-edge);
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.atlas-balanced-heading::before { content: ''; }
+.atlas-balanced-heading > :last-child { justify-self: center; }
+.picker-header.atlas-balanced-heading { --heading-edge: var(--control-height); }
+
+:is(.dashboard-panel, .atlas-centered-disclosure, .intake-settings, .nutrition-toolbar ~ .context-help:not(.context-intro) > details) > summary {
+  display: grid;
+  grid-template-columns: var(--disclosure-edge, var(--space-8)) minmax(0, 1fr) var(--disclosure-edge, var(--space-8));
+  gap: 0;
+  align-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+:is(.dashboard-panel, .atlas-centered-disclosure, .intake-settings, .nutrition-toolbar ~ .context-help:not(.context-intro) > details) > summary::before { content: ''; }
+:is(.dashboard-panel, .atlas-centered-disclosure, .intake-settings, .nutrition-toolbar ~ .context-help:not(.context-intro) > details) > summary::after {
+  margin: 0;
+  justify-self: center;
+}
+.atlas-centered-disclosure > summary:has(> svg) { --disclosure-edge: var(--space-16); }
+.atlas-centered-disclosure > summary:has(> svg)::before { display: none; }
+.atlas-centered-disclosure > summary > svg { grid-area: 1 / 1; justify-self: center; }
+
+.theme-option,
+.starter-actions {
+  justify-content: center;
+}
+.theme-option { text-align: center; }
+.workout-tabs {
+  container: workout-tabs / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+}
+.workout-tabs > .data-button { grid-column: span 2; }
+@container workout-tabs (min-width: 552px) {
+  .workout-tabs > .data-button { grid-column: auto; }
+}
+:where(.atlas-cycle-weights, .atlas-cycle-tiles, .insight-kpis, .insight-weight-grid, .guide-metrics) > * {
+  min-width: 0;
+  justify-items: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.atlas-calendar > .month-header, .atlas-cycle-column > .month-header, .session-rest > .session-line {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+  text-align: center;
+}
+.session-rest > .data-actions { justify-content: center; }
+
 .home-training-stack { margin-block-end: var(--space-8); }
 .surface:has(> summary):not(.atlas-card-menu) { padding-block-start: var(--space-4); }
 .surface:has(> summary):not([open], .atlas-card-menu) { padding-block-end: var(--space-4); }
@@ -71,13 +156,12 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .dashboard-panel .intake-title h2,
 .dashboard-panel .intake-water > h2 { display: none; }
 .dashboard-panel p, .dashboard-panel h2, .dashboard-panel dd { overflow-wrap: anywhere; }
-.dashboard-empty { display: grid; gap: 8px; justify-items: start; }
+.dashboard-empty { display: grid; gap: var(--space-8); justify-items: center; text-align: center; }
 .dashboard-empty .data-button { max-width: 100%; }
 
 .panel-columns.intake-panels:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .panel-columns.intake-panels > .surface { min-width: 0; margin: 0; }
 .dashboard-panel .intake-panels .surface { padding: 0; border: 0; background: transparent; box-shadow: none; }
-.intake-water:not(:has(.water-glass)) > .intake-value { grid-column: 1/-1; }
 .atlas-form[hidden] { display: none; }
 
 .data-storage-actions:empty { display: none; }
@@ -117,7 +201,7 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .widget-menu .data-button[aria-pressed="true"] { background: var(--accent); color: var(--canvas); }
 .widget-card[data-size="S"] .dashboard-panel { padding-inline: var(--space-8); }
 .widget-card[data-size="S"] .dashboard-panel > summary { font-size: .85rem; }
-.widget-metric { display: block; font-size: clamp(20px, 4vw, 29px); line-height: 1.2; }
+.widget-metric { display: block; text-align: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-size: clamp(20px, 4vw, 29px); line-height: 1.2; }
 .widget-content:empty { display: none; }
 @media (max-width: 430px) {
   .layout-lock { min-width: 44px; justify-content: center; padding-inline: 8px; }

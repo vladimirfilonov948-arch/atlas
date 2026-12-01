@@ -14,8 +14,8 @@ export function SessionHistory() {
         <p role="alert" className="storage-error">{error}</p>
         <button type="button" className="data-button" onClick={reload}>Повторить загрузку</button>
       </div>}
-      {!data && !error && <p className="data-description">Загрузка истории…</p>}
-      {data?.length === 0 && <p className="data-description">Завершённых тренировок пока нет.</p>}
+      {!data && !error && <p className="data-description atlas-center">Загрузка истории…</p>}
+      {data?.length === 0 && <p className="data-description atlas-center">Завершённых тренировок пока нет.</p>}
       {data?.map((session) => {
         const stats = sessionStats(session)
         return <article key={session.id} className="surface calendar-panel workout-card" aria-label={session.name}>

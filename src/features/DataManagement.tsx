@@ -252,10 +252,10 @@ export function DataManagement({ onDataChanged, profileDirty, profileBusy }: {
         title={deleting ? 'Удалить все данные?' : 'Заменить данные?'}
         confirmLabel={deleting ? 'Удалить всё' : 'Заменить данные'}
         onCancel={cancelChange} onConfirm={() => void applyChange()}>
-        <p>{deleting
+        <p className={deleting ? 'confirm-copy-long' : undefined}>{deleting
           ? 'Локальные настройки, включая питание, профиль, циклы, упражнения, шаблоны, тренировки, прогрессия и копия перед импортом будут удалены. Оформление вернётся к системному.'
-          : 'Файл прошёл проверку. Текущие записи будут заменены, а их копия сохранится в приложении.'}</p>
-        {pending?.kind === 'import' && !!pending.backup.data.periods?.length && <p>Файл содержит чувствительные данные менструального цикла.</p>}
+          : 'Текущие записи будут заменены. Их копия останется в приложении.'}</p>
+        {pending?.kind === 'import' && !!pending.backup.data.periods?.length && <p>В файле есть данные о менструальном цикле.</p>}
         {profileDirty && <p>Несохранённые изменения профиля будут потеряны.</p>}
       </ConfirmDialog>
     </section>

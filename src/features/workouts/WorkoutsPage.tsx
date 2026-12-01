@@ -300,7 +300,7 @@ export function WorkoutsPage() {
             </section>
           ) : (
             <AdaptiveCards className="workout-cards">
-              {!visibleExercises?.length && !visibleActivities.length && <p className="data-description">
+              {!visibleExercises?.length && !visibleActivities.length && <p className="data-description atlas-center">
                 {query ? 'Упражнения не найдены.' : archive ? 'В архиве пока пусто.' : 'Упражнений пока нет.'}
               </p>}
               {visibleActivities.map((item) => <article className="surface calendar-panel workout-card" key={item.id} aria-label={item.name}>
@@ -344,7 +344,7 @@ export function WorkoutsPage() {
             </AdaptiveCards>
           ) : (
             <AdaptiveCards className="workout-cards">
-              {data.templates.length === 0 && <p className="data-description">Шаблонов пока нет.</p>}
+              {data.templates.length === 0 && <p className="data-description atlas-center">Шаблонов пока нет.</p>}
               {data.templates.map((template) => {
                 const duration = estimateWorkoutDuration(template)
                 const launchDate = launchDates[template.id] ?? todayDate()
