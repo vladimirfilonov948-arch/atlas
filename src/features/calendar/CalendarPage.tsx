@@ -5,10 +5,10 @@ import { useWellness } from '../wellness/useWellness'
 import { periodOn } from '../../domain/wellness'
 import { ScenarioLibrary } from '../library/ScenarioLibrary'
 import { NutritionSummary } from '../nutrition/NutritionSummary'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { workoutDate } from '../../domain/sessions'
 import { nextPlanned, plannedStatuses } from '../../domain/schedule'
-import { canRun, useScheduleData, PlanForm, PlannedCard, SessionDayResult } from './PlannedWorkout'
+import { canRun, useScheduleData, PlanForm, PlannedCard, SessionDayResult, sessionPath } from './PlannedWorkout'
 import { CyclePanel } from './CyclePanel'
 import { ScheduleEditor } from './ScheduleEditor'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
@@ -348,17 +348,20 @@ export function CalendarPage() {
             {schedule && selectedPlans.map((row) =>
               <PlannedCard key={row.id} plan={row} exercises={schedule.exercises} template={schedule.templates.find(({ id }) => id === row.templateId)}
                 cycle={schedule.cycles.find(({ id }) => id === row.cycleId)}
-                onEdit={() => setPlanEditor(row.id)} onChanged={reloadSchedule} onMoved={(date) => {
+                onEdit={() => { if (planEditor !== row.id) switchDay(() => setPlanEditor(row.id)) }} onChanged={reloadSchedule} onMoved={(date) => {
                   switchDay(() => selectDate(date))
                   reloadSchedule()
                   setNotice('Занятие перенесено.')
                 }} />)}
             {schedule?.templates.some(canRun) && <button className="data-button" type="button"
-              onClick={() => setPlanEditor('new')}>Добавить тренировку</button>}
+              onClick={() => { if (planEditor !== 'new') switchDay(() => setPlanEditor('new')) }}>Добавить тренировку</button>}
             {schedule && planEditor && (() => {
               const plan = schedule.planned.find(({ id }) => id === planEditor)
               const cycle = plan ? schedule.cycles.find(({ id }) => id === plan.cycleId) : chosenWeek?.cycle
               if (!plan && planEditor !== 'new') return null
+              if (plan?.status === 'active' && plan.sessionId && !planEdit.dirty) return <Link className="data-button"
+                to={sessionPath(plan.sessionId) + '?mode=advanced'}>Изменить активную тренировку</Link>
+              if (plan && plan.status !== 'planned' && !planEdit.dirty) return null
               return <PlanForm key={planEditor} plan={plan} cycle={cycle} date={day} templates={schedule.templates}
                 exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => setPlanEditor(undefined)} onSaved={() => {
                   setPlanEditor(undefined)
@@ -370,7 +373,8 @@ export function CalendarPage() {
           {schedule && future && !selectedPlans.length && !selectedResults.length && <section className="selected-week" aria-label="Следующая тренировка">
             <h3 className="atlas-kicker">Следующая тренировка</h3>
             <PlannedCard plan={future} compact exercises={schedule.exercises} template={schedule.templates.find(({ id }) => id === future.templateId)}
-              cycle={schedule.cycles.find(({ id }) => id === future.cycleId)} onMoved={(date) => {
+              cycle={schedule.cycles.find(({ id }) => id === future.cycleId)} onChanged={reloadSchedule}
+              onEdit={() => switchDay(() => { selectDate(future.date); setPlanEditor(future.id) })} onMoved={(date) => {
                 switchDay(() => selectDate(date))
                 reloadSchedule()
               }} />
