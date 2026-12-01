@@ -56,6 +56,20 @@ async function transfer(page: Page, exercise: string, scope: 'next' | 'program' 
   await dialog.getByLabel('Назначение цели').selectOption(scope)
   await expect(dialog.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible()
   expect((await dialog.boundingBox())!.height).toBeLessThan(420)
+  const gaps = await dialog.evaluate((element) => {
+    const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect()
+    const fields = [...element.querySelectorAll('.atlas-field')].map((field) => field.getBoundingClientRect())
+    return {
+      scopeToGoal: box('.analytics-next-goal').top - box('.exercise-dialog-scope').bottom,
+      goalToFields: fields[0]!.top - box('.analytics-next-goal').bottom,
+      fieldSpacing: fields.length > 1 ? fields[1]!.top - fields[0]!.bottom : undefined,
+      fieldsToActions: box('.data-actions').top - fields.at(-1)!.bottom,
+    }
+  })
+  expect(gaps.scopeToGoal).toBeGreaterThanOrEqual(16)
+  expect(gaps.goalToFields).toBeGreaterThanOrEqual(16)
+  if (gaps.fieldSpacing !== undefined) expect(gaps.fieldSpacing).toBeGreaterThanOrEqual(12)
+  expect(gaps.fieldsToActions).toBeGreaterThanOrEqual(16)
   if (evidence) await dialog.screenshot({ path: evidence })
   await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click()
   await expect(dialog).toHaveCount(0)

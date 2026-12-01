@@ -121,9 +121,15 @@
   overflow-wrap: anywhere;
 }
 .exercise-dialog > h2 { margin: 0; }
+.exercise-dialog-scope { margin-block: var(--space-4) var(--space-8); }
 .exercise-dialog-compact { width: min(calc(100% - 2 * var(--space-16)), 400px); }
 .exercise-dialog-compact > h2 { text-align: center; }
-.exercise-dialog-scope { margin-block: var(--space-4) var(--space-8); }
+.exercise-dialog-compact > .exercise-dialog-scope { margin-block: var(--space-8) var(--space-16); }
+.exercise-dialog-compact > .analytics-next-goal { padding: var(--space-12); gap: var(--space-8); }
+.exercise-dialog-compact > :is(.atlas-form, .data-actions) { margin-block-start: var(--space-16); }
+.exercise-dialog-compact > .atlas-form { display: grid; gap: var(--space-16); }
+.exercise-dialog-compact > .atlas-form > fieldset { display: grid; gap: var(--space-12); margin: 0; }
+.exercise-dialog-compact > .atlas-form > .data-actions { margin: 0; }
 .exercise-dialog > .workout-editor { padding: 0; border: 0; background: transparent; box-shadow: none; }
 .exercise-position-link { color: var(--accent); text-align: start; max-width: 100%; }
 .exercise-result-content { display: grid; gap: var(--space-8); }
