@@ -190,7 +190,7 @@
 .fact-row{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;padding:8px;min-height:44px;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--edge);cursor:pointer}
 .guide .previous-set{justify-self:start;display:inline-flex;align-items:center;gap:6px}
 .live-facts:empty{display:none}
-.finished-layout.adaptive-cards{column-gap:var(--panel-column-gap);row-gap:var(--card-row-gap,var(--panel-gap))}
+.finished-layout.adaptive-cards{row-gap:var(--card-row-gap,var(--panel-gap))}
 .finished-progression:empty{display:none}
 
 .guide-primary:has(.previous-set){display:flex;gap:8px}

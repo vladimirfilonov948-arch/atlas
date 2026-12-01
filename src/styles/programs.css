@@ -188,3 +188,120 @@ details[open] > summary.goal-set-heading::after { transform: rotate(180deg); }
       max(var(--space-12), env(safe-area-inset-left));
   }
 }
+
+.planned-workout-editor[data-position-only] > :not(dialog) { display: none; }
+.planned-workout-editor .atlas-field { min-inline-size: 0; }
+.planned-workout-editor input[type="date"] {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  text-align: center;
+}
+.planned-workout-editor input[type="date"]::-webkit-date-and-time-value { text-align: center; }
+.planned-workout-editor input[type="date"]::-webkit-datetime-edit { text-align: center; }
+.planned-workout-editor [data-compact-plan-actions] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  width: min(100%, 400px);
+  justify-self: center;
+}
+[data-compact-plan-actions] > .data-button {
+  min-inline-size: 0;
+  min-height: var(--control-height);
+  padding-inline: var(--space-4);
+  font-size: var(--text-caption);
+}
+.exercise-dialog.plan-dialog { width: min(720px, calc(100% - var(--space-16) * 2)); overscroll-behavior: contain; }
+.plan-dialog > header { --heading-edge: var(--control-height); margin-bottom: var(--space-12); }
+.plan-dialog > header h2 { margin: 0; }
+.plan-dialog > header button { width: var(--control-height); padding: 0; }
+.exercise-dialog:not(.exercise-dialog-compact) .position-prescription .prescription-compact > details:last-child { margin-block-start: var(--space-8); }
+.exercise-dialog:not(.exercise-dialog-compact) .position-prescription .data-actions { justify-content: center; margin-block-start: var(--space-12); }
+
+.atlas-plan-preview[data-matrix], .plan-position-list, .plan-position {
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+.plan-position-list { padding: 0; list-style: none; }
+.atlas-plan-preview[data-matrix] .plan-position > .data-feedback { margin: 0; padding: 0; border: 0; }
+.plan-position-tile, .plan-stage-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button.plan-position-tile { color: var(--accent); }
+.plan-position-metrics {
+  display: grid;
+  grid-template-columns: repeat(var(--plan-metric-columns, 4), minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.plan-position-metrics:empty { display: none; }
+.plan-position-metrics[data-count="1"] { --plan-metric-columns: 1; }
+.plan-position-metrics[data-count="2"] { --plan-metric-columns: 2; }
+.plan-position-metrics[data-count="3"] { --plan-metric-columns: 3; }
+.plan-position-metrics[data-count="5"] { --plan-metric-columns: 5; }
+.plan-position-metrics > span {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--control-radius);
+  background: var(--canvas);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.plan-position-metrics small { color: var(--muted); font-size: 11px; }
+@media (width < 768px) {
+  .exercise-dialog.plan-dialog { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+}
+@media (width < 475px) {
+  .plan-position-metrics:is([data-count="4"], [data-count="5"]) { --plan-metric-columns: 2; }
+}
+
+.exercise-dialog .position-prescription > [data-position-navigation] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+  width: min(100%, 400px);
+  margin-inline: auto;
+}
+
+.exercise-dialog:has([data-position-navigation]) { scroll-padding-block-end: 74px; overscroll-behavior: contain; }
+.exercise-dialog .position-prescription > [data-position-navigation] {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  padding-block: var(--space-8) max(var(--space-8), env(safe-area-inset-bottom));
+  background: var(--panel);
+}
+
+.workout-order-item:has(> .template-position-actions) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.workout-order-item > .template-position-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.template-position-actions > .data-button {
+  width: 100%;
+  min-width: 44px;
+  min-height: var(--control-height);
+  padding-inline: var(--space-4);
+  font-size: var(--text-caption);
+}
+@media (width <= 359px) {
+  .template-position-actions > .data-button { font-size: 11px; }
+}
+
+.position-prescription .prescription-row { row-gap: var(--space-4); }

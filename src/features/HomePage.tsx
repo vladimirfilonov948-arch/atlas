@@ -4,7 +4,7 @@ import { calculateNutrition } from '../domain/nutrition'
 import { atlasRepository } from '../data/repository'
 import { useCallback } from 'react'
 import { useStoredData } from './useStoredData'
-import { targetLabel } from './sessions/sessionLabels'
+import { ExercisePlanMatrix, planMetrics } from './workouts/ExercisePlanMatrix'
 import { TrainingHighlights } from './insights/TrainingHighlights'
 import { WeightHome } from './measurements/MeasurementsPage'
 import { AdaptationSummary, NutritionSummary } from './nutrition/NutritionSummary'
@@ -62,10 +62,11 @@ export function HomePage() {
     recovery: <IntakePanel date={today} today={today} training={training} home="recovery" duration={[...doneToday, ...(active && workoutDate(active) === today ? [active] : [])]
       .reduce((sum, item) => sum + (item.manualDurationSeconds ?? sessionDuration(item, Date.now()) / 1000), 0)} />,
     nextGoals: <section className="surface atlas-panel"><h2>Цели следующей тренировки</h2>
-      {upcoming?.exercises.length ? upcoming.exercises.slice(0, 5).map((item) => <p key={item.id}>
-        <strong>{item.name}</strong> · {item.sets.filter((row) => row.kind === 'work').length} подх. · {
-          [...new Set(item.sets.filter((row) => row.kind === 'work').map((row) => targetLabel(item.adjusted, row.target)))].join(' / ')}</p>)
-        : <p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>}{calendar}
+      {upcoming?.exercises.length ? <div className="plan-position-list">
+        {upcoming.exercises.slice(0, 5).map((item) => <ExercisePlanMatrix key={item.id} name={item.name}
+          metrics={planMetrics(item.adjusted, item.sets.filter(({ kind }) => kind === 'work').map(({ target }) => target))} />)}
+        {calendar}
+      </div> : <div className="dashboard-empty"><p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>{calendar}</div>}
     </section>,
     weight: <WeightHome />,
     completion: <CyclePlanHome cycle={cycle} data={data} />,

@@ -1,0 +1,128 @@
+import { test, expect } from '@playwright/test'
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { createBackup } from '../src/data/backup'
+import { fixture, at, longExercise, program } from './fixture'
+
+const output = process.env.ATLAS_AUDIT_EVIDENCE ?? 'audit-results/evidence'
+mkdirSync(output, { recursive: true })
+const report = (entry: object) => appendFileSync(`${output}/design-hotfix.jsonl`, JSON.stringify(entry) + '\n')
+
+for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [1440, 'light'], [1440, 'dark']] as const) {
+  test(`D151 · редактор, матрица и возврат · ${width} · ${theme}`, async ({ page }) => {
+    test.setTimeout(65_000)
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 960 })
+    await page.clock.setFixedTime(at)
+    await page.goto('/settings')
+    const { data } = fixture(4, theme, 1)
+    const widgets = [{ id: 'strength', hidden: false }, { id: 'adaptation', hidden: false }]
+    const backup = createBackup({ ...data, settings: { ...data.settings,
+      cardLayouts: { dashboard: { desktop: widgets, mobile: widgets } } } })
+    await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'hotfix.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(backup)) })
+    await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+    await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+    await page.goto('/')
+    const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
+    const composition = current.locator('.atlas-plan-preview')
+    const warmup = composition.getByRole('button', { name: /Разминка · Развести плечи/ })
+    const plan = page.getByRole('dialog', { name: 'Редактор планового занятия', exact: true })
+    await warmup.click()
+    await expect(plan.getByLabel('Пункт разминки 1')).toBeVisible()
+    await expect(plan.getByLabel('Активность', { exact: true })).toBeVisible()
+    await expect(plan.getByLabel('Пункт заминки 1')).toBeVisible()
+    await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
+    await expect(warmup).toBeFocused()
+    for (const [label, field] of [['Кардио · Дорожка', 'Активность'], ['Заминка · Растяжка', 'Пункт заминки 1']]) {
+      await composition.getByRole('button', { name: new RegExp(label!) }).click()
+      await expect(plan.getByLabel(field!, { exact: true })).toBeVisible()
+      await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
+    }
+
+    await current.getByLabel('Действия с тренировкой').click()
+    await current.getByRole('button', { name: 'Изменить занятие', exact: true }).click()
+    const footer = plan.locator('[data-compact-plan-actions]')
+    await expect(footer.getByRole('button')).toHaveCount(3)
+    const boxes = await plan.evaluate(dialog => {
+      const date = dialog.querySelector('input[type=date]')!.getBoundingClientRect()
+      const template = dialog.querySelector('select')!.getBoundingClientRect()
+      const controls = Array.from(dialog.querySelectorAll('[data-compact-plan-actions] button'), node => node.getBoundingClientRect())
+      const field = dialog.querySelector('input[type=date]')!.closest('.atlas-field')!.getBoundingClientRect()
+      const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth
+      return { dateWidth: date.width, templateWidth: template.width, dateLeftDelta: date.left - field.left,
+        dateRightDelta: field.right - date.right, controls: controls.map(({ height, top }) => ({ height, top })), overflow }
+    })
+    expect(Math.abs(boxes.dateWidth - boxes.templateWidth)).toBeLessThanOrEqual(1)
+    expect(Math.abs(boxes.dateLeftDelta)).toBeLessThanOrEqual(1)
+    expect(Math.abs(boxes.dateRightDelta)).toBeLessThanOrEqual(1)
+    expect(boxes.controls.every(({ height, top }) => height >= 44 && Math.abs(top - boxes.controls[0]!.top) <= 1)).toBe(true)
+    expect(boxes.overflow).toBe(0)
+    await page.screenshot({ path: `${output}/d151-plan-${width}-${theme}.png`, animations: 'disabled' })
+    report({ id: 'D151-03/05', width, theme, boxes })
+
+    await plan.getByText('Разминка, кардио и заминка', { exact: true }).click()
+    await plan.getByLabel('Пункт разминки 1').fill('Черновик разминки')
+    await plan.getByText('Состав этого занятия', { exact: true }).click()
+    await plan.getByRole('button', { name: 'Параметры · ' + longExercise, exact: true }).click()
+    const position = page.getByRole('dialog', { name: longExercise, exact: true })
+    await position.getByLabel('Базовый рабочий вес', { exact: true }).fill('42')
+    await position.getByRole('button', { name: /^Сохранить/ }).click()
+    await expect(position).toBeHidden()
+    await expect(plan.getByLabel('Пункт разминки 1')).toHaveValue('Черновик разминки')
+    await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
+    await page.getByRole('button', { name: 'Уйти без сохранения', exact: true }).click()
+    await expect(plan).toBeHidden()
+
+    const matrix = composition.getByRole('button', { name: longExercise, exact: true })
+    const load = matrix.locator('.plan-position-metrics > span').filter({ hasText: 'Нагрузка' })
+    await expect(load).toBeVisible()
+    const initial = await load.innerText()
+    await load.click()
+    const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
+    await expect(weight).toHaveValue('37.125')
+    await page.screenshot({ path: `${output}/d151-position-closed-${width}-${theme}.png`, animations: 'disabled' })
+    await weight.fill('44.375')
+    await position.getByText('Расширенные настройки', { exact: true }).click()
+    const actions = position.locator('[data-position-navigation]')
+    const positionBoxes = await actions.evaluate(node => {
+      const [save, back] = Array.from(node.querySelectorAll('button'), button => button.getBoundingClientRect())
+      return { heights: [save!.height, back!.height], topDelta: Math.abs(save!.top - back!.top),
+        bottom: Math.max(save!.bottom, back!.bottom), viewportHeight: window.innerHeight }
+    })
+    expect(positionBoxes.heights).toEqual([44, 44])
+    expect(positionBoxes.topDelta).toBeLessThanOrEqual(1)
+    expect(positionBoxes.bottom).toBeLessThanOrEqual(positionBoxes.viewportHeight)
+    await page.screenshot({ path: `${output}/d151-position-${width}-${theme}.png`, animations: 'disabled' })
+    await position.getByRole('button', { name: /^Сохранить/ }).click()
+    await expect(position).toBeHidden()
+    await expect(plan).toBeHidden()
+    await expect(composition.getByRole('status')).toHaveText('Параметры упражнения сохранены.')
+    await expect(matrix).toBeFocused()
+    expect(await load.innerText()).not.toBe(initial)
+    await matrix.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${output}/d151-return-${width}-${theme}.png`, animations: 'disabled' })
+    await matrix.click()
+    await expect(weight).toHaveValue('44.375')
+    await position.getByRole('button', { name: 'Назад', exact: true }).click()
+    await expect(matrix).toBeFocused()
+    report({ id: 'D151-04/06/09', width, theme, positionBoxes, initial, applied: await load.innerText(), saved: 44.375 })
+
+    await page.goto('/workouts')
+    const template = page.getByRole('article', { name: program.name, exact: true })
+    await template.getByText('Состав шаблона', { exact: true }).click()
+    const templatePosition = template.getByRole('button', { name: '1. ' + longExercise, exact: true })
+    await templatePosition.locator('.plan-position-metrics').click()
+    await expect(position.getByText('Параметры позиции в шаблоне', { exact: true })).toBeVisible()
+    await position.getByRole('button', { name: 'Отмена', exact: true }).click()
+    await expect(templatePosition).toBeFocused()
+
+    await page.goto('/dashboard')
+    const strength = page.locator('[data-widget=strength]')
+    await strength.getByText('Силовой прогресс', { exact: true }).click()
+    const reading = strength.locator('.dashboard-reading')
+    await expect(reading).toContainText('95 с')
+    await expect(reading).toContainText('К прошлому сопоставимому занятию')
+    await reading.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${output}/d151-strength-${width}-${theme}.png`, animations: 'disabled' })
+    await expect(strength.getByRole('link', { name: 'Открыть аналитику' })).toHaveAttribute('href', '/analytics')
+  })
+}

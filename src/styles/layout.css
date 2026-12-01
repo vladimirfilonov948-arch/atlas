@@ -307,3 +307,22 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 
 .guide-content > .guide-reps-form { margin-block-start: 0; }
+
+.dashboard-summary, .dashboard-reading {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  text-align: center;
+}
+.dashboard-summary > .return-link { display: inline-flex; min-height: var(--control-height); align-items: center; justify-self: center; }
+.dashboard-summary > .data-description, .dashboard-reading > .data-description { margin: 0; }
+.dashboard-reading {
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-12);
+  border-radius: var(--control-radius);
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+}
+.dashboard-reading > dt { color: var(--muted); font-size: var(--text-caption); }
+.dashboard-reading-value { font-size: var(--text-panel); font-weight: 800; font-variant-numeric: tabular-nums; }

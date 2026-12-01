@@ -11,10 +11,10 @@ import { loadLabel } from '../progression/LoadFields'
 import { useStoredData } from '../useStoredData'
 import { PrescriptionFields, readPrescription } from './PrescriptionFields'
 
-export function PlannedPositionEditor({ name, value, source, exercise, onApply, onClose, onEditState, formRef }: {
+export function PlannedPositionEditor({ name, value, source, exercise, onApply, onClose, onEditState, formRef, navigation = false }: {
   name: string; value?: Prescription; source?: CatalogExercise; exercise?: Exercise
   onApply: (value: Prescription, reps?: number[]) => void | Promise<void>; onClose: () => void
-  onEditState?: (dirty: boolean, busy: boolean) => void; formRef?: RefObject<HTMLFormElement | null>
+  navigation?: boolean; onEditState?: (dirty: boolean, busy: boolean) => void; formRef?: RefObject<HTMLFormElement | null>
 }) {
   const [dirty, setDirty] = useState(false)
   const [discard, setDiscard] = useState(false)
@@ -49,9 +49,10 @@ export function PlannedPositionEditor({ name, value, source, exercise, onApply, 
     }}>
       <PrescriptionFields compact fixed {...(value ? { value } : source ? { source } : {})} />
       {(error || loadError) && <p className="storage-error" role="alert">{error ?? loadError}</p>}
-      <div className="data-actions">
-        <button className="data-button data-button-accent" disabled={busy}>Применить к занятию</button>
-        <button className="data-button" type="button" disabled={busy} onClick={close}>Отмена</button>
+      <div className="data-actions" data-position-navigation={navigation || undefined}>
+        <button className="data-button data-button-accent" disabled={busy}
+          aria-label={navigation ? 'Сохранить · Применить к занятию' : undefined}>{navigation ? 'Сохранить' : 'Применить к занятию'}</button>
+        <button className="data-button" type="button" disabled={busy} onClick={close}>{navigation ? 'Назад' : 'Отмена'}</button>
       </div>
     </form>
     <ConfirmDialog open={discard} title="Отменить правку позиции?" confirmLabel="Не сохранять"

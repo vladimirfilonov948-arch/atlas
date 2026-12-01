@@ -1,3 +1,4 @@
+import { ExercisePlanMatrix, prescriptionMetrics } from './ExercisePlanMatrix'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -6,7 +7,7 @@ import { atlasRepository, newRecordId } from '../../data/repository'
 import { estimateWorkoutDuration, moveWorkoutItem, parseWorkoutDraft, workoutCategories } from '../../domain/workouts'
 import type { Exercise, PendingWeight, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../../domain/workouts'
 import { Choices, Field, errorMessage, formNumber, formText } from '../formFields'
-import { durationLabel, prescriptionLabel } from './labels'
+import { durationLabel } from './labels'
 import { CardioFields, ChecklistFields, readStages } from './WorkoutStagesFields'
 import { workoutStages } from '../../domain/workoutStages'
 import { catalogById, stageReference } from '../../domain/exerciseCatalog'
@@ -298,13 +299,12 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                   return (
                     <li key={item.id} className="workout-order-item">
                       <div>
-                        <button className="data-button exercise-position-link" type="button" aria-haspopup="dialog"
-                          onClick={() => { setItemError(undefined); setEditingId(item.id) }}>
-                          {index + 1}. {exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}
-                        </button>
-                        <p className="data-description">{'order' in item ? 'Стартовый вес не задан' : prescriptionLabel(item.prescription)}{exercise?.archived && ' · В архиве'}</p>
+                        <ExercisePlanMatrix name={`${index + 1}. ${exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}`}
+                          editLabel="Параметры" metrics={'order' in item ? prescriptionMetrics({ ...item.prescription, baseWeight: 0 }, true) : prescriptionMetrics(item.prescription)}
+                          onEdit={() => { setItemError(undefined); setEditingId(item.id) }} />
+                        {exercise?.archived && <p className="data-description">В архиве</p>}
                       </div>
-                      <div className="data-actions">
+                      <div className="data-actions template-position-actions">
                         <button type="button" className="data-button workout-arrow" disabled={index === 0}
                           aria-label={`Переместить вверх: ${index + 1}`}
                           onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, -1))}>
@@ -315,10 +315,6 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                           onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, 1))}>
                           <ArrowDown size={16} aria-hidden="true" />
                         </button>
-                        <button type="button" className="data-button" aria-haspopup="dialog" onClick={() => {
-                          setItemError(undefined)
-                          setEditingId(item.id)
-                        }}>Параметры</button>
                         <button type="button" className="data-button" onClick={() => {
                           setReplacing(item.id)
                           setPickerOpen(true)
