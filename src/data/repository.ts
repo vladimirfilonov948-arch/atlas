@@ -21,9 +21,9 @@ import type { ProgressionLoad, ProgressionPolicy } from '../domain/progression'
 import { ProgressionStore } from './progressionStore'
 import type { ProgressionDecision } from './progressionStore'
 import { dayNumber, dayString, isDate, todayDate } from '../domain/dates'
-import { canRun, generateSchedule, parsePlanned, parseSchedule, suggestedWorkout } from '../domain/schedule'
-import type { CycleSchedule, PlannedWorkout } from '../domain/schedule'
-import { presentPhases, workoutStages } from '../domain/workoutStages'
+import { canRun, generateSchedule, parsePlanned, parseSchedule, plannedCatalogExercise, plannedComposition, plannedExtraKey, plannedStages, suggestedWorkout } from '../domain/schedule'
+import type { CycleSchedule, PlannedInput, PlannedWorkout } from '../domain/schedule'
+import { presentPhases } from '../domain/workoutStages'
 import { createSession, weekAtDate, workoutDate } from '../domain/sessions'
 import type { WorkoutSession } from '../domain/sessions'
 import { parseWorkoutSession } from '../domain/sessionValidation'
@@ -724,6 +724,13 @@ export class AtlasRepository {
         await this.db.planned.filter((row) => row.status === 'planned' && !!row.extras?.includes(id)).modify((row) => {
           row.extras = row.extras!.filter((entry) => entry !== id)
           if (!row.extras.length) delete row.extras
+          const key = plannedExtraKey(id)
+          if (row.overrides?.order) row.overrides.order = row.overrides.order.filter((entry) => entry !== key)
+          if (row.overrides?.prescriptions) {
+            row.overrides.prescriptions = row.overrides.prescriptions.filter((entry) => entry.key !== key)
+            if (!row.overrides.prescriptions.length) delete row.overrides.prescriptions
+          }
+          if (row.overrides && !Object.keys(row.overrides).length) delete row.overrides
         })
         await this.db.exercises.delete(id)
       }),
@@ -739,7 +746,7 @@ export class AtlasRepository {
         const rows = await this.db.planned.where('templateId').equals(id).toArray()
         for (const row of rows) {
           if (row.status !== 'planned') continue
-          const { positions: _positions, extras: _extras, ...plan } = row
+          const { positions: _positions, extras: _extras, overrides: _overrides, ...plan } = row
           await this.db.planned.put(replacement ? { ...plan, templateId: replacement, manual: true }
             : { ...plan, status: 'cancelled', manual: true, hidden: true })
         }
@@ -908,8 +915,8 @@ export class AtlasRepository {
       }))
   }
 
-  savePlanned(input: Pick<PlannedWorkout, 'date' | 'cycleId' | 'templateId' | 'positions' | 'extras'>, expected?: PlannedWorkout,
-    options: { allowSameDay?: boolean; requestId?: string; shiftFuture?: boolean; reuseSame?: boolean; refreshRotation?: boolean } = {}) {
+  savePlanned(input: PlannedInput, expected?: PlannedWorkout,
+    options: { allowSameDay?: boolean; requestId?: string; shiftFuture?: boolean; reuseSame?: boolean; refreshRotation?: boolean; expectedTemplate?: WorkoutTemplate } = {}) {
     return this.run('Не удалось сохранить занятие.', () =>
       this.db.transaction('rw', [this.db.cycles, this.db.planned, this.db.templates, this.db.exercises], async () => {
         const retry = !expected && options.requestId ? await this.db.planned.get(options.requestId) : undefined
@@ -924,19 +931,31 @@ export class AtlasRepository {
         if (input.cycleId && (!cycle || input.date < cycle.start || input.date > cycle.end)) {
           throw new WorkoutRepositoryError('Дата должна входить в тренировочный цикл.')
         }
-        const extras = await this.db.exercises.bulkGet(input.extras ?? [])
-        if (extras.some((item) => !item) || (input.positions?.length ?? template?.items.length ?? 0) + extras.length > 100) {
-          throw new WorkoutRepositoryError('Проверьте дополнительные упражнения. Допустимо до 100 упражнений в занятии.')
+        if (options.expectedTemplate && JSON.stringify(template) !== JSON.stringify(options.expectedTemplate)) {
+          throw new WorkoutRepositoryError('Шаблон изменился. Откройте редактор заново.')
         }
-        if (!template || (input.positions?.some((id) => !template.items.some((item) => item.id === id))) ||
-          !presentPhases(workoutStages(template.stages, template.warmupSeconds), Boolean((input.positions?.length ?? template.items.length) + extras.length)).length) {
-          throw new WorkoutRepositoryError('Выберите непустую программу.')
+        const composition = template && plannedComposition(template, input)
+        const keys = new Set(composition?.map(({ key }) => key))
+        if (!template || !composition || input.positions?.some((id) => !template.items.some((item) => item.id === id)) ||
+          input.overrides?.order?.some((key) => !keys.has(key)) ||
+          input.overrides?.prescriptions?.some(({ key, exerciseId }) => !composition.some((row) => row.key === key && row.exerciseId === exerciseId)) ||
+          !presentPhases(plannedStages(template, input.overrides), !!composition.length).length) {
+          throw new WorkoutRepositoryError('Проверьте состав и этапы занятия.')
+        }
+        const stored = await this.db.exercises.bulkGet(composition.map(({ exerciseId }) => exerciseId))
+        const prescriptions = new Map(input.overrides?.prescriptions?.map((entry) => [entry.key, entry]))
+        if (composition.length > 100 || composition.some(({ exerciseId, key, position }, index) => {
+          const value = prescriptions.get(key)?.value
+          const source = stored[index] ?? (!position && plannedCatalogExercise(exerciseId, value))
+          return !source || (value && value.kind !== (position?.prescription ?? source.prescription).kind)
+        })) {
+          throw new WorkoutRepositoryError('Проверьте упражнения и их параметры. Допустимо до 100 упражнений в занятии.')
         }
         const clash = await this.db.planned.filter((row) => row.date === input.date && row.cycleId === input.cycleId &&
           row.id !== previous?.id && !row.hidden && (row.status === 'planned' || row.status === 'active') &&
           (input.cycleId !== undefined || row.templateId === input.templateId)).first()
         if (clash && !previous && options.reuseSame && clash.templateId === input.templateId) return clash
-        if (clash && !options.allowSameDay) throw new WorkoutRepositoryError('На эту дату уже есть занятие. Если это отдельная тренировка, подтвердите добавление второго занятия.')
+        if (clash && !options.allowSameDay && !(previous?.date === input.date && previous.templateId === input.templateId)) throw new WorkoutRepositoryError('На эту дату уже есть занятие. Если это отдельная тренировка, подтвердите добавление второго занятия.')
         const plan = parsePlanned({ ...(previous?.templateId === input.templateId && previous?.trialWeights?.positions.some(({ id }) => !input.positions || input.positions.includes(id)) ? {
           trialWeights: { ...previous.trialWeights, positions: previous.trialWeights.positions.filter(({ id }) => !input.positions || input.positions.includes(id)) },
         } : {}), ...input, id: previous?.id ?? options.requestId ?? newRecordId(), status: 'planned',
@@ -981,6 +1000,7 @@ export class AtlasRepository {
     return this.savePlanned({ cycleId, date, templateId,
       ...(preserve && expected.positions ? { positions: expected.positions } : {}),
       ...(preserve && expected.extras ? { extras: expected.extras } : {}),
+      ...(preserve && expected.overrides ? { overrides: expected.overrides } : {}),
     }, expected, { requestId: requestId ?? 'next:' + sessionId, reuseSame: true, refreshRotation: !expected })
   }
 
@@ -1021,36 +1041,63 @@ export class AtlasRepository {
       }))
   }
 
-  private async resolvePlan(template: WorkoutTemplate, now: number, guided: boolean, date: string | undefined, plan?: PlannedWorkout, preview = false) {
+  private async resolvePlan(template: WorkoutTemplate, now: number, guided: boolean, date: string | undefined, plan?: PlannedInput & Pick<PlannedWorkout, 'trialWeights'>, preview = false) {
     if (template.pendingWeights?.length) {
       throw new WorkoutRepositoryError('Укажите стартовые веса в разделе «Тренировки».')
     }
-    const original = plan?.positions ? plan.positions.flatMap((id) => template.items.filter((item) => item.id === id)) : template.items
-    const [library, cycles, states, extraExercises] = await Promise.all([
-      this.db.exercises.bulkGet(original.map((entry) => entry.exerciseId)),
+    const composition = plannedComposition(template, plan)
+    const [library, cycles, states] = await Promise.all([
+      this.db.exercises.bulkGet(composition.map(({ exerciseId }) => exerciseId)),
       plan?.cycleId ? this.db.cycles.get(plan.cycleId).then((cycle) => cycle ? [cycle] : []) : this.db.cycles.toArray(),
       this.db.progressionStates.where('templateId').equals(template.id).toArray(),
-      this.db.exercises.bulkGet(plan?.extras ?? []),
     ])
-    const extraIds = extraExercises.filter((exercise) => exercise !== undefined)
-    const positions = new Set(template.items.map(({ id }) => id))
-    const items = [...original, ...extraIds.map((exercise, index) => {
-      let id = `extra-${index}`
-      while (positions.has(id)) id = '_' + id
-      return { id, exerciseId: exercise.id, prescription: exercise.prescription }
-    })]
-    const phases = presentPhases(workoutStages(template.stages, template.warmupSeconds), !!items.length)
+    const overrides = new Map(plan?.overrides?.prescriptions?.map((entry) => [entry.key, entry]))
+    const occupied = new Set(template.items.map(({ id }) => id))
+    const resolved = composition.flatMap(({ exerciseId, key, position }, index) => {
+      const entry = overrides.get(key)
+      const override = entry?.exerciseId === exerciseId ? entry.value : undefined
+      const exercise = library[index] ?? (!position ? plannedCatalogExercise(exerciseId, override) : undefined)
+      if (!exercise && position) throw new WorkoutRepositoryError('В шаблоне отсутствует упражнение.')
+      if (!exercise) return []
+      let id = position?.id ?? key
+      if (!position) {
+        while (occupied.has(id)) id = '_' + id
+        occupied.add(id)
+      }
+      const baseline = position?.prescription ?? exercise.prescription
+      const prescription = override?.kind === baseline.kind ? override : baseline
+      return [{ item: { id, exerciseId, prescription }, exercise, position, baseline, local: !position || prescription !== baseline }]
+    })
+    const stages = plannedStages(template, plan?.overrides)
+    const phases = presentPhases(stages, !!resolved.length)
     if (!phases.length) throw new WorkoutRepositoryError('Добавьте хотя бы один этап тренировки.')
     let index = 0
     const makeId = preview ? () => String(++index) : newRecordId
-    const session = createSession({ ...template, items }, [...library, ...extraIds].filter((entry) => entry !== undefined), cycles,
-      now, makeId, states, guided || (!items.length && phases.length > 0), date)
-    if (plan?.trialWeights) session.exercises = session.exercises.map((exercise) => {
-      const trial = plan.trialWeights?.positions.find(({ id }) => id === exercise.origin?.positionId)
-      return trial ? withWorkingWeight(exercise, trial.weight) : exercise
+    const inherited = new Set(resolved.filter(({ local }) => !local).map(({ item }) => item.id))
+    const session = createSession({ ...template, stages, items: resolved.map(({ item }) => item) },
+      resolved.map(({ exercise }) => exercise), cycles, now, makeId, states.filter(({ positionId }) => inherited.has(positionId)),
+      guided || (!resolved.length && phases.length > 0), date)
+    session.exercises = session.exercises.map((exercise, index) => {
+      const { item, local, position, baseline } = resolved[index]!
+      const trial = position && plan?.trialWeights?.positions.find(({ id }) => id === position.id)
+      const adjusted = trial && 'baseWeight' in item.prescription && 'baseWeight' in baseline &&
+        item.prescription.baseWeight === baseline.baseWeight && item.prescription.unit === baseline.unit
+        ? withWorkingWeight(exercise, trial.weight) : exercise
+      if (local) delete adjusted.origin
+      return adjusted
     })
-    for (const exercise of session.exercises.slice(original.length)) delete exercise.origin
     return session
+  }
+
+  previewPlannedDraft(input: PlannedInput, expected?: PlannedWorkout) {
+    return this.run('Не удалось рассчитать план занятия.', () =>
+      this.db.transaction('r', [this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
+        const template = await this.db.templates.get(input.templateId)
+        if (!template) throw new WorkoutRepositoryError('Шаблон уже удалён.')
+        return this.resolvePlan(template, Date.now(), true, input.date, {
+          ...input, ...(expected?.templateId === input.templateId && expected.trialWeights ? { trialWeights: expected.trialWeights } : {}),
+        }, true)
+      }))
   }
 
   previewPlanned(id: string) {

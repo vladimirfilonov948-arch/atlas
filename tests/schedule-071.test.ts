@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { validateBackup } from '../src/data/backup'
 import { AtlasDatabase } from '../src/data/database'
 import { AtlasRepository } from '../src/data/repository'
-import { cycleWorkoutProgress } from '../src/domain/schedule'
+import { cycleWorkoutProgress, plannedExtraKey, plannedPositionKey } from '../src/domain/schedule'
 import { finishSession, workoutDate } from '../src/domain/sessions'
 import { plan } from './training-fixtures'
-import { template } from './session-fixtures'
+import { plank, press, template } from './session-fixtures'
 
 const today = '2026-11-27'
 const cycleInput = { ...plan, start: today, end: '2026-12-22' }
@@ -134,4 +134,71 @@ it('учитывает плановый результат один раз и с
   expect(await db.planned.get(slot.id)).toMatchObject({ sessionId: extra.id, status: 'completed' })
   await repo.saveSchedule(cycle.id, { first: today, mode: 'automatic', templates: [upper.id] }, 4)
   expect(await db.planned.get(slot.id)).toMatchObject({ sessionId: extra.id, status: 'completed' })
+})
+
+it('хранит переопределения одного занятия, включая каталог, и запускает тот же план после импорта', async () => {
+  await db.exercises.bulkAdd([press, plank])
+  await db.templates.add(template)
+  const first = await repo.savePlanned({ date: today, templateId: template.id })
+  const other = await repo.savePlanned({ date: today, templateId: template.id }, undefined, { allowSameDay: true })
+  const old = await repo.exportBackup()
+  expect(old.version).toBeLessThan(15)
+  await repo.importBackup(old)
+  const storedTemplate = (await db.templates.get(template.id))!
+
+  if (press.prescription.kind !== 'external') throw new Error('Некорректная тестовая нагрузка')
+  const builtin = 'atlas-catalog-pushup'
+  const extra = plannedExtraKey(builtin)
+  const position = plannedPositionKey('item-press')
+  const input = {
+    templateId: template.id, date: today, positions: ['item-press'], extras: [builtin, plank.id],
+    overrides: {
+      order: [extra, plannedExtraKey(plank.id), position],
+      warmup: [{ id: 'warm', kind: 'timer' as const, name: 'Плечи', amount: 120 }],
+      cardio: { name: 'Дорожка', seconds: 600 },
+      cooldown: [{ id: 'cool', kind: 'check' as const, name: 'Растяжка' }],
+      prescriptions: [
+        { key: extra, exerciseId: builtin, value: { ...press.prescription, kind: 'bodyweight' as const } },
+        { key: position, exerciseId: press.id, value: { ...press.prescription, workSets: 5 } },
+      ],
+    },
+  }
+  await expect(repo.savePlanned({ ...input, overrides: { order: [extra, extra] } }, first)).rejects.toThrow()
+  expect(await db.planned.get(first.id)).toEqual(first)
+  const draft = await repo.previewPlannedDraft(input, first)
+  const saved = await repo.savePlanned(input, first, { expectedTemplate: storedTemplate })
+  expect(saved.id).toBe(first.id)
+  await expect(repo.savePlanned(input, first)).rejects.toThrow(/Запись изменилась/)
+  expect(await db.planned.get(other.id)).toEqual(other)
+  expect(await db.templates.get(template.id)).toEqual(storedTemplate)
+
+  const copy = await repo.exportBackup()
+  expect(copy.version).toBe(15)
+  expect(() => validateBackup({ ...copy, version: 14 })).toThrow(/расписание/)
+  await repo.importBackup(copy)
+  const preview = (await repo.previewPlanned(first.id))!
+  const started = await repo.startSession(template.id, Date.now(), true, today, first.id)
+  expect(started.exercises.map(({ exerciseId }) => exerciseId)).toEqual([builtin, plank.id, press.id])
+  expect(started.exercises.map(({ adjusted }) => adjusted)).toEqual(preview.exercises.map(({ adjusted }) => adjusted))
+  expect(started.exercises[2]?.adjusted.workSets).toBe(5)
+  expect(started.exercises.every(({ origin }) => origin === undefined)).toBe(true)
+  expect(started.flow?.plan).toEqual(preview.flow?.plan)
+  expect(started.flow?.plan).toEqual(draft.flow?.plan)
+  expect(await db.planned.count()).toBe(2)
+  await expect(repo.savePlanned(input, saved)).rejects.toThrow(/Запись изменилась/)
+  const completed = await repo.saveSession(finishSession(started, Date.now() + 1000), started.revision)
+  expect(await repo.previewPlanned(first.id)).toBeUndefined()
+  expect((await repo.getSession(completed.id))?.exercises).toEqual(completed.exercises)
+})
+
+it('сохраняет отсутствие кардио как локальное отключение и защищает черновик от изменившегося шаблона', async () => {
+  const withCardio = { ...upper, stages: { ...upper.stages, cardio: { name: 'Вело', seconds: 300 } } }
+  await db.templates.put(withCardio)
+  const saved = await repo.savePlanned({ templateId: upper.id, date: today })
+  const draft = { templateId: upper.id, date: today, overrides: { cardio: null } }
+  await db.templates.put({ ...withCardio, name: 'Изменённый шаблон' })
+  await expect(repo.savePlanned(draft, saved, { expectedTemplate: withCardio })).rejects.toThrow(/Шаблон изменился/)
+  await repo.savePlanned(draft, saved)
+  expect((await repo.previewPlanned(saved.id))?.flow?.plan.cardio).toBeUndefined()
+  expect((await db.templates.get(upper.id))?.stages?.cardio?.seconds).toBe(300)
 })

@@ -1,8 +1,11 @@
 import type { TrainingCycle } from './training'
 import type { WorkoutSession } from './sessions'
 import { workoutDate } from './sessions'
-import type { WorkoutTemplate } from './workouts'
-import { presentPhases, workoutStages } from './workoutStages'
+import type { Exercise, Prescription, WorkoutTemplate } from './workouts'
+import { parseExerciseDraft, parsePrescription } from './workouts'
+import { catalogById } from './exerciseCatalog'
+import type { CardioPlan, WarmupItem } from './workoutStages'
+import { parseStages, presentPhases, workoutStages } from './workoutStages'
 import { dayNumber, dayString, isDate, monday } from './dates'
 import { number, option, record, string } from './validation'
 
@@ -31,8 +34,83 @@ export interface PlannedWorkout {
   sessionId?: string
   positions?: string[]
   extras?: string[]
+  overrides?: PlannedOverrides
   hidden?: boolean
   trialWeights?: { sourceId: string; positions: { id: string; weight: number }[] }
+}
+
+export interface PlannedOverrides {
+  order?: string[]
+  prescriptions?: { key: string; exerciseId: string; value: Prescription }[]
+  warmup?: WarmupItem[]
+  cardio?: CardioPlan | null
+  cooldown?: WarmupItem[]
+}
+
+export type PlannedInput = Pick<PlannedWorkout, 'date' | 'cycleId' | 'templateId' | 'positions' | 'extras' | 'overrides'>
+
+export const plannedPositionKey = (id: string) => 'position:' + id
+export const plannedExtraKey = (id: string) => 'exercise:' + id
+
+function parseOverrides(value: unknown): PlannedOverrides | undefined {
+  const row = record(value)
+  const key = (input: unknown) => {
+    const result = string(input, 'Позиция занятия', 109)
+    if (!/^(position|exercise):.+$/.test(result)) throw new Error('Некорректная позиция занятия.')
+    return result
+  }
+  function unique<T>(input: unknown, parse: (entry: unknown) => T, identify: (entry: T) => string) {
+    if (!Array.isArray(input) || input.length > 100) throw new Error('Некорректный состав занятия.')
+    const entries = Array.from(input, parse)
+    if (new Set(entries.map(identify)).size !== entries.length) throw new Error('Позиция занятия повторяется.')
+    return entries
+  }
+  const stages = parseStages({ warmup: row.warmup === undefined ? [] : row.warmup, cooldown: row.cooldown,
+    cardio: row.cardio === null ? undefined : row.cardio })
+  const prescriptions = row.prescriptions === undefined ? [] : unique(row.prescriptions, (raw) => {
+    const entry = record(raw)
+    return { key: key(entry.key), exerciseId: string(entry.exerciseId, 'Упражнение', 100), value: parsePrescription(entry.value) }
+  }, (entry) => entry.key)
+  const overrides: PlannedOverrides = {
+    ...(row.order !== undefined ? { order: unique(row.order, key, (id) => id) } : {}),
+    ...(prescriptions.length ? { prescriptions } : {}),
+    ...(row.warmup !== undefined ? { warmup: stages.warmup } : {}),
+    ...(row.cooldown !== undefined ? { cooldown: stages.cooldown ?? [] } : {}),
+    ...(row.cardio !== undefined ? { cardio: stages.cardio ?? null } : {}),
+  }
+  return Object.keys(overrides).length ? overrides : undefined
+}
+
+export function plannedStages(template: WorkoutTemplate, overrides?: PlannedOverrides) {
+  const inherited = workoutStages(template.stages, template.warmupSeconds)
+  if (!overrides) return inherited
+  return parseStages({
+    warmup: overrides.warmup ?? inherited.warmup,
+    cardio: overrides.cardio === null ? undefined : overrides.cardio ?? inherited.cardio,
+    cooldown: overrides.cooldown ?? inherited.cooldown,
+  })
+}
+
+export function plannedCatalogExercise(id: string, prescription?: Prescription): Exercise | undefined {
+  const source = catalogById.get(id)
+  if (source?.stage !== 'strength' || !prescription || source.kind !== prescription.kind) return
+  const draft = parseExerciseDraft({ ...source, prescription })
+  return { ...draft, id, archived: false }
+}
+
+export function plannedComposition(template: WorkoutTemplate, plan?: PlannedInput) {
+  const byPosition = new Map(template.items.map((item) => [item.id, item]))
+  const items = (plan?.positions ?? template.items.map(({ id }) => id)).flatMap((id) => {
+    const item = byPosition.get(id)
+    return item ? [{ key: plannedPositionKey(id), position: item, exerciseId: item.exerciseId }] : []
+  })
+  const rows: { key: string; exerciseId: string; position?: WorkoutTemplate['items'][number] }[] = [
+    ...items, ...(plan?.extras ?? []).map((exerciseId) => ({ key: plannedExtraKey(exerciseId), exerciseId })),
+  ]
+  const byKey = new Map(rows.map((row) => [row.key, row]))
+  const order = plan?.overrides?.order ?? []
+  const ordered = new Set(order)
+  return [...order.flatMap((id) => byKey.get(id) ?? []), ...rows.filter((row) => !ordered.has(row.key))]
 }
 
 export function parseSchedule(value: unknown): CycleSchedule {
@@ -66,6 +144,7 @@ export function parsePlanned(value: unknown): PlannedWorkout {
     if (new Set(entries).size !== entries.length) throw new Error('Позиция занятия повторяется.')
     return entries
   }
+  const overrides = row.overrides === undefined ? undefined : parseOverrides(row.overrides)
   const positions = row.positions === undefined ? undefined : ids(row.positions)
   const extras = row.extras === undefined ? undefined : ids(row.extras)
   const trial = row.trialWeights === undefined ? undefined : record(row.trialWeights)
@@ -83,6 +162,7 @@ export function parsePlanned(value: unknown): PlannedWorkout {
     ...(row.cycleId !== undefined ? { cycleId: string(row.cycleId, 'Цикл', 100) } : {}),
     ...(row.sessionId !== undefined ? { sessionId: string(row.sessionId, 'Результат', 100) } : {}),
     ...(positions !== undefined ? { positions } : {}),
+    ...(overrides ? { overrides } : {}),
     ...(extras?.length ? { extras } : {}),
     ...(row.hidden === true ? { hidden: true } : {}),
   }

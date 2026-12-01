@@ -22,7 +22,7 @@ type BackupCycle = TrainingCycle & { weeks: TrainingWeek[] }
 
 export interface AtlasBackup {
   format: typeof backupFormat
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
   exportedAt: string
   data: Omit<AtlasData, 'cycles'> & { cycles?: BackupCycle[] }
 }
@@ -50,7 +50,7 @@ export function createBackup(data: AtlasData): AtlasBackup {
   const answers = rest.onboarding?.answers
   return {
     format: backupFormat,
-    version: data.settings.cardLayouts ? 14 : saved?.some(c => c.weekMode === 'start') || rest.caloriesLog?.some(e => e.kcal === undefined || e.protein !== undefined || e.fat !== undefined || e.carbs !== undefined)
+    version: planned?.some((row) => row.overrides) ? 15 : data.settings.cardLayouts ? 14 : saved?.some(c => c.weekMode === 'start') || rest.caloriesLog?.some(e => e.kcal === undefined || e.protein !== undefined || e.fat !== undefined || e.carbs !== undefined)
       || exercises?.some(e => 'method' in e.prescription || 'tempo' in e.prescription)
       || templates?.some(t => t.defaultMethod || t.pendingWeights?.some(i => i.prescription.method || i.prescription.tempo) || t.items.some(i => 'method' in i.prescription || 'tempo' in i.prescription))
       || sessions?.some(s => s.exercises.some(e => e.beforeGentle || 'method' in e.base || 'tempo' in e.base)) ? 13 : usesNewPanels || answers?.secondaryGoal || answers?.scheduleMode || answers?.energyDirection ||
@@ -89,7 +89,7 @@ export function validateBackup(value: unknown): AtlasBackup {
     throw new AtlasDataError('Этот файл не является резервной копией АТЛАСА.')
   }
   const { version } = value
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11 && version !== 12 && version !== 13 && version !== 14) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11 && version !== 12 && version !== 13 && version !== 14 && version !== 15) {
     throw new AtlasDataError('Версия формата резервной копии не поддерживается.')
   }
 
@@ -225,6 +225,7 @@ export function validateBackup(value: unknown): AtlasBackup {
     const sessions = new Map(validated.sessions?.map((session) => [session.id, session]))
     const linked = new Set<string>()
     for (const row of validated.planned ?? []) {
+      if (version < 15 && row.overrides) throw invalidContent()
       if (row.cycleId && !cycles.has(row.cycleId)) throw invalidContent()
       if (row.status === 'planned' && !templates.has(row.templateId)) throw invalidContent()
       if (!row.sessionId) continue

@@ -1,18 +1,18 @@
 import { catalogById } from '../../domain/exerciseCatalog'
 import { useLibraryPreferences } from '../library/useLibraryPreferences'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
-import { dayNumber, formatDay, todayDate } from '../../domain/dates'
-import { canRun, plannedStatuses } from '../../domain/schedule'
-import type { PlannedWorkout as Planned } from '../../domain/schedule'
+import { dayNumber, formatDay } from '../../domain/dates'
+import { canRun, plannedComposition, plannedExtraKey, plannedStages, plannedStatuses } from '../../domain/schedule'
+import type { PlannedInput, PlannedOverrides, PlannedWorkout as Planned } from '../../domain/schedule'
 import { weekOnDate, weekTypes } from '../../domain/training'
 import type { TrainingCycle } from '../../domain/training'
 import { sessionDuration, workoutDate } from '../../domain/sessions'
 import type { WorkoutSession } from '../../domain/sessions'
 import { phases, presentPhases, workoutStages } from '../../domain/workoutStages'
-import { estimateWorkoutDuration } from '../../domain/workouts'
+import { estimateWorkoutDuration, moveWorkoutItem } from '../../domain/workouts'
 import type { Exercise, WorkoutTemplate } from '../../domain/workouts'
 import { MoreHorizontal } from 'lucide-react'
 import { calendarPath, sessionPath, WorkoutLaunch } from './WorkoutLaunch'
@@ -20,6 +20,9 @@ import { Choices, Field, errorMessage } from '../formFields'
 import { actualLabel, targetLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
+import { PrescriptionFields, readPrescription } from '../workouts/PrescriptionFields'
+import { CardioFields, ChecklistFields, readStages } from '../workouts/WorkoutStagesFields'
+import { exerciseCatalog } from '../../domain/exerciseCatalog'
 
 export const loadSchedule = () => atlasRepository.getScheduleData()
 
@@ -35,27 +38,29 @@ export function useScheduleData() {
 export { calendarPath, sessionPath, canRun }
 const compactDate = new Intl.DateTimeFormat('ru-RU', { month: 'long', day: 'numeric', timeZone: 'UTC' })
 
-export function planInfo(template: WorkoutTemplate, plan: Planned, library: Exercise[]) {
-  const items = plan.positions ? template.items.filter((item) => plan.positions?.includes(item.id)) : [...template.items]
-  for (const id of plan.extras ?? []) {
-    const exercise = library.find((item) => item.id === id)
-    if (exercise) items.push({ id, exerciseId: id, prescription: exercise.prescription })
-  }
-  const duration = estimateWorkoutDuration({ ...template, items })
+function planInfo(template: WorkoutTemplate, session: WorkoutSession) {
+  const items = session.exercises.map(({ id, exerciseId, adjusted }) => ({ id, exerciseId, prescription: adjusted }))
+  const stages = workoutStages(session.flow?.plan, template.warmupSeconds)
+  const duration = estimateWorkoutDuration({ ...template, items, stages })
   return {
     items: items.length, workSets: duration.workSets, time: durationLabel(duration.minSeconds, duration.maxSeconds),
-    stages: presentPhases(workoutStages(template.stages, template.warmupSeconds), !!items.length),
+    stages: presentPhases(stages, !!items.length),
   }
 }
 
-export function PlanForm({ plan, date, cycle, templates, exercises, next = false, onSaved, onClose, onEditState }: {
+export function PlanForm({ plan: currentPlan, date, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
   plan?: Planned | undefined; date: string; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
-  exercises: Exercise[]; next?: boolean; onEditState?: (dirty: boolean, busy: boolean) => void; onSaved: () => void; onClose: () => void
+  exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean) => void; onSaved: () => void; onClose: () => void
 }) {
-  const [day, setDay] = useState(date)
+  const [plan] = useState(currentPlan)
+  const [templates] = useState(currentTemplates)
+  const [day, setDay] = useState(plan?.date ?? date)
   const [templateId, setTemplate] = useState(plan?.templateId ?? '')
   const [positions, setPositions] = useState(plan?.positions)
   const [extras, setExtras] = useState(plan?.extras ?? [])
+  const [order, setOrder] = useState(plan?.overrides?.order)
+  const [fieldsChanged, setFieldsChanged] = useState(false)
+  const [preview, setPreview] = useState<WorkoutSession>()
   const { data: libraryPreferences } = useLibraryPreferences()
   const [pickedExtra, setPickedExtra] = useState('')
   const [allowSameDay, setAllowSameDay] = useState(false)
@@ -64,90 +69,185 @@ export function PlanForm({ plan, date, cycle, templates, exercises, next = false
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const lock = useRef(false)
+  const forms = useRef<HTMLDivElement>(null)
+  const mainForm = useRef<HTMLFormElement>(null)
+  const formId = useId()
   const template = templates.find(({ id }) => id === templateId)
   const items = template?.items ?? []
   const allPositions = items.map(({ id }) => id)
   const originalPositions = plan?.positions ?? allPositions
   const draftPositions = positions ?? allPositions
-  const originalExtras = plan?.extras ?? []
-  const dirty = day !== date || templateId !== (plan?.templateId ?? '') ||
-    draftPositions.length !== originalPositions.length || draftPositions.some(id => !originalPositions.includes(id)) ||
-    extras.length !== originalExtras.length || extras.some((id, index) => id !== originalExtras[index]) ||
+  const cycleId = plan ? plan.cycleId : cycle?.id
+  const composition = template ? plannedComposition(template, {
+    date: day, templateId, ...(positions ? { positions } : {}), extras, ...(order ? { overrides: { order } } : {}),
+  }) : []
+  const library = new Map(exercises.map((exercise) => [exercise.id, exercise]))
+  const inherited = template && plannedStages(template)
+  const initial = template && plannedStages(template, templateId === plan?.templateId ? plan?.overrides : undefined)
+  const originalPrescriptions = new Map(templateId === plan?.templateId
+    ? plan?.overrides?.prescriptions?.map((entry) => [entry.key, entry]) : undefined)
+  const dirty = fieldsChanged || day !== (plan?.date ?? date) || templateId !== (plan?.templateId ?? '') ||
+    JSON.stringify(draftPositions) !== JSON.stringify(originalPositions) ||
+    JSON.stringify(extras) !== JSON.stringify(plan?.extras ?? []) || order !== plan?.overrides?.order ||
     pickedExtra !== '' || allowSameDay || shiftFuture
   useLayoutEffect(() => { onEditState?.(dirty, busy) }, [onEditState, dirty, busy])
   useLayoutEffect(() => () => onEditState?.(false, false), [onEditState])
-  const minimum = next && (!cycle || cycle.start < todayDate()) ? todayDate() : cycle?.start
-  const names = new Map(exercises.map(({ id, name }) => [id, name]))
-  async function save() {
-    if (lock.current) return
-    lock.current = true
-    setBusy(true)
+
+  function edited() {
+    setFieldsChanged(true)
+    setPreview(undefined)
+  }
+
+  function draft() {
+    if (!template || !inherited || !mainForm.current || !mainForm.current.reportValidity()) return
+    const stages = readStages(new FormData(mainForm.current))
+    const overrides: PlannedOverrides = {}
+    if (JSON.stringify(stages.warmup) !== JSON.stringify(inherited.warmup)) overrides.warmup = stages.warmup
+    if (JSON.stringify(stages.cooldown) !== JSON.stringify(inherited.cooldown)) overrides.cooldown = stages.cooldown ?? []
+    if (JSON.stringify(stages.cardio) !== JSON.stringify(inherited.cardio)) overrides.cardio = stages.cardio ?? null
+    if (order) overrides.order = composition.map(({ key }) => key)
+    const byKey = new Map(composition.map((entry) => [entry.key, entry]))
+    const prescriptions = []
+    for (const form of forms.current?.querySelectorAll('form[data-position]') ?? []) {
+      if (!(form instanceof HTMLFormElement)) continue
+      const entry = byKey.get(form.dataset.position ?? '')
+      if (!entry) continue
+      const invalid = form.querySelector(':invalid')
+      if (invalid) {
+        const panel = form.closest('details')
+        if (panel) panel.open = true
+        form.reportValidity()
+        return
+      }
+      const baseline = entry.position?.prescription ?? library.get(entry.exerciseId)?.prescription
+      const value = readPrescription(new FormData(form))
+      if (JSON.stringify(value) !== JSON.stringify(baseline)) prescriptions.push({ key: entry.key, exerciseId: entry.exerciseId, value })
+    }
+    if (prescriptions.length) overrides.prescriptions = prescriptions
+    return { date: day, templateId, ...(cycleId ? { cycleId } : {}), ...(positions ? { positions } : {}),
+      ...(extras.length ? { extras } : {}), ...(Object.keys(overrides).length ? { overrides } : {}) } satisfies PlannedInput
+  }
+
+  async function submit(save: boolean) {
+    if (lock.current || !template) return
     setError(undefined)
     try {
-      const cycleId = plan?.cycleId ?? cycle?.id
-      if (!next || !plan || day !== plan.date || templateId !== plan.templateId) {
-        await atlasRepository.savePlanned({ date: day, templateId,
-          ...(cycleId ? { cycleId } : {}), ...(positions ? { positions } : {}), ...(extras.length ? { extras } : {}) }, plan, { allowSameDay, shiftFuture, requestId })
-      }
-      onSaved()
+      const input = draft()
+      if (!input) return
+      lock.current = true
+      setBusy(true)
+      if (save) {
+        await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template })
+        onSaved()
+      } else setPreview(await atlasRepository.previewPlannedDraft(input, plan))
     } catch (cause) { setError(errorMessage(cause)) }
     finally { lock.current = false; setBusy(false) }
   }
-  return <form className="atlas-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
-    <fieldset disabled={busy}>
-      <div className="atlas-fields">
-        <Field label={next ? 'Дата следующего занятия' : 'Дата занятия'}><input type="date" value={day}
-          min={minimum} max={cycle?.end} required onChange={(event) => setDay(event.currentTarget.value)} /></Field>
-        <Field label="Тренировочная программа"><Choices value={templateId} required
-          options={{ '': 'Выберите шаблон', ...Object.fromEntries(templates.filter(canRun).map(({ id, name }) => [id, name])) }}
-          onChange={(event) => { setTemplate(event.currentTarget.value); setPositions(undefined); setExtras([]) }} /></Field>
-      </div>
-      {!next && template && <details className="workout-disclosure"><summary>Состав этого занятия</summary>
+
+  const available = [...new Map([...exercises, ...exerciseCatalog.filter(({ stage }) => stage === 'strength')]
+    .map((entry) => [entry.id, entry])).values()]
+    .filter(({ id }) => !library.get(id)?.archived && !libraryPreferences.hiddenCatalog.includes(id) && !extras.includes(id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+  return <div className="atlas-form" ref={forms}>
+    <form className="atlas-form" ref={mainForm} id={formId} onSubmit={(event) => { event.preventDefault(); void submit(true) }}>
+      <fieldset disabled={busy}>
+        <div className="atlas-fields">
+          <Field label="Дата занятия"><input type="date" value={day} min={cycle?.start} max={cycle?.end}
+            required onChange={(event) => { setDay(event.currentTarget.value); setPreview(undefined) }} /></Field>
+          <Field label="Тренировочная программа"><Choices value={templateId} required
+            options={{ '': 'Выберите шаблон', ...Object.fromEntries(templates.filter((row) => row.id === templateId || canRun(row)).map(({ id, name }) => [id, name])) }}
+            onChange={(event) => {
+              setTemplate(event.currentTarget.value); setPositions(undefined); setExtras([]); setOrder(undefined)
+              setPickedExtra(''); edited()
+            }} /></Field>
+        </div>
+        {initial && <details className="workout-disclosure" key={templateId}
+          onInvalid={(event) => { event.currentTarget.open = true }}>
+          <summary>Разминка, кардио и заминка</summary>
+          <ChecklistFields phase="warmup" initial={initial.warmup} onChange={edited} />
+          <CardioFields initial={initial.cardio} onChange={edited} />
+          <ChecklistFields phase="cooldown" initial={initial.cooldown} onChange={edited} />
+        </details>}
+        <details className="workout-disclosure">
+          <summary>Дополнительные параметры</summary>
+          <label className="progression-check"><input type="checkbox" checked={allowSameDay}
+            onChange={(event) => setAllowSameDay(event.currentTarget.checked)} />Разрешить отдельную тренировку в этот день</label>
+        </details>
+        {plan?.cycleId && plan.date !== day && <label className="progression-check"><input type="checkbox" checked={shiftFuture}
+          onChange={(event) => setShiftFuture(event.currentTarget.checked)} />Сдвинуть последующие автоматические занятия</label>}
+      </fieldset>
+    </form>
+    {template && <details className="workout-disclosure" key={templateId} onInvalid={(event) => { event.currentTarget.open = true }}>
+      <summary>Состав этого занятия</summary>
+      <fieldset disabled={busy}>
         {items.map((item) => <label className="progression-check" key={item.id}>
-          <input type="checkbox" checked={positions?.includes(item.id) ?? true} onChange={(event) => {
-            const current = new Set(positions ?? items.map(({ id }) => id))
+          <input type="checkbox" checked={draftPositions.includes(item.id)} onChange={(event) => {
+            const current = new Set(draftPositions)
             if (event.currentTarget.checked) current.add(item.id)
             else current.delete(item.id)
             setPositions([...current])
-          }} />{names.get(item.exerciseId) ?? 'Упражнение'}</label>)}
-        {extras.map((id) => <div className="data-actions" key={id}>
-          <span>{names.get(id) ?? 'Упражнение'}</span>
-          <button type="button" className="data-button" onClick={() => setExtras(extras.filter((item) => item !== id))}>Убрать дополнительное</button>
-        </div>)}
+            edited()
+          }} />{library.get(item.exerciseId)?.name ?? 'Упражнение'}</label>)}
+        {composition.map(({ key, position, exerciseId }, index) => {
+          const exercise = library.get(exerciseId)
+          const catalog = catalogById.get(exerciseId)
+          const override = originalPrescriptions.get(key)
+          const value = (override?.exerciseId === exerciseId ? override.value : undefined) ?? position?.prescription ?? exercise?.prescription
+          const name = exercise?.name ?? catalog?.name ?? 'Удалённое упражнение'
+          return <div className="workout-stage" key={key}>
+            <strong>{index + 1}. {name}</strong>
+            <div className="data-actions">
+              <button type="button" className="data-button" disabled={index === 0} onClick={() => {
+                setOrder(moveWorkoutItem(composition.map((entry) => entry.key), index, -1))
+                edited()
+              }}>Выше</button>
+              <button type="button" className="data-button" disabled={index === composition.length - 1} onClick={() => {
+                setOrder(moveWorkoutItem(composition.map((entry) => entry.key), index, 1))
+                edited()
+              }}>Ниже</button>
+              {!position && <button type="button" className="data-button" onClick={() => {
+                setExtras(extras.filter((id) => id !== exerciseId))
+                setOrder(order?.filter((id) => id !== plannedExtraKey(exerciseId)))
+                edited()
+              }}>Убрать дополнительное</button>}
+            </div>
+            {(value || catalog) && <details className="workout-disclosure">
+              <summary>Параметры · {name}</summary>
+              <form className="atlas-form" data-position={key} onInput={edited} onChange={edited}
+                onSubmit={(event) => event.preventDefault()}>
+                <PrescriptionFields compact fixed {...(value ? { value } : catalog ? { source: catalog } : {})} />
+              </form>
+            </details>}
+          </div>
+        })}
         <div className="week-form">
           <Field label="Дополнительное упражнение"><Choices value={pickedExtra}
-            options={{ '': 'Выберите упражнение', ...Object.fromEntries(exercises.filter((item) => !item.archived && !libraryPreferences.hiddenCatalog.includes(item.id) && !extras.includes(item.id)).map(({ id, name }) => [id, name])) }}
+            options={{ '': 'Выберите упражнение', ...Object.fromEntries(available.map(({ id, name }) => [id, name])) }}
             onChange={(event) => setPickedExtra(event.currentTarget.value)} /></Field>
-          <button type="button" className="data-button" disabled={!pickedExtra || (positions?.length ?? items.length) + extras.length >= 100}
-            onClick={() => { setExtras([...extras, pickedExtra]); setPickedExtra('') }}>Добавить к занятию</button>
+          <button type="button" className="data-button" disabled={!pickedExtra || composition.length >= 100}
+            onClick={() => { setExtras([...extras, pickedExtra]); setPickedExtra(''); edited() }}>Добавить к занятию</button>
         </div>
-        {positions && <button type="button" className="data-button" onClick={() => setPositions(undefined)}>Весь шаблон</button>}
-      </details>}
-      <details className="workout-disclosure">
-        <summary>Дополнительные параметры</summary>
-        <label className="progression-check"><input type="checkbox" checked={allowSameDay}
-          onChange={(event) => setAllowSameDay(event.currentTarget.checked)} />Разрешить отдельную тренировку в этот день</label>
-      </details>
-      {plan?.cycleId && plan.date !== day && <label className="progression-check"><input type="checkbox" checked={shiftFuture}
-        onChange={(event) => setShiftFuture(event.currentTarget.checked)} />Сдвинуть последующие автоматические занятия</label>}
-      {error && <p className="storage-error" role="alert">{error}</p>}
-      <div className="data-actions">
-        <button className="data-button data-button-accent" disabled={!template}>{next ? 'Подтвердить тренировку' : 'Сохранить занятие'}</button>
-        <button className="data-button" type="button" onClick={onClose}>{next ? 'Закрыть предложение' : 'Отмена'}</button>
-      </div>
-    </fieldset>
-  </form>
+        {positions && <button type="button" className="data-button" onClick={() => { setPositions(undefined); edited() }}>Весь шаблон</button>}
+      </fieldset>
+    </details>}
+    {error && <p className="storage-error" role="alert">{error}</p>}
+    {preview && template && <section aria-label="Предварительный просмотр занятия">
+      <p className="data-description">Оценка времени · {planInfo(template, preview).time}</p>
+      <PreviewContents session={preview} />
+    </section>}
+    <div className="data-actions">
+      <button className="data-button" type="button" disabled={busy || !template} onClick={() => void submit(false)}>Предпросмотр</button>
+      <button className="data-button data-button-accent" form={formId} disabled={busy || !template}>Сохранить занятие</button>
+      <button className="data-button" type="button" disabled={busy} onClick={onClose}>Отмена</button>
+    </div>
+  </div>
 }
 
-function PlanPreview({ id }: { id: string }) {
-  const load = useCallback(() => atlasRepository.previewPlanned(id), [id])
-  const { data, error } = useStoredData(load)
-  if (error) return <p className="storage-error" role="alert">{error}</p>
-  if (!data) return <p className="data-description">Загрузка программы…</p>
-  const schedule = data.flow?.plan
+function PreviewContents({ session }: { session: WorkoutSession }) {
+  const schedule = session.flow?.plan
   return <div className="atlas-plan-preview">
     {schedule?.warmup.map((item) => <p key={item.id}>Разминка · {item.name}{item.kind !== 'check' && ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}</p>)}
-    {data.exercises.map((exercise) => <p key={exercise.id}>
+    {session.exercises.map((exercise) => <p key={exercise.id}>
       <strong>{exercise.name}</strong><br />
       {exercise.sets.filter((set) => set.kind === 'work').length} подх. · {
         [...new Set(exercise.sets.filter((set) => set.kind === 'work').map((set) => targetLabel(exercise.adjusted, set.target)))].join(' / ')}
@@ -164,7 +264,12 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const lock = useRef(false)
-  const info = template ? planInfo(template, plan, exercises) : undefined
+  const load = useCallback(() => plan.status === 'planned' && template && !template.pendingWeights?.length
+    ? atlasRepository.previewPlanned(plan.id) : Promise.resolve(undefined), [plan, template, exercises])
+  const { data: preview, error: previewError } = useStoredData(load)
+  const info = template && preview ? planInfo(template, preview) : undefined
+  const pending = template?.pendingWeights
+  const pendingItems = pending?.length && template ? [...plannedComposition(template, plan), ...pending] : undefined
   const label = action === 'skipped' ? 'Пропустить занятие' : action === 'cancelled' ? 'Отменить занятие' : 'Удалить занятие'
   const [showProgram, setShowProgram] = useState(assistant)
   const week = cycle && weekOnDate(cycle, plan.date)
@@ -174,11 +279,12 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
       {compact && <div className="atlas-date-tile" aria-label={formatDay(plan.date)}><strong>{Number(plan.date.slice(-2))}</strong><small>{month}</small></div>}
       <div><h3>{template?.name ?? 'Тренировка'}</h3>
         {info && <p className="data-description">{[week && weekTypes[week.type] + ' неделя', (!assistant && info.time)].filter(Boolean).join(' · ')}</p>}
-        {assistant && info && <div className="assistant-metrics"><div>Упражнения<b>{info.items+(template?.pendingWeights?.length ?? 0)}</b></div>
-          <div>Подходы<b>{info.workSets+(template?.pendingWeights?.reduce((n,p)=>n+p.prescription.workSets,0) ?? 0)}</b></div>
-          <div>Время<b>{template?.pendingWeights?.length ? 'Уточняется' : info.time}</b></div></div>}
+        {assistant && (info || pendingItems) && <div className="assistant-metrics">
+          <div>Упражнения<b>{info?.items ?? pendingItems?.length}</b></div>
+          <div>Подходы<b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></div>
+          <div>Время<b>{info?.time ?? 'Уточняется'}</b></div></div>}
         {assistant && info && <p className="data-description">{info.stages.map(s=>phases[s]).join(' · ')}</p>}
-        {!assistant && info && <p className="data-description">{info.items + (template?.pendingWeights?.length ?? 0)} упр. · {info.workSets + (template?.pendingWeights?.reduce((n,p)=>n+p.prescription.workSets,0) ?? 0)} раб. подх.</p>}
+        {!assistant && info && <p className="data-description">{info.items} упр. · {info.workSets} раб. подх.</p>}
         <p className="atlas-status" data-status={plan.status}>{plannedStatuses[plan.status]}</p>
       </div>
       {onChanged && !plan.sessionId && <details className="atlas-card-menu">
@@ -197,7 +303,7 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
     {plan.status === 'planned' && <>
       {!onChanged && <div className="atlas-split-actions">
         <button className="data-button" type="button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>
-        <Link className="data-button" to={calendarPath(plan.date, plan.id)}>Изменить дату</Link>
+        <Link className="data-button" to={calendarPath(plan.date, plan.id)}>Изменить занятие</Link>
       </div>}
       {template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
         to={'/workouts?weights=' + encodeURIComponent(template.id)}>Указать стартовые веса</Link> :
@@ -205,7 +311,8 @@ export function PlannedCard({ plan, template, onEdit, onChanged, compact = false
       {assistant && <button type="button" className="data-button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Состав тренировки</button>}
       {showProgram && (template?.pendingWeights?.length ? <ul className="workout-facts">
         {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>{exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} подхода · вес уточняется</li>)}
-      </ul> : <PlanPreview id={plan.id} />)}
+      </ul> : previewError ? <p className="storage-error" role="alert">{previewError}</p>
+        : preview ? <PreviewContents session={preview} /> : <p className="data-description">Загрузка программы…</p>)}
     </>}
     {plan.sessionId && <Link className="data-button atlas-primary" to={sessionPath(plan.sessionId)}>{plan.status === 'active' ? 'Продолжить тренировку' : 'Посмотреть результаты'}</Link>}
     <ConfirmDialog open={!!action} title={label + '?'} confirmLabel={label} busy={busy} danger error={error}
