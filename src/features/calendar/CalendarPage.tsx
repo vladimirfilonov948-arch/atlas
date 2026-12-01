@@ -20,6 +20,7 @@ import { formatDay, formatMonth, isDate, monthGrid, moveMonth, todayDate } from 
 import { alignFutureWeeks, cycleWeeks, weekOnDate, weekTypes } from '../../domain/training'
 import type { TrainingCycle, TrainingWeek } from '../../domain/training'
 import { Choices, Field, errorMessage } from '../formFields'
+import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { useUnsavedChanges } from '../useUnsavedChanges'
 import { useStoredData } from '../useStoredData'
 import { CycleEditor } from './CycleEditor'
@@ -107,8 +108,10 @@ export function CalendarPage() {
   const [editor, setEditor] = useState<{ cycle?: TrainingCycle }>()
   const [deleting, setDeleting] = useState<TrainingCycle>()
   const [cycleEdit, setCycleEdit] = useState({ dirty: false, busy: false })
-  const [planEdit, setPlanEdit] = useState({ dirty: false, busy: false })
-  const reportPlanEdit = useCallback((dirty: boolean, busy: boolean) => setPlanEdit({ dirty, busy }), [])
+  const [planEdit, setPlanEdit] = useState<{ dirty: boolean; busy: boolean; save: SaveBeforeLeave | undefined }>({
+    dirty: false, busy: false, save: undefined,
+  })
+  const reportPlanEdit = useCallback((dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => setPlanEdit({ dirty, busy, save }), [])
   const [weekEdit, setWeekEdit] = useState({ dirty: false, busy: false })
   const [scenarioEdit, setScenarioEdit] = useState({ dirty: false, busy: false })
   const reportScenarioEdit = useCallback((dirty: boolean, busy: boolean) => setScenarioEdit({ dirty, busy }), [])
@@ -119,7 +122,7 @@ export function CalendarPage() {
   const deleteLock = useRef(false)
   const [deleteError, setDeleteError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const { request, dialog } = useUnsavedChanges(cycleEdit.dirty || planEdit.dirty || weekEdit.dirty || scenarioEdit.dirty, cycleEdit.busy || planEdit.busy || weekEdit.busy || scenarioEdit.busy || busy)
+  const { request, dialog } = useUnsavedChanges(cycleEdit.dirty || planEdit.dirty || weekEdit.dirty || scenarioEdit.dirty, cycleEdit.busy || planEdit.busy || weekEdit.busy || scenarioEdit.busy || busy, planEdit.dirty ? planEdit.save : undefined)
   const editorAnchor = useRef<HTMLDivElement>(null)
   const { data, error, reload } = useStoredData(loadCycles)
   const timeline = useMemo(() => data?.map((cycle) => ({ cycle, weeks: cycleWeeks(cycle) })) ?? [], [data])
@@ -368,7 +371,7 @@ export function CalendarPage() {
                 to={sessionPath(plan.sessionId) + '?mode=advanced'}>Изменить активную тренировку</Link>
               if (plan && plan.status !== 'planned' && !planEdit.dirty) return null
               return <PlanForm key={planEditor} plan={plan} positionRequest={positionRequest} cycle={cycle} date={day} templates={schedule.templates}
-                exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => { setPositionRequest(undefined); setPlanEditor(undefined) }} onSaved={() => {
+                exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => request(() => { setPositionRequest(undefined); setPlanEditor(undefined) })} onSaved={() => {
                   setPositionRequest(undefined)
                   setPlanEditor(undefined)
                   reloadSchedule()

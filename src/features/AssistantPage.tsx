@@ -11,6 +11,7 @@ import { cycleWeeks, weekOnDate, weekTypes } from '../domain/training'
 import { PlanForm, PlannedCard, SessionDayResult, sessionPath, useScheduleData } from './calendar/PlannedWorkout'
 import { WorkoutLaunch } from './calendar/WorkoutLaunch'
 import type { PlannedWorkout } from '../domain/schedule'
+import type { SaveBeforeLeave } from './useUnsavedChanges'
 import { useUnsavedChanges } from './useUnsavedChanges'
 import { StarterOffer } from './starter/StarterOffer'
 
@@ -26,12 +27,17 @@ export function AssistantPage() {
   const [planNotice, setPlanNotice] = useState('')
   const editor = useRef<HTMLElement>(null)
   const trigger = useRef<HTMLElement>(null)
-  const leaving = useUnsavedChanges(editorDirty, editorBusy)
+  const saveEdit = useRef<SaveBeforeLeave | undefined>(undefined)
+  const leaving = useUnsavedChanges(editorDirty, editorBusy, saveEdit.current)
   useLayoutEffect(() => {
     if (editing) { if (!positionRequest) editor.current?.focus() }
     else if (trigger.current?.isConnected) trigger.current.focus()
   }, [editing])
-  const reportEdit = useRef((dirty: boolean, busy: boolean) => { setEditorDirty(dirty); setEditorBusy(busy) }).current
+  const reportEdit = useRef((dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => {
+    saveEdit.current = save
+    setEditorDirty(dirty)
+    setEditorBusy(busy)
+  }).current
   function select(index: number) {
     leaving.request(() => { setEditing(undefined); setPlanNotice(''); setSelectedIndex(index) })
   }
@@ -87,7 +93,7 @@ export function AssistantPage() {
               <h2>Редактор планового занятия</h2>
               <PlanForm key={editing.id} plan={editing} date={editing.date} positionRequest={positionRequest}
                 cycle={data.cycles.find((row) => row.id === editing.cycleId)} templates={data.templates} exercises={data.exercises}
-                onEditState={reportEdit} onClose={() => setEditing(undefined)} onSaved={() => {
+                onEditState={reportEdit} onClose={() => leaving.request(() => setEditing(undefined))} onSaved={() => {
                   setEditing(undefined); setPlanNotice('Занятие сохранено.'); reload()
                 }} />
             </section>}</> :

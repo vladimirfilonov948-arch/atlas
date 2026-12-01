@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { atlasRepository } from '../../data/repository'
@@ -10,8 +10,8 @@ import { loadLabel } from '../progression/LoadFields'
 import { ExercisePicker } from '../workouts/ExercisePicker'
 import { PlannedPositionEditor } from '../workouts/PlannedPositionEditor'
 
-export function SessionExercisePicker({ library, close, add }: {
-  library: Exercise[]; close: () => void; add: (exercise: Exercise, plan?: Prescription, reps?: number[]) => void
+export function SessionExercisePicker({ library, close, add, onDirty }: {
+  onDirty: (dirty: boolean) => void; library: Exercise[]; close: () => void; add: (exercise: Exercise, plan?: Prescription, reps?: number[]) => void
 }) {
   const [selected, setSelected] = useState<Exercise>()
   const [catalogId, setCatalogId] = useState<string>()
@@ -21,6 +21,11 @@ export function SessionExercisePicker({ library, close, add }: {
   const [discard, setDiscard] = useState(false)
   const [busy, setBusy] = useState(false)
   const source = catalogId && catalogById.get(catalogId)
+  const reportEdit = useCallback((changed: boolean, saving: boolean) => {
+    setDirty(changed)
+    onDirty(changed || saving)
+  }, [onDirty])
+  useLayoutEffect(() => () => onDirty(false), [onDirty])
 
   function apply(exercise: Exercise, plan?: Prescription, reps?: number[]) {
     add(exercise, plan, reps)
@@ -41,7 +46,7 @@ export function SessionExercisePicker({ library, close, add }: {
     finally { setBusy(false) }
   }
 
-  if (source) return <PlannedPositionEditor name={source.name} source={source} onClose={close}
+  if (source) return <PlannedPositionEditor name={source.name} source={source} onClose={close} onEditState={reportEdit}
     onApply={async (plan) => apply(await atlasRepository.addCatalogExercise(source.id, plan), plan)} />
   if (selected) return <ExerciseDialog compact title={selected.name} scope="Добавить в текущую тренировку" onClose={close}>
     {busy && <p className="data-description" role="status">Загрузка цели…</p>}
@@ -61,7 +66,7 @@ export function SessionExercisePicker({ library, close, add }: {
   return <>
     <ExercisePicker exercises={library.filter(({ id }) => !catalogById.has(id))} limit={1}
       close={() => dirty ? setDiscard(true) : close()} choose={([id]) => { if (id) void choose(id) }}
-      create={(exercise) => apply(exercise)} onEditState={setDirty} />
+      create={(exercise) => apply(exercise)} onEditState={reportEdit} />
     <ConfirmDialog open={discard} title="Отменить создание упражнения?" confirmLabel="Не сохранять"
       busy={false} danger={false} error={undefined} onCancel={() => setDiscard(false)} onConfirm={close}>
       <p>Поля нового упражнения будут очищены.</p>

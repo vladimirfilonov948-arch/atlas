@@ -239,10 +239,12 @@ test('27 сочетаний S, M и L сохраняют реальную шир
     await expect.poll(() => page.locator('.widget-grid').evaluate(grid => {
       const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > [data-widget]:not([hidden])'))
       const width = grid.getBoundingClientRect().width
+      const gap = Number.parseFloat(getComputedStyle(grid).columnGap)
+      if (gap !== 8) return false
       return cards.every((card, index) => {
         const box = card.getBoundingClientRect()
         const slots = card.dataset.size === 'L' ? 1 : card.dataset.size === 'M' ? 2 : 4
-        if (Math.abs(box.width * slots + (slots - 1) * 16 - width) > 1) return false
+        if (Math.abs(box.width * slots + (slots - 1) * gap - width) > 1) return false
         return cards.slice(index + 1).every(other => {
           const b = other.getBoundingClientRect()
           return Math.min(box.right,b.right)-Math.max(box.left,b.left)<1 ||

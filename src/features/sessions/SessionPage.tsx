@@ -24,6 +24,7 @@ import { followSetWeight } from '../../domain/sessionChanges'
 import { moveWorkoutItem } from '../../domain/workouts'
 import { Choices, Field, errorMessage } from '../formFields'
 import { useStoredData } from '../useStoredData'
+import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { useUnsavedChanges } from '../useUnsavedChanges'
 import { prescriptionLabel } from '../workouts/labels'
 import { sessionDate, timeLabel, volumeLabel } from './sessionLabels'
@@ -96,8 +97,12 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const [guideDirty, setGuideDirty] = useState(false)
   const [scheduleRevision, setScheduleRevision] = useState(0)
   const goalsPanel = useRef<HTMLDetailsElement>(null)
-  const [plannedEdit, setPlannedEdit] = useState({ dirty: false, busy: false })
-  const reportPlannedEdit = useCallback((dirty: boolean, busy: boolean) => setPlannedEdit({ dirty, busy }), [])
+  const [plannedEdit, setPlannedEdit] = useState<{ dirty: boolean; busy: boolean; save: SaveBeforeLeave | undefined }>({
+    dirty: false, busy: false, save: undefined,
+  })
+  const reportPlannedEdit = useCallback((dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => setPlannedEdit({ dirty, busy, save }), [])
+  const [libraryEdit, setLibraryEdit] = useState({ dirty: false, busy: false })
+  const reportLibraryEdit = useCallback((dirty: boolean, busy: boolean) => setLibraryEdit({ dirty, busy }), [])
   const refreshGoals = useCallback(() => setScheduleRevision((value) => value + 1), [])
   const [pick, setPick] = useState('')
   const [action, setAction] = useState<Action>()
@@ -108,7 +113,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const navigate = useNavigate()
   const now = useClock()
   const { data, error: libraryError } = useStoredData(library)
-  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty || plannedEdit.dirty), !deleted && (busy || deleting || plannedEdit.busy))
+  const leaving = useUnsavedChanges(!deleted && (dirty || planDirty || guideDirty || plannedEdit.dirty || libraryEdit.dirty),
+    !deleted && (busy || deleting || plannedEdit.busy || libraryEdit.busy), plannedEdit.dirty ? plannedEdit.save : undefined)
   const history = committed.endedAt !== null
   useEffect(() => {
     if (!deleted) return
@@ -288,7 +294,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
               closePlan()
             }} />}
         </>}
-        {history && <ExerciseResultSettings name={exercise.name} exerciseId={exercise.exerciseId}>
+        {history && <ExerciseResultSettings name={exercise.name} exerciseId={exercise.exerciseId} onEditState={reportLibraryEdit}>
           <p>Записано подходов: {exercise.sets.filter(({ actual }) => actual).length}</p>
           {volume !== undefined && <p>Объём рабочих подходов · {volumeLabel(exercise, volume)}</p>}
         </ExerciseResultSettings>}
@@ -355,7 +361,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
           scheduleRevision={scheduleRevision} onChanged={refreshGoals} />
       </details>}
       {history && <aside className="surface atlas-panel finished-next"><NextWorkout session={committed}
-        onPlanSaved={refreshGoals} onEditState={reportPlannedEdit} /><LinkCompletedWorkout session={committed} /></aside>}
+        onPlanSaved={refreshGoals} onEditState={reportPlannedEdit} requestExit={leaving.request} /><LinkCompletedWorkout session={committed} /></aside>}
       {history && <SessionChangesSummary session={committed} />}
       <section className="surface calendar-panel session-header" aria-label="Сводка тренировки">
         <h2>{history ? (session.early ? 'Итоги · завершена досрочно' : 'Параметры занятия') : paused ? 'Тренировка на паузе' : 'Активная тренировка'}</h2>

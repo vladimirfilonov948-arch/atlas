@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from '../useUnsavedChanges'
 import { ExerciseResultSettings } from '../workouts/ExerciseResultSettings'
 import { PersonalizedCards } from '../../components/PersonalizedCards'
 import { useCardLayout } from '../../components/useCardLayout'
@@ -42,6 +43,9 @@ function groupTitle(key: string) {
 }
 
 export function AnalyticsPage() {
+  const [libraryEdit, setLibraryEdit] = useState({ dirty: false, busy: false })
+  const reportLibraryEdit = useCallback((dirty: boolean, busy: boolean) => setLibraryEdit({ dirty, busy }), [])
+  const leaving = useUnsavedChanges(libraryEdit.dirty, libraryEdit.busy)
   const layout = useCardLayout('analytics')
   const nutrition = useNutrition().data
   const { hash } = useLocation()
@@ -146,7 +150,7 @@ export function AnalyticsPage() {
       <Field label="Тренировочный цикл"><Choices options={{ '': 'Автоматически', ...Object.fromEntries(cycles.map(({ id, name }) => [id, name])) }}
         value={cycleId} onChange={(event) => setCycle(event.target.value)} /></Field>
     </div>
-    <PersonalizedCards layout={layout} cards={[
+    <PersonalizedCards layout={layout} stackBeforeWideCard={!layout.positions.length} cards={[
       { id: 'profile', title: 'Тренировочный профиль', optional: true, content: <TrainingProfilePanel data={data} /> },
       { id: 'food', title: 'Питание за период', optional: true, content: foodDays.length ? <details className="surface atlas-panel"><summary>Фактическое питание за период</summary>
       {intakeKeys.map(k=>{
@@ -220,7 +224,7 @@ export function AnalyticsPage() {
             ...(!localComparison ? [{ name: 'Базовая нагрузка', tone: 'muted' as const, dashed: true, points: comparablePoints.flatMap((row) =>
               row.base === undefined ? [] : [{ date: row.date, value: row.base }]) }] : []),
           ]} /> : <p className="data-description">Первая точка записана. График появится после второго сопоставимого занятия.</p>}
-          <ExerciseResultSettings key={selected} name={top.exercise.name} exerciseId={top.exercise.exerciseId}>
+          <ExerciseResultSettings key={selected} name={top.exercise.name} exerciseId={top.exercise.exerciseId} onEditState={reportLibraryEdit}>
             <p>Последний результат · {formatDay(top.date)} · {fmt.format(top.score)} {unit}</p>
             <p>{top.sets.length} подх. · {top.seconds === undefined ? `${top.reps} повт.` : `${fmt.format(top.seconds)} с`}</p>
           </ExerciseResultSettings>
@@ -256,5 +260,6 @@ export function AnalyticsPage() {
         </div>
       </section> },
     ]} />
+    {leaving.dialog}
   </>
 }

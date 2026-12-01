@@ -9,7 +9,7 @@ const loadHistory = () => atlasRepository.getSessionHistory()
 export function SessionHistory() {
   const { data, error, reload } = useStoredData(loadHistory)
   return (
-    <section aria-label="История тренировок" className="workout-cards">
+    <section aria-label="История тренировок" className="workout-cards panel-stack">
       {error && <div>
         <p role="alert" className="storage-error">{error}</p>
         <button type="button" className="data-button" onClick={reload}>Повторить загрузку</button>

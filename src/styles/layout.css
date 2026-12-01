@@ -7,6 +7,8 @@
   align-items: start;
   min-width: 0;
 }
+.adaptive-cards { column-gap: var(--panel-gap); }
+.settings-cards > .adaptive-cards { column-gap: var(--panel-column-gap); }
 .panel-stack > .surface, .adaptive-cards > .surface {
   width: 100%;
   max-width: none;

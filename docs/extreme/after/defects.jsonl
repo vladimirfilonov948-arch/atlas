@@ -1,0 +1,5 @@
+{"id":"XT-01","initial":"37.125","entered":"44.375","path":"/","confirm":true}
+{"id":"XT-02","initial":"69.425","entered":"79.625","confirm":true}
+{"id":"XT-03","trigger":{"w":44,"h":44},"item":{"w":228,"h":44}}
+{"id":"XT-04","catalog":{"w":125.609375,"h":44},"own":{"w":128.96875,"h":44}}
+{"id":"XT-05","initial":"37.125","changed":"37.5","confirm":true}

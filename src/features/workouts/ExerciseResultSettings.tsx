@@ -7,8 +7,10 @@ import { LibraryExerciseDialog } from './LibraryExerciseDialog'
 
 const loadLibrary = () => atlasRepository.getWorkoutLibrary()
 
-function ResultDialog({ name, exerciseId, children, onClose }: {
-  name: string; exerciseId: string; children: ReactNode; onClose: () => void
+type EditState = ((dirty: boolean, busy: boolean) => void) | undefined
+
+function ResultDialog({ name, exerciseId, children, onClose, onEditState }: {
+  name: string; exerciseId: string; children: ReactNode; onClose: () => void; onEditState?: EditState
 }) {
   const { data, error, reload } = useStoredData(loadLibrary)
   const [editing, setEditing] = useState(false)
@@ -22,19 +24,19 @@ function ResultDialog({ name, exerciseId, children, onClose }: {
       </button> : data && <p>Базовое упражнение недоступно в библиотеке. Результаты сохранены.</p>}
       <button type="button" className="data-button" onClick={onClose}>Закрыть</button>
     </div>
-    {editing && exercise && <LibraryExerciseDialog exercise={exercise} onClose={() => setEditing(false)}
+    {editing && exercise && <LibraryExerciseDialog exercise={exercise} onEditState={onEditState} onClose={() => setEditing(false)}
       onSaved={() => { setEditing(false); reload() }} />}
   </ExerciseDialog>
 }
 
-export function ExerciseResultSettings({ name, exerciseId, children }: {
-  name: string; exerciseId: string; children: ReactNode
+export function ExerciseResultSettings({ name, exerciseId, children, onEditState }: {
+  name: string; exerciseId: string; children: ReactNode; onEditState?: EditState
 }) {
   const [open, setOpen] = useState(false)
   return <>
     <button type="button" className="data-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
       Карточка упражнения
     </button>
-    {open && <ResultDialog name={name} exerciseId={exerciseId} onClose={() => setOpen(false)}>{children}</ResultDialog>}
+    {open && <ResultDialog name={name} exerciseId={exerciseId} onEditState={onEditState} onClose={() => setOpen(false)}>{children}</ResultDialog>}
   </>
 }

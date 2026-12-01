@@ -1,3 +1,4 @@
+import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -38,10 +39,11 @@ function makeDraft(category: Category, starter: boolean, library: Exercise[]) {
 interface NextWorkoutProps {
   session: WorkoutSession
   onPlanSaved: () => void
-  onEditState: (dirty: boolean, busy: boolean) => void
+  onEditState: (dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => void
+  requestExit: (action: () => void) => void
 }
 
-export function NextWorkout({ session, onPlanSaved, onEditState }: NextWorkoutProps) {
+export function NextWorkout({ session, onPlanSaved, onEditState, requestExit }: NextWorkoutProps) {
   const [{ data, error }, setState] = useState<{ data?: NextData; error?: string }>({})
   useEffect(() => atlasRepository.watchNextWorkout(session,
     (data) => setState({ data }), (cause) => setState({ error: errorMessage(cause) })), [session])
@@ -49,7 +51,7 @@ export function NextWorkout({ session, onPlanSaved, onEditState }: NextWorkoutPr
   if (!data || data.sessions.some(({ endedAt }) => endedAt === null)) return null
   if (data.cycle && data.suggestion) return <CyclePlanInAssistant key={session.id} sessionId={session.id} data={data} onPlanSaved={onPlanSaved} onEditState={onEditState} />
   return session.flow ? <PlanInAssistant data={data} templateId={session.templateId}
-    onPlanSaved={onPlanSaved} onEditState={onEditState} /> : null
+    onPlanSaved={onPlanSaved} onEditState={onEditState} requestExit={requestExit} /> : null
 }
 
 function CyclePlanInAssistant({ data, sessionId, onPlanSaved, onEditState }: {
@@ -91,8 +93,8 @@ function CyclePlanInAssistant({ data, sessionId, onPlanSaved, onEditState }: {
   </section>
 }
 
-function PlanInAssistant({ data, templateId, onPlanSaved, onEditState }: {
-  data: NextData; templateId: string; onPlanSaved: () => void; onEditState: NextWorkoutProps['onEditState']
+function PlanInAssistant({ data, templateId, onPlanSaved, onEditState, requestExit }: {
+  data: NextData; templateId: string; onPlanSaved: () => void; onEditState: NextWorkoutProps['onEditState']; requestExit: NextWorkoutProps['requestExit']
 }) {
   type Schedule = Awaited<ReturnType<typeof atlasRepository.getScheduleData>>
   const [editing, setEditing] = useState<{ plan?: Schedule['planned'][number] | undefined; date: string; schedule: Schedule }>()
@@ -151,7 +153,7 @@ function PlanInAssistant({ data, templateId, onPlanSaved, onEditState }: {
         initialTemplateId={editing.schedule.templates.find((entry) => entry.id === templateId && canRun(entry))?.id}
         cycle={editing.schedule.cycles.find((entry) => entry.id === editing.plan?.cycleId)}
         templates={editing.schedule.templates} exercises={editing.schedule.exercises} onEditState={onEditState}
-        onClose={() => setEditing(undefined)} onSaved={() => {
+        onClose={() => requestExit(() => setEditing(undefined))} onSaved={() => {
           setEditing(undefined)
           setNotice('Занятие сохранено.')
           onPlanSaved()

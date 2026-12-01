@@ -10,3 +10,5 @@ playwright-report/
 *.pem
 *.key
 backups/
+
+audit-results/
