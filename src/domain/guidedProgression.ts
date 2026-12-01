@@ -107,7 +107,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
       amount! >= Math.max(base.durationSeconds, target?.seconds ?? 0))) {
       return result('increase', explanation + 'Достигнута цель по времени.' +
         (limited ? ' Для изменения длительности требуется подтверждение оценки техники.' : ''),
-      { seconds }, samePlan && strict.kind === 'increase')
+      { seconds }, !!session.flow && samePlan && strict.kind === 'increase')
     }
     return result('hold', 'Базовая длительность сохранена.')
   }
@@ -140,17 +140,19 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
   const changedWeight = weighted && !sameWeight(workingWeight, base.baseWeight)
   const reachesGoal = done.every(({ amount, target }) => amount! >= (base.progression === 'linear'
     ? Math.max(base.minReps, target?.goalReps ?? target?.minReps ?? base.minReps) : base.maxReps))
-  if (!manual && weighted && workingWeight !== undefined && reachesGoal && base.weightStep > 0) {
+  if (!manual && weighted && workingWeight !== undefined && reachesGoal && (partial || completed === required) && base.weightStep > 0) {
     const raw = workingWeight + (base.kind === 'assisted' ? -base.weightStep : base.weightStep)
     const weight = Math.min(2000, Math.max(0, Math.round(raw * 1e9) / 1e9))
     if (weight !== workingWeight) {
       const proposed = { ...observed, weight, reps: goals.map(() => base.minReps) }
       return result('increase', explanation + 'Цель достигнута на подтверждённом рабочем весе.' + confirmation, proposed,
-        !changedWeight && samePlan && strict.kind === 'increase' && strict.proposed.weight === weight)
+        !!session.flow && policy.autoWeight === true && !changedWeight && samePlan &&
+          strict.kind === 'increase' && strict.proposed.weight === weight)
     }
   }
 
-  const reps = goals.map((goal, index) => {
+  const advancedStrictReps = !session.flow && samePlan && !changedWeight && strict.kind === 'reps' ? strict.proposed.reps : undefined
+  const reps = advancedStrictReps ?? goals.map((goal, index) => {
     const amount = rows[index]?.amount
     return amount === undefined ? goal : Math.min(base.maxReps, Math.max(base.minReps, goal, amount))
   })
