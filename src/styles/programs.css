@@ -121,6 +121,8 @@
   overflow-wrap: anywhere;
 }
 .exercise-dialog > h2 { margin: 0; }
+.exercise-dialog-compact { width: min(calc(100% - 2 * var(--space-16)), 400px); }
+.exercise-dialog-compact > h2 { text-align: center; }
 .exercise-dialog-scope { margin-block: var(--space-4) var(--space-8); }
 .exercise-dialog > .workout-editor { padding: 0; border: 0; background: transparent; box-shadow: none; }
 .exercise-position-link { color: var(--accent); text-align: start; max-width: 100%; }
@@ -143,7 +145,7 @@
 .exercise-result-content .data-button { justify-self: start; }
 
 @media (width < 768px) {
-  .exercise-dialog {
+  .exercise-dialog:not(.exercise-dialog-compact) {
     inset: 0;
     width: 100%;
     max-width: 100%;

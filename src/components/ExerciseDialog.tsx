@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
-export function ExerciseDialog({ title, scope, onClose, children }: {
-  title: string; scope: string; onClose: () => void; children: ReactNode
+export function ExerciseDialog({ title, scope, onClose, children, compact = false }: {
+  title: string; scope: string; onClose: () => void; children: ReactNode; compact?: boolean
 }) {
   const titleId = useId()
   const scopeId = useId()
@@ -20,7 +20,8 @@ export function ExerciseDialog({ title, scope, onClose, children }: {
     }
   }, [])
 
-  return <dialog className="confirm-dialog exercise-dialog" ref={ref} aria-labelledby={titleId} aria-describedby={scopeId}
+  return <dialog className={compact ? 'confirm-dialog exercise-dialog exercise-dialog-compact' : 'confirm-dialog exercise-dialog'}
+    ref={ref} aria-labelledby={titleId} aria-describedby={scopeId}
     onCancel={(event) => {
       if (event.target !== event.currentTarget) return
       event.preventDefault()

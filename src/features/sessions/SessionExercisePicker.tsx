@@ -43,7 +43,7 @@ export function SessionExercisePicker({ library, close, add }: {
 
   if (source) return <PlannedPositionEditor name={source.name} source={source} onClose={close}
     onApply={async (plan) => apply(await atlasRepository.addCatalogExercise(source.id, plan), plan)} />
-  if (selected) return <ExerciseDialog title={selected.name} scope="Добавить в текущую тренировку" onClose={close}>
+  if (selected) return <ExerciseDialog compact title={selected.name} scope="Добавить в текущую тренировку" onClose={close}>
     {busy && <p className="data-description" role="status">Загрузка цели…</p>}
     {error && <p className="storage-error" role="alert">{error}</p>}
     {goal && <div className="analytics-next-goal">
@@ -55,6 +55,7 @@ export function SessionExercisePicker({ library, close, add }: {
         onClick={() => apply(selected, goal.plan, goal.reps)}>Использовать последнюю цель</button>}
       <button className={goal ? 'data-button' : 'data-button data-button-accent'} type="button" disabled={busy}
         onClick={() => apply(selected)}>Добавить с параметрами библиотеки</button>
+      <button className="data-button" type="button" onClick={close}>Отмена</button>
     </div>
   </ExerciseDialog>
   return <>

@@ -21,7 +21,7 @@ export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved
   const programId = program || templates.find(({ id }) => id === session.templateId)?.id || ''
   const destination = scope === 'next' ? next?.id : programId
 
-  return <ExerciseDialog title={exercise.name} scope="Перенос цели ORACLE" onClose={() => { if (!lock.current) onClose() }}>
+  return <ExerciseDialog compact title={exercise.name} scope="Перенос цели ORACLE" onClose={() => { if (!lock.current) onClose() }}>
     <div className="analytics-next-goal"><span className="atlas-kicker">Следующая цель</span><strong>{goal}</strong></div>
     {!data && !loadError && <p className="data-description" role="status">Загрузка вариантов…</p>}
     <form className="atlas-form" onSubmit={async (event) => {
@@ -52,7 +52,10 @@ export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved
           onChange={(event) => setProgram(event.currentTarget.value)} /></Field>}
       </fieldset>
       {(error || loadError) && <p className="storage-error" role="alert">{error ?? loadError}</p>}
-      <button className="data-button data-button-accent" disabled={busy || !scope || (scope !== 'history' && !destination)}>Подтвердить</button>
+      <div className="data-actions atlas-split-actions">
+        <button className="data-button" type="button" disabled={busy} onClick={onClose}>Отмена</button>
+        <button className="data-button data-button-accent" disabled={busy || !scope || (scope !== 'history' && !destination)}>Подтвердить</button>
+      </div>
     </form>
   </ExerciseDialog>
 }

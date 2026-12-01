@@ -54,6 +54,8 @@ async function transfer(page: Page, exercise: string, scope: 'next' | 'program' 
   await card.getByRole('button', { name: 'Перенести цель' }).click()
   const dialog = page.getByRole('dialog', { name: exercise, exact: true })
   await dialog.getByLabel('Назначение цели').selectOption(scope)
+  await expect(dialog.getByRole('button', { name: 'Отмена', exact: true })).toBeVisible()
+  expect((await dialog.boundingBox())!.height).toBeLessThan(420)
   if (evidence) await dialog.screenshot({ path: evidence })
   await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click()
   await expect(dialog).toHaveCount(0)
