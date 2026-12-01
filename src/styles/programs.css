@@ -305,3 +305,12 @@ button.plan-position-tile { color: var(--accent); }
 }
 
 .position-prescription .prescription-row { row-gap: var(--space-4); }
+
+.plan-dialog { scroll-padding-block-end: 74px; }
+.plan-dialog [data-compact-plan-actions] {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  padding-block: var(--space-8) max(var(--space-8), env(safe-area-inset-bottom));
+  background: var(--panel);
+}

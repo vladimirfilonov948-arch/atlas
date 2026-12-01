@@ -60,6 +60,9 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     report({ id: 'D151-03/05', width, theme, boxes })
 
     await plan.getByText('Разминка, кардио и заминка', { exact: true }).click()
+    const expandedFooter = await footer.boundingBox()
+    expect(expandedFooter!.y + expandedFooter!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+    await page.screenshot({ path: `${output}/d151-plan-expanded-${width}-${theme}.png`, animations: 'disabled' })
     await plan.getByLabel('Пункт разминки 1').fill('Черновик разминки')
     await plan.getByText('Состав этого занятия', { exact: true }).click()
     await plan.getByRole('button', { name: 'Параметры · ' + longExercise, exact: true }).click()
