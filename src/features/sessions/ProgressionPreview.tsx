@@ -7,6 +7,7 @@ import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { weightUnits } from '../../domain/workouts'
 import { loadLabel } from '../progression/LoadFields'
 import { actualLabel, targetLabel, volumeLabel, weightLabel } from './sessionLabels'
+import { WarmupGoalDetails } from './WarmupDetails'
 
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const exactWeight = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
@@ -18,8 +19,8 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const [detail, setDetail] = useState<'fact' | 'next'>()
   const factId = useId()
   const nextId = useId()
-  const { recommendation, performance, status, mixedCalculation, canAutoApply } = forecastProgression(session, exercise)
-  const { rows, extras, timed, completed, required, matched, matchedPlan, matchedActual, remainingPlan, liveMatched, livePlan, liveActual, recorded, total } = performance
+  const { recommendation, performance, originalPerformance, early, status, mixedCalculation, canAutoApply } = forecastProgression(session, exercise)
+  const { timed, completed, required, matched, matchedPlan, matchedActual, remainingPlan, liveMatched, livePlan, liveActual, recorded, total } = performance
   if (!recorded) return factActions ? <details className="guide-fields">
     <summary>Записанные подходы</summary>{factActions}
   </details> : null
@@ -28,7 +29,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const tonnage = exerciseVolume(exercise)
   const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
   const next = proposed || recommendation.kind === 'hold' ? recommendation.proposed : undefined
-  const count = next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
+  const count = next?.workSets ?? next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
   const repetitions = next?.reps?.length
     ? next.reps.every((amount) => amount === next.reps?.[0]) ? next.reps[0] : `${Math.min(...next.reps)}–${Math.max(...next.reps)}`
     : undefined
@@ -38,6 +39,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       : repetitions !== undefined ? `${repetitions} повт.` : '—'
   const context = status === 'interim' ? 'Условно' :
     !next ? 'Нужны данные' : proposed && !canAutoApply ? 'К подтверждению' : recommendation.kind === 'hold' ? 'Без изменений' : undefined
+  const adjustedCount = performance.required !== originalPerformance.required
   const change = performance.relativeChange
   const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown
 
@@ -62,15 +64,16 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     </div>
     <div className="guide-forecast-change" data-trend={change === null || change === 0 ? 'neutral' : change > 0 ? 'up' : 'down'}>
       <div>
-        <span>{matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
+        <span>{early ? 'К плану выполненных подходов' : adjustedCount ? 'К изменённому плану' : matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
         <p>{change === null ? 'Разная нагрузка или мало данных' : `${decimal.format(matchedActual)}/${decimal.format(matchedPlan)} ${unit}`}</p>
       </div>
       <strong><ChangeIcon size={20} aria-hidden="true" />{change === null ? '—' : `${signed.format(change)}%`}</strong>
     </div>
+    {adjustedCount && <p className="data-description atlas-center">Исходный план · {decimal.format(originalPerformance.matchedActual)}/{decimal.format(originalPerformance.plan)} {unit} · {originalPerformance.required} подх.</p>}
     <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>
       {factActions}
-      <p>Исходный план · {performance.plan} {unit}</p>
-      {performance.liveTotal !== performance.plan && <p>Актуальный план · {performance.liveTotal} {unit}</p>}
+      <p>Исходный план · {originalPerformance.plan} {unit}</p>
+      {performance.liveTotal !== originalPerformance.plan && <p>Актуальный план · {performance.liveTotal} {unit}</p>}
       {remainingPlan > 0 && <p>Осталось · {remainingPlan} {unit}</p>}
       {tonnage !== undefined && <p>Тоннаж · <strong>{volumeLabel(exercise, tonnage)}</strong></p>}
       <details>
@@ -78,14 +81,14 @@ export function ProgressionPreview({ session, exercise, factActions }: {
         {liveMatched > 0 && <p>Актуальный план · {liveActual}/{livePlan} {unit} по {liveMatched} сопоставимым подходам.</p>}
         {tonnage !== undefined && <p>Тоннаж — сумма веса × повторы подтверждённых рабочих подходов.</p>}
         <ol>
-          {rows.map((row, index) => <li key={row.id}>
+          {originalPerformance.rows.map((row, index) => <li key={row.id}>
             <strong>Рабочий подход {index + 1}</strong>
             <p>Исходный план · {targetLabel(exercise.base, row.baseline)}</p>
             {row.target && <p>План сессии · {targetLabel(exercise.adjusted, row.target)}</p>}
             <p>{row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
               : row.status === 'pending' ? 'Ожидает выполнения' : row.status === 'skipped' ? 'Пропущен' : 'Убран из занятия'}</p>
           </li>)}
-          {extras.map((row) => <li key={row.id}><strong>Дополнительный рабочий подход</strong>
+          {originalPerformance.extras.map((row) => <li key={row.id}><strong>Дополнительный рабочий подход</strong>
             <p>План сессии · {targetLabel(exercise.adjusted, row.target)}</p>
             <p>{row.status === 'done' && row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
               : row.status === 'skipped' ? 'Пропущен' : 'Ожидает выполнения'}</p>
@@ -95,6 +98,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     </div>
     <div className="guide-forecast-detail" id={nextId} hidden={detail !== 'next'}>
       {next && <p>{loadLabel(next, exercise.base)}</p>}
+      {next?.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={next.warmupGoals} suggested />}
       <p>{recommendation.reason}</p>
       {mixedCalculation && <p>{volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
     </div>

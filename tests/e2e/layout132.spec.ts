@@ -62,8 +62,16 @@ async function checkGaps(page: Page, count: number) {
     const badGaps = [...columns.values()].flatMap(column => column.slice(1)
       .map((card, i) => Math.round(card.top - column[i]!.bottom)).filter(gap => gap !== 8))
     const outOfOrder = [...columns.values()].some(column => column.some((card, i) => i > 0 && card.top < column[i - 1]!.top - 0.1))
-    return { columns: columns.size, badGaps, outOfOrder }
-  })).toEqual({ columns: Math.min(count, page.viewportSize()!.width >= 900 ? 2 : 1), badGaps: [], outOfOrder: false })
+    const surfaces = Array.from(node.querySelectorAll(':scope > [data-widget]:not([hidden]) > .widget-content > details'),
+      card => card.getBoundingClientRect())
+    const sameRow = surfaces.every((left, index) => {
+      const right = surfaces[index + 1]
+      if (columns.size < 2 || index % 2 !== 0 || !right) return true
+      return Math.abs(left.top - right.top) <= 1 && Math.abs(left.bottom - right.bottom) <= 1 &&
+        Math.abs(right.left - left.right - 8) <= 1
+    })
+    return { columns: columns.size, badGaps, outOfOrder, sameRow }
+  })).toEqual({ columns: Math.min(count, page.viewportSize()!.width >= 900 ? 2 : 1), badGaps: [], outOfOrder: false, sameRow: true })
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -81,7 +89,7 @@ for (const theme of ['light', 'dark'] as const) {
       const a = (await first.boundingBox())!
       const b = (await stack.first().boundingBox())!
       if (width === 1440) {
-        expect(Math.round(b.x - a.x - a.width)).toBe(16)
+        expect(Math.abs(b.x - a.x - a.width - 8)).toBeLessThanOrEqual(1)
         expect(b.y).toBe(a.y)
       } else {
         expect(b.x).toBe(a.x)

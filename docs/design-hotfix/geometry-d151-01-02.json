@@ -1,0 +1,289 @@
+{
+  "base": "e3c6d7f",
+  "browser": "Chromium",
+  "unit": "CSS px",
+  "before": [
+    {
+      "route": "dashboard",
+      "width": 1440,
+      "state": "before",
+      "boxes": {
+        "cycle": {
+          "left": 258,
+          "right": 829,
+          "top": 224.59375,
+          "bottom": 360.59375,
+          "height": 136
+        },
+        "nutrition": {
+          "left": 837,
+          "right": 1408,
+          "top": 224.59375,
+          "bottom": 356.59375,
+          "height": 132
+        },
+        "weight": {
+          "left": 837,
+          "right": 1408,
+          "top": 364.59375,
+          "bottom": 602.4375,
+          "height": 237.84375
+        },
+        "completion": {
+          "left": 258,
+          "right": 829,
+          "top": 368.59375,
+          "bottom": 500.59375,
+          "height": 132
+        }
+      }
+    },
+    {
+      "route": "settings",
+      "width": 1440,
+      "state": "before",
+      "boxes": {
+        "starter": {
+          "left": 258,
+          "right": 825,
+          "top": 201,
+          "bottom": 301.5,
+          "height": 100.5
+        },
+        "data": {
+          "left": 841,
+          "right": 1408,
+          "top": 201,
+          "bottom": 618.390625,
+          "height": 417.390625
+        },
+        "dashboard": {
+          "left": 258,
+          "right": 825,
+          "top": 474,
+          "bottom": 1479.5,
+          "height": 1005.5
+        },
+        "help": {
+          "left": 841,
+          "right": 1408,
+          "top": 626.390625,
+          "bottom": 768.890625,
+          "height": 142.5
+        }
+      }
+    },
+    {
+      "route": "dashboard",
+      "width": 390,
+      "state": "before",
+      "boxes": {
+        "cycle": {
+          "left": 16,
+          "right": 374,
+          "top": 227.78125,
+          "bottom": 363.78125,
+          "height": 136
+        },
+        "nutrition": {
+          "left": 16,
+          "right": 374,
+          "top": 371.78125,
+          "bottom": 521.78125,
+          "height": 150
+        },
+        "weight": {
+          "left": 16,
+          "right": 374,
+          "top": 529.78125,
+          "bottom": 724.734375,
+          "height": 194.953125
+        },
+        "completion": {
+          "left": 16,
+          "right": 374,
+          "top": 732.734375,
+          "bottom": 865.734375,
+          "height": 133
+        }
+      }
+    },
+    {
+      "route": "settings",
+      "width": 390,
+      "state": "before",
+      "boxes": {
+        "starter": {
+          "left": 16,
+          "right": 374,
+          "top": 216,
+          "bottom": 316.5,
+          "height": 100.5
+        },
+        "data": {
+          "left": 16,
+          "right": 374,
+          "top": 1614.5,
+          "bottom": 2157.28125,
+          "height": 542.78125
+        },
+        "dashboard": {
+          "left": 16,
+          "right": 374,
+          "top": 601,
+          "bottom": 1606.5,
+          "height": 1005.5
+        },
+        "help": {
+          "left": 16,
+          "right": 374,
+          "top": 2165.28125,
+          "bottom": 2307.78125,
+          "height": 142.5
+        }
+      }
+    }
+  ],
+  "after": [
+    {
+      "route": "dashboard",
+      "width": 1440,
+      "state": "confirmed",
+      "boxes": {
+        "cycle": {
+          "left": 258,
+          "right": 829,
+          "top": 224.59375,
+          "bottom": 356.59375,
+          "height": 132
+        },
+        "nutrition": {
+          "left": 837,
+          "right": 1408,
+          "top": 224.59375,
+          "bottom": 356.59375,
+          "height": 132
+        },
+        "weight": {
+          "left": 258,
+          "right": 829,
+          "top": 364.59375,
+          "bottom": 602.4375,
+          "height": 237.84375
+        },
+        "completion": {
+          "left": 837,
+          "right": 1408,
+          "top": 364.59375,
+          "bottom": 602.4375,
+          "height": 237.84375
+        }
+      }
+    },
+    {
+      "route": "settings",
+      "width": 1440,
+      "state": "confirmed",
+      "boxes": {
+        "starter": {
+          "left": 258,
+          "right": 829,
+          "top": 201,
+          "bottom": 301.5,
+          "height": 100.5
+        },
+        "data": {
+          "left": 837,
+          "right": 1408,
+          "top": 201,
+          "bottom": 618.390625,
+          "height": 417.390625
+        },
+        "dashboard": {
+          "left": 258,
+          "right": 829,
+          "top": 474,
+          "bottom": 1479.5,
+          "height": 1005.5
+        },
+        "help": {
+          "left": 837,
+          "right": 1408,
+          "top": 626.390625,
+          "bottom": 768.890625,
+          "height": 142.5
+        }
+      }
+    },
+    {
+      "route": "dashboard",
+      "width": 390,
+      "state": "confirmed",
+      "boxes": {
+        "cycle": {
+          "left": 16,
+          "right": 374,
+          "top": 227.78125,
+          "bottom": 359.78125,
+          "height": 132
+        },
+        "nutrition": {
+          "left": 16,
+          "right": 374,
+          "top": 367.78125,
+          "bottom": 517.78125,
+          "height": 150
+        },
+        "weight": {
+          "left": 16,
+          "right": 374,
+          "top": 525.78125,
+          "bottom": 720.734375,
+          "height": 194.953125
+        },
+        "completion": {
+          "left": 16,
+          "right": 374,
+          "top": 728.734375,
+          "bottom": 861.734375,
+          "height": 133
+        }
+      }
+    },
+    {
+      "route": "settings",
+      "width": 390,
+      "state": "confirmed",
+      "boxes": {
+        "starter": {
+          "left": 16,
+          "right": 374,
+          "top": 216,
+          "bottom": 316.5,
+          "height": 100.5
+        },
+        "data": {
+          "left": 16,
+          "right": 374,
+          "top": 1614.5,
+          "bottom": 2157.28125,
+          "height": 542.78125
+        },
+        "dashboard": {
+          "left": 16,
+          "right": 374,
+          "top": 601,
+          "bottom": 1606.5,
+          "height": 1005.5
+        },
+        "help": {
+          "left": 16,
+          "right": 374,
+          "top": 2165.28125,
+          "bottom": 2307.78125,
+          "height": 142.5
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
 import { parsePrescription, weightBases, weightUnits } from './workouts'
-import type { Prescription } from './workouts'
+import type { Prescription, WarmupGoal } from './workouts'
 import { number, record } from './validation'
 
 export interface ProgressionPolicy {
@@ -13,6 +13,8 @@ export interface ProgressionPolicy {
 export const defaultPolicy: ProgressionPolicy = { allowMedium: false, minSeconds: 1, maxSeconds: 3600 }
 
 export interface ProgressionLoad {
+  warmupGoals?: WarmupGoal[]
+  workSets?: number
   weight?: number
   unit?: keyof typeof weightUnits
   weightBasis?: keyof typeof weightBases
@@ -118,7 +120,10 @@ export function parsePolicy(value: unknown): ProgressionPolicy {
     ...(input.autoWeight !== undefined ? { autoWeight: input.autoWeight } : {}) }
 }
 
-export function applyLoad(plan: Prescription, load: ProgressionLoad, policy: ProgressionPolicy) {
+export function applyLoad(original: Prescription, load: ProgressionLoad, policy: ProgressionPolicy) {
+  const plan = load.workSets === undefined ? original : {
+    ...original, workSets: number(load.workSets, 'Рабочие подходы', 1, 50, true),
+  }
   if (plan.kind === 'timed') {
     return { plan: { ...plan, durationSeconds: number(load.seconds, 'Длительность', policy.minSeconds, policy.maxSeconds, true) } }
   }
@@ -126,8 +131,13 @@ export function applyLoad(plan: Prescription, load: ProgressionLoad, policy: Pro
   if ('baseWeight' in plan && ((load.unit !== undefined && load.unit !== plan.unit) ||
     (load.weightBasis !== undefined && load.weightBasis !== plan.weightBasis))) throw new Error('Способ учёта веса изменился.')
   const reps = Array.from(load.reps, (value) => number(value, 'Цель повторений', plan.minReps, plan.maxReps, true))
-  return { plan: 'baseWeight' in plan
-    ? { ...plan, baseWeight: number(load.weight, 'Базовый вес', 0, 2000) } : plan, reps }
+  const updated = 'baseWeight' in plan
+    ? { ...plan, baseWeight: number(load.weight, 'Базовый вес', 0, 2000) } : plan
+  if (!load.warmupGoals) return { plan: updated, reps }
+  if ('baseWeight' in updated && load.warmupGoals.some(({ weight }) => weight !== undefined && weight >= updated.baseWeight)) {
+    throw new Error('Разминочный вес должен быть меньше рабочего.')
+  }
+  return { plan: parsePrescription({ ...updated, warmupSets: load.warmupGoals.length, warmupGoals: load.warmupGoals }), reps }
 }
 
 export function targetsEqual(a: SetTarget, b: SetTarget) {
@@ -158,15 +168,26 @@ function targetSignature(target: SetTarget) {
   return [target.weight, target.minReps, target.maxReps, target.seconds, target.rir, target.goalReps]
 }
 
-// Exclude drafts and notes. Additional sets contribute only a confirmed pain flag.
-export function progressionEvidence(exercise: SessionExercise) {
+export function revisedWorkSets(exercise: SessionExercise) {
+  const original = exercise.origin?.required.length ?? exercise.base.workSets
+  const actual = exercise.sets.filter(({ kind }) => kind === 'work').length
+  const count = exercise.adjusted.workSets
+  return count !== original && count === actual ? count : undefined
+}
+
+// Drafts and notes do not affect a confirmed result. A deliberate count change includes the current plan in its evidence.
+export function progressionEvidence(exercise: SessionExercise, includeWarmup = false) {
   const pain = exercise.sets.some((set) => set.kind === 'work' && set.status === 'done' && set.actual?.pain)
-  return JSON.stringify([exercise.skipped, pain, exercise.origin?.required.map(({ id, target }) => {
+  const count = revisedWorkSets(exercise)
+  const required = count === undefined && !exercise.finishedEarly ? exercise.origin?.required : exercise.sets.filter(({ kind }) => kind === 'work')
+  return JSON.stringify([exercise.skipped, pain, required?.map(({ id, target }) => {
     const set = exercise.sets.find((item) => item.id === id)
     const value = set?.actual
     return [id, targetSignature(target), set?.status, set && targetSignature(set.target), value?.weight, value?.reps, value?.seconds,
       value?.rir, value?.technique, value?.pain]
-  })])
+  }), ...(count === undefined ? [] : [count]), ...(exercise.finishedEarly ? ['early'] : []),
+  ...(includeWarmup ? [exercise.sets.filter(({ kind }) => kind === 'warmup').map(({ id, target, status, actual }) =>
+    [id, targetSignature(target), status, actual?.weight, actual?.reps, actual?.seconds, actual?.technique, actual?.pain])] : [])])
 }
 
 export function evaluateProgression(

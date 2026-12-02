@@ -29,8 +29,8 @@ type Gesture = {
 const sizeLabels = { S: 'Малый размер', M: 'Средний размер', L: 'Большой размер' }
 const interactive = 'input, select, textarea, button, a, svg, label, [contenteditable], [role="slider"], [role="img"], [data-no-drag]'
 
-export function PersonalizedCards({ cards, layout, className = '', columns = true, stackBeforeWideCard = false }: {
-  cards: Widget[]; layout: LayoutController; className?: string; columns?: boolean; stackBeforeWideCard?: boolean
+export function PersonalizedCards({ cards, layout, className = '', columns = true, stackBeforeWideCard = false, alignedRows = false }: {
+  cards: Widget[]; layout: LayoutController; className?: string; columns?: boolean; stackBeforeWideCard?: boolean; alignedRows?: boolean
 }) {
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | undefined>(undefined)
@@ -302,7 +302,7 @@ export function PersonalizedCards({ cards, layout, className = '', columns = tru
     </div>}
     {layout.error && <p role="alert" className="storage-error">{layout.error}</p>}
     <span className="sr-only" role="status">{announcement}</span>
-    <AdaptiveCards className="widget-grid" stackBeforeWideCard={stackBeforeWideCard}>
+    <AdaptiveCards className="widget-grid" stackBeforeWideCard={stackBeforeWideCard} alignedRows={alignedRows}>
       {ordered.map(position => {
         const card = lookup.get(position.id)
         if (!card) return null

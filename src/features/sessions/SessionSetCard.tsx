@@ -37,7 +37,7 @@ export function SessionSetCard({
   function field(key: 'weight' | 'reps' | 'rir' | 'seconds', label: string, inputMode: 'numeric' | 'decimal') {
     return <Field label={label}>
       <input type="text" inputMode={inputMode} maxLength={32} value={set.draft[key]}
-        placeholder={key === 'weight' && set.status === 'pending' && set.kind === 'work' ? set.target.weight?.toString() : undefined}
+        placeholder={key === 'weight' && set.status === 'pending' ? set.target.weight?.toString() : undefined}
         onChange={(event) => onDraft({ [key]: event.currentTarget.value })} />
     </Field>
   }
@@ -48,7 +48,7 @@ export function SessionSetCard({
   }
 
   return (
-    <article className="surface session-set" aria-label={title}>
+    <article className="surface session-set" data-kind={set.kind} aria-label={title}>
       <div className="session-line">
         <h3>{title}</h3>
         <span className="session-state" data-state={set.status}>{status}</span>

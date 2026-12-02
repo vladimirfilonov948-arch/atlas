@@ -6,11 +6,15 @@ import type { LoadKind, Prescription } from '../../domain/workouts'
 import { Choices, Field, formNumber, formText } from '../formFields'
 
 export function readPrescription(data: FormData, blankWeight = false) {
+  const warmupSets = formNumber(data, 'warmupSets')
+  const previousWarmup = formText(data, 'warmupGoals')
+  const warmupGoals = previousWarmup ? JSON.parse(previousWarmup) as unknown[] : undefined
   return parsePrescription({
     method:data.get('method') || undefined, tempo:data.get('tempo') || undefined,
     kind: formText(data, 'kind'), progression: formText(data, 'progression'),
-    workSets: formNumber(data, 'workSets'), warmupSets: formNumber(data, 'warmupSets'),
+    workSets: formNumber(data, 'workSets'), warmupSets,
     warmupSetSeconds: formText(data, 'warmupSetSeconds') ? formNumber(data, 'warmupSetSeconds') : undefined,
+    ...(warmupGoals?.length === warmupSets && !formText(data, 'warmupSetSeconds') ? { warmupGoals } : {}),
     restSeconds: formNumber(data, 'restSeconds'), durationSeconds: formNumber(data, 'durationSeconds'),
     durationStep: formNumber(data, 'durationStep'), minReps: formNumber(data, 'minReps'),
     maxReps: formNumber(data, 'maxReps'), secondsPerRep: formNumber(data, 'secondsPerRep'),
@@ -87,18 +91,20 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       <NumberField name="rir" label="Целевой RIR" min={0} max={10} value={repetitions?.rir ?? (initialMethod ? methods[initialMethod].targetRir : 2)} />
     </>}
     {weighted && <>
-      <Field label="Единица веса"><Choices name="unit" options={weightUnits} value={unit}
-        onChange={(event) => setUnit(event.currentTarget.value as keyof typeof weightUnits)} /></Field>
       {assisted || fixed
         ? <input type="hidden" name="weightBasis" value={effectiveBasis} />
         : <Field label="Способ учёта веса"><Choices name="weightBasis" options={weightBases} value={basis}
           onChange={(event) => setBasis(event.currentTarget.value as keyof typeof weightBases)} /></Field>}
+      <Field label="Единица веса"><Choices name="unit" options={weightUnits} value={unit}
+        onChange={(event) => setUnit(event.currentTarget.value as keyof typeof weightUnits)} /></Field>
       <NumberField key={context} name="weightStep" label={assisted ? 'Шаг изменения противовеса' : 'Шаг увеличения веса'}
         min={0.001} max={500} step="any" value={unchanged ? weight.weightStep : value ? undefined : 2.5} />
     </>}
   </>
 
   return <div className={compact ? 'prescription-compact' : 'atlas-fields'}>
+    {kind === value?.kind && value.warmupGoals && (kind === 'bodyweight' || unchanged) &&
+      <input type="hidden" name="warmupGoals" value={JSON.stringify(value.warmupGoals)} />}
     {!timed && <details className="prescription-advanced"><summary>Метод тренировки{method && ' · ' + methodNames[method]}</summary>
       <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
         onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>
@@ -148,7 +154,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
     </div>
     {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
       <summary>Расширенные настройки</summary>
-      <div className="atlas-fields">{advanced}</div>
+      <div className="prescription-options">{advanced}</div>
     </details> : advanced}
   </div>
 }

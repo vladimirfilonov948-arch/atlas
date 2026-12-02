@@ -30,6 +30,16 @@ test('ставит приложение офлайн, впервые откры�
   const start = Date.UTC(2026, 10, 27, 11)
   await page.clock.setFixedTime(start)
   await importRoutine(page)
+  const buildInfo = page.locator('.app-data-status')
+  const hash = buildInfo.locator('code')
+  const buildTime = buildInfo.locator('time')
+  await expect(hash).toHaveText(/^[0-9a-f]{7}$/)
+  await expect(hash).toHaveAttribute('title', /^[0-9a-f]{40}$/)
+  await expect(buildTime).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/)
+  const identity = await hash.getAttribute('title')
+  const builtAt = await buildTime.getAttribute('datetime')
+  const updateStatus = buildInfo.locator('div').filter({ hasText: 'Статус обновления' }).locator('dd')
+  await expect(updateStatus).toHaveText('Новых обновлений нет')
   const stats = await page.evaluate(async () => {
     const manifest = await fetch('/manifest.webmanifest').then((response) => response.json()) as { display: string; lang: string }
     const names = await caches.keys()
@@ -64,6 +74,11 @@ test('ставит приложение офлайн, впервые откры�
 
   await resumed.goto(base + '/settings')
   await expect(resumed.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+  const cachedBuildInfo = resumed.locator('.app-data-status')
+  await expect(cachedBuildInfo.locator('code')).toHaveAttribute('title', identity!)
+  await expect(cachedBuildInfo.locator('time')).toHaveAttribute('datetime', builtAt!)
+  await expect(cachedBuildInfo.locator('div').filter({ hasText: 'Статус обновления' }).locator('dd'))
+    .toHaveText('Проверка без сети недоступна')
   const [download] = await Promise.all([resumed.waitForEvent('download'), resumed.getByRole('button', { name: 'Экспорт', exact: true }).click()])
   const bytes = await readFile(await download.path())
   const backup = JSON.parse(bytes.toString())

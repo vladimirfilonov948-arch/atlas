@@ -4,7 +4,7 @@ import { calculateNutrition } from '../domain/nutrition'
 import { atlasRepository } from '../data/repository'
 import { useCallback } from 'react'
 import { useStoredData } from './useStoredData'
-import { targetLabel } from './sessions/sessionLabels'
+import { ExercisePlanMatrix, sessionPlanMetrics } from './workouts/ExercisePlanMatrix'
 import { TrainingHighlights } from './insights/TrainingHighlights'
 import { WeightHome } from './measurements/MeasurementsPage'
 import { AdaptationSummary, NutritionSummary } from './nutrition/NutritionSummary'
@@ -51,8 +51,8 @@ export function HomePage() {
         {calendar}
         <Link className="data-button" to={`/calendar?cycle=${encodeURIComponent(cycle.id)}&schedule=1`}>Расписание</Link>
       </div>
-    </CyclePanel> : <section className="surface atlas-panel" aria-label="Текущий тренировочный цикл">
-      <h2>Тренировочный цикл</h2>{data && <p className="data-description">Активного цикла нет.</p>}{calendar}
+    </CyclePanel> : <section className="dashboard-empty" aria-label="Текущий тренировочный цикл">
+      {data && <p className="data-description">Активного цикла нет.</p>}{calendar}
     </section>,
     starter: <PanelEmpty description="Подбери программу и расписание под свои цели." to="/start" action="Открыть мастер настройки" />,
     today: null,
@@ -62,10 +62,11 @@ export function HomePage() {
     recovery: <IntakePanel date={today} today={today} training={training} home="recovery" duration={[...doneToday, ...(active && workoutDate(active) === today ? [active] : [])]
       .reduce((sum, item) => sum + (item.manualDurationSeconds ?? sessionDuration(item, Date.now()) / 1000), 0)} />,
     nextGoals: <section className="surface atlas-panel"><h2>Цели следующей тренировки</h2>
-      {upcoming?.exercises.length ? upcoming.exercises.slice(0, 5).map((item) => <p key={item.id}>
-        <strong>{item.name}</strong> · {item.sets.filter((row) => row.kind === 'work').length} подх. · {
-          [...new Set(item.sets.filter((row) => row.kind === 'work').map((row) => targetLabel(item.adjusted, row.target)))].join(' / ')}</p>)
-        : <p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>}{calendar}
+      {upcoming?.exercises.length ? <div className="plan-position-list">
+        {upcoming.exercises.slice(0, 5).map((item) => <ExercisePlanMatrix key={item.id} name={item.name}
+          metrics={sessionPlanMetrics(item)} />)}
+        {calendar}
+      </div> : <div className="dashboard-empty"><p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>{calendar}</div>}
     </section>,
     weight: <WeightHome />,
     completion: <CyclePlanHome cycle={cycle} data={data} />,
@@ -78,7 +79,7 @@ export function HomePage() {
   return <>
     <PageHeading title="Дашборд" description={formatDay(today)} action={layout.action} />
     {(error || preferencesError) && <p role="alert" className="storage-error">{error ?? preferencesError}</p>}
-    {ready && <PersonalizedCards layout={layout} className="home-training-stack" cards={preferences.panels.flatMap(({ id, visible }) => {
+    {ready && <PersonalizedCards layout={layout} className="home-training-stack" alignedRows cards={preferences.panels.flatMap(({ id, visible }) => {
       const content = panels[id]
       if (!content) return []
       const sizes = id === 'weight' || id === 'water' || id === 'nutrition' || id === 'cycle' ? ['S', 'M', 'L'] as const : undefined

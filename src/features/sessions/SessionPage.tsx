@@ -168,7 +168,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   function confirmSet(exercise: SessionExercise, set: SessionSet) {
     try {
-      const weight = set.draft.weight || (set.status === 'pending' && set.kind === 'work' ? String(set.target.weight ?? '') : '')
+      const weight = set.draft.weight || (set.status === 'pending' ? String(set.target.weight ?? '') : '')
       const actual = confirmActual(exercise.adjusted, { ...set.draft, weight })
       const at = Date.now()
       change((latest) => {
@@ -215,7 +215,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     }
     setAction(undefined)
     setOpenedSet(undefined)
-    if (action.kind === 'finish') change((latest) => finishSession(latest, Date.now()))
+    if (action.kind === 'finish') change((latest) => finishSession(latest, Date.now(), true))
     if (action.kind === 'exercise') change((latest) => removeExercise(latest, action.id))
     if (action.kind === 'set') change((original) => {
       const latest = original.flow?.setRun?.id === action.id ? clearGuidedSet(original) : original

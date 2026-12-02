@@ -39,6 +39,10 @@ test('ассистент восстанавливает этапы, подход
   await page.reload()
   await expect(guide.getByRole('heading', { name: 'Разминка завершена' })).toBeVisible()
   await guide.getByRole('button', { name: 'Начать силовую тренировку' }).click()
+  const sets = guide.getByRole('list', { name: 'Подходы', exact: true })
+  await expect(sets.getByRole('listitem')).toHaveCount(4)
+  await expect(sets.locator('[aria-current="step"]')).toHaveAttribute('aria-label', 'Рабочий подход 1, запланирован')
+  await expect(sets.locator('[data-kind="warmup"]')).toHaveCount(0)
   for (const width of [320, 375, 390, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 740 })
     const primary = guide.getByRole('button', { name: 'Начать подход' })
@@ -131,6 +135,7 @@ test('ассистент восстанавливает этапы, подход
   await expect(summary.getByRole('heading', { name: 'Результаты сохранены' })).toBeVisible()
   await expect(summary.getByText('35', { exact: true })).toBeVisible()
   await page.locator('.result-goal > summary').filter({hasText:'Подтягивания'}).click()
+  await expect(page.locator('.result-goal .warmup-details')).toHaveCount(0)
   await expect(page.getByText('Цель обновлена автоматически.')).toBeVisible()
   await page.getByRole('button', { name: 'Отменить автообновление' }).click()
   await page.getByRole('button', { name: 'Отменить обновление', exact: true }).click()

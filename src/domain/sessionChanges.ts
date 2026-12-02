@@ -23,6 +23,14 @@ export function followSetWeight(exercise: SessionExercise, set: SessionSet, weig
     ? withWorkingWeight(exercise, weight) : exercise
 }
 
+export function withWorkCount(exercise: SessionExercise, sets: SessionSet[]) {
+  const workSets = sets.filter(({ kind }) => kind === 'work').length
+  return {
+    ...exercise, sets,
+    adjusted: workSets >= 1 && workSets <= 50 ? { ...exercise.adjusted, workSets } : exercise.adjusted,
+  }
+}
+
 export function addSessionSet(session: WorkoutSession, exerciseId: string, kind: SetKind, id: string) {
   return updateExercise(session, exerciseId, (entry) => {
     if (entry.sets.length >= 120) return entry
@@ -32,7 +40,7 @@ export function addSessionSet(session: WorkoutSession, exerciseId: string, kind:
     const index = kind === 'warmup' && !session.flow?.setRun ? entry.sets.findIndex((row) => row.status === 'pending' && row.kind === 'work') : -1
     const sets = [...entry.sets]
     sets.splice(index === -1 ? sets.length : index, 0, set)
-    return { ...entry, sets }
+    return kind === 'work' ? withWorkCount(entry, sets) : { ...entry, sets }
   })
 }
 
@@ -41,17 +49,18 @@ export function removePendingSet(session: WorkoutSession, exerciseId: string, se
   const set = session.exercises.find(e => e.id === exerciseId)?.sets.find(s => s.id === setId)
   if (!set || set.status !== 'pending' || (!skip && !removableSet(session,set))) return session
   if (flow?.setRun?.id === setId) delete flow.setRun
-  return { ...updateExercise(session, exerciseId, (exercise) => ({
-    ...exercise,
-    sets: skip ? exercise.sets.map((set) => set.id === setId && set.status === 'pending' ? clearSetResult(set, 'skipped', now) : set)
-      : exercise.sets.filter((set) => set.id !== setId || set.status !== 'pending'),
-  })), ...(flow ? { flow } : {}) }
+  return { ...updateExercise(session, exerciseId, (exercise) => {
+    const sets = skip ? exercise.sets.map((set) => set.id === setId && set.status === 'pending' ? clearSetResult(set, 'skipped', now) : set)
+      : exercise.sets.filter((set) => set.id !== setId || set.status !== 'pending')
+    return !skip && set.kind === 'work' ? withWorkCount(exercise, sets) : { ...exercise, sets }
+  }), ...(flow ? { flow } : {}) }
 }
 
-export function finishExerciseNow(session: WorkoutSession, id: string, now: number): WorkoutSession {
+export function finishExerciseNow(session: WorkoutSession, id: string, now: number, forecastCompleted = false): WorkoutSession {
   const flow = session.flow
   const updated = updateExercise(session, id, (exercise) => ({
     ...exercise,
+    ...(forecastCompleted ? { finishedEarly: true as const } : {}),
     sets: exercise.sets.map((set) => set.status === 'pending' ? clearSetResult(set, 'skipped', now) : set),
   }))
   if (!flow) return updated

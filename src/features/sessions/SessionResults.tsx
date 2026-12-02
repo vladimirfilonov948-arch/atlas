@@ -8,6 +8,7 @@ import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { phaseOrder, phases } from '../../domain/workoutStages'
 import { useStoredData } from '../useStoredData'
 import { sessionDate, timeLabel, volumeLabel, weightLabel, workoutClock } from './sessionLabels'
+import { WarmupDetails, warmupFacts } from './WarmupDetails'
 
 const loadHistory = () => atlasRepository.getSessionHistory()
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
@@ -86,10 +87,13 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
               const previous = comparison && history && previousExercise(session, exercise, history)
               const unit = performance.timed ? 'с' : 'повт.'
               const trend = relative === undefined ? 'missing' : relative > 0 ? 'up' : relative < 0 ? 'down' : 'equal'
+              const warmups = warmupFacts(exercise)
+              const completedWarmups = exercise.sets.filter(({ kind, status }) => kind === 'warmup' && status === 'done').length
               return <li key={exercise.id}><details className="result-exercise" name={group}>
                 <summary>
                   <span className="result-exercise-name"><b>{exercise.name}</b>
                     <small>{workingSets(exercise).length} раб. подх.
+                      {warmups.length > 0 && <span className="warmup-mark">Разминка · {completedWarmups}{completedWarmups !== warmups.length && '/' + warmups.length}</span>}
                       {comparison?.record && <Trophy size={15} role="img" aria-label="Личный рекорд" />}</small></span>
                   <strong className="result-change" data-trend={trend}>{relative === undefined ? history ? 'Нет данных' : '—' : percent.format(relative)}</strong>
                 </summary>
@@ -107,6 +111,7 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                     <ResultFacts title="Текущий результат" exercise={exercise} total={previous?.current ?? performance.total}
                       date={sessionDate(session.startedAt, session.date)} />
                   </div>
+                  <WarmupDetails rows={warmups} />
                   {performance.recorded > 0 && <button type="button" className="data-button"
                     onClick={() => onShowGoals(exercise.id)}>Следующая цель ORACLE</button>}
                 </div>
@@ -117,7 +122,7 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
         <details className="finished-breakdown">
           <summary><span>Разбивка тренировки</span><small><span>{stats.reps}</span> повт.</small></summary>
           <div className="guide-metrics">
-            <span>Разминочные<strong>{stats.warmup}</strong></span>
+            <span data-kind={stats.warmup ? 'warmup' : undefined}>Разминочные<strong>{stats.warmup}</strong></span>
             {session.flow && phaseOrder.filter(phase => session.flow?.times[phase] !== undefined)
               .map(phase => <span key={phase}>{phases[phase]}<strong>{timeLabel(session.flow?.times[phase] ?? 0)}</strong></span>)}
           </div>

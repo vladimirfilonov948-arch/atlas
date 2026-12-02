@@ -6,7 +6,6 @@ import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { dayNumber, formatDay } from '../../domain/dates'
-import { plannedExerciseGoal } from '../../domain/guidedProgression'
 import { canRun, plannedComposition, plannedCatalogExercise, plannedExtraKey, plannedStages, plannedStatuses } from '../../domain/schedule'
 import type { PlannedInput, PlannedOverrides, PlannedWorkout as Planned } from '../../domain/schedule'
 import { weekOnDate, weekTypes } from '../../domain/training'
@@ -19,10 +18,10 @@ import type { Exercise, Prescription, WorkoutTemplate } from '../../domain/worko
 import { MoreHorizontal } from 'lucide-react'
 import { calendarPath, sessionPath, WorkoutLaunch } from './WorkoutLaunch'
 import { Choices, Field, errorMessage } from '../formFields'
-import { loadLabel } from '../progression/LoadFields'
-import { actualLabel, targetLabel, timeLabel } from '../sessions/sessionLabels'
+import { actualLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
+import { ExercisePlanMatrix, prescriptionMetrics, sessionPlanMetrics } from '../workouts/ExercisePlanMatrix'
 import { PlannedPositionEditor } from '../workouts/PlannedPositionEditor'
 import { PrescriptionFields, readPrescription } from '../workouts/PrescriptionFields'
 import { CardioFields, ChecklistFields, readStages } from '../workouts/WorkoutStagesFields'
@@ -52,9 +51,13 @@ function planInfo(template: WorkoutTemplate, session: WorkoutSession) {
   }
 }
 
-export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionRequest, requireIdle, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
+export type PlanStageRequest = { field: string }
+export type PositionNotice = { key: string; plan: Planned }
+
+export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionRequest, stageRequest, directPosition = false, compactActions = false, requireIdle, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
   plan?: Planned | undefined; date: string; initialTemplateId?: string | undefined; positionRequest?: { key: string } | undefined; requireIdle?: boolean; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
-  exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => void; onSaved: () => void; onClose: () => void
+  stageRequest?: PlanStageRequest | undefined; directPosition?: boolean; compactActions?: boolean
+  exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => void; onSaved: (saved: Planned) => void; onClose: () => void
 }) {
   const [plan] = useState(currentPlan)
   const [templates] = useState(currentTemplates)
@@ -81,6 +84,13 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   useEffect(() => { if (positionRequest) setPositionEditor(positionRequest.key) }, [positionRequest])
   const catalogDefaults = useRef(new Map<string, HTMLFormElement>())
   const mainForm = useRef<HTMLFormElement>(null)
+  const stagesDisclosure = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!stageRequest || !stagesDisclosure.current) return
+    stagesDisclosure.current.open = true
+    const field = mainForm.current?.elements.namedItem(stageRequest.field)
+    if (field instanceof HTMLElement) field.scrollIntoView({ block: 'center' })
+  }, [stageRequest])
   const formId = useId()
   const template = templates.find(({ id }) => id === templateId)
   const items = template?.items ?? []
@@ -135,7 +145,10 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       const reps = value.kind !== 'timed' && goals?.length === value.workSets &&
         goals.every((rep) => rep >= value.minReps && rep <= value.maxReps) ? goals : undefined
       if (reps || JSON.stringify(value) !== JSON.stringify(baseline)) {
-        prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}) })
+        const carryWorkSets = position && baseline && value.workSets !== baseline.workSets &&
+          (edit || (original?.exerciseId === exerciseId && original.carryWorkSets))
+        prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}),
+          ...(carryWorkSets ? { carryWorkSets: true as const } : {}) })
       }
     }
     if (prescriptions.length) overrides.prescriptions = prescriptions
@@ -152,12 +165,15 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       lock.current = true
       setBusy(true)
       if (save) {
-        await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template, ...(requireIdle ? { requireIdle } : {}) })
-        onSaved()
+        const saved = await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template, ...(requireIdle ? { requireIdle } : {}) })
+        onSaved(saved)
       } else setPreview(await atlasRepository.previewPlannedDraft(input, plan))
       return true
-    } catch (cause) { setError(errorMessage(cause)); return false }
-    finally { lock.current = false; setBusy(false) }
+    } catch (cause) {
+      if (directPosition) throw cause
+      setError(errorMessage(cause))
+      return false
+    } finally { lock.current = false; setBusy(false) }
   }
 
   const available = [...new Map([...exercises, ...exerciseCatalog.filter(({ stage }) => stage === 'strength')]
@@ -182,7 +198,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       return submit(true, { ...positionDrafts, [editing.key]: { ...positionDrafts[editing.key], value } })
     }
   })
-  return <div className="planned-workout-editor">
+  return <div className="planned-workout-editor" data-position-only={directPosition || undefined}>
     <form className="atlas-form" ref={mainForm} id={formId} onSubmit={(event) => { event.preventDefault(); void submit(true) }}>
       <fieldset disabled={busy}>
         <div className="atlas-fields">
@@ -195,7 +211,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
               setPickedExtra(''); setPositionDrafts({}); edited()
             }} /></Field>
         </div>
-        {initial && <details className="workout-disclosure" key={templateId}
+        {initial && <details className="workout-disclosure" key={templateId} ref={stagesDisclosure}
           onInvalid={(event) => { event.currentTarget.open = true }}>
           <summary>Разминка, кардио и заминка</summary>
           <div className="planned-editor-stages">
@@ -227,9 +243,11 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
         {composition.map(({ key, position, exerciseId }, index) => {
           const { name, value, source } = positionFields(key, exerciseId, position?.prescription)
           return <div className="workout-stage" key={key}>
-            {value || source ? <button className="data-button exercise-position-link" type="button" aria-haspopup="dialog"
-              aria-label={'Параметры · ' + name} onClick={() => setPositionEditor(key)}>{index + 1}. {name}</button>
-              : <strong>{index + 1}. {name} · недоступно</strong>}
+            {value ? <ExercisePlanMatrix name={`${index + 1}. ${name}`} metrics={prescriptionMetrics(value)}
+              editLabel={'Параметры · ' + name} onEdit={() => setPositionEditor(key)} />
+              : source ? <ExercisePlanMatrix name={`${index + 1}. ${name}`} metrics={[]}
+                editLabel={'Параметры · ' + name} onEdit={() => setPositionEditor(key)} /> :
+                <strong>{index + 1}. {name} · недоступно</strong>}
             <div className="data-actions">
               <button type="button" className="data-button" disabled={index === 0} onClick={() => {
                 setOrder(moveWorkoutItem(composition.map((entry) => entry.key), index, -1))
@@ -269,12 +287,15 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     {editing && fields && (fields.value || fields.source) && <PlannedPositionEditor key={editing.key} name={fields.name}
       {...(fields.value ? { value: fields.value } : fields.source ? { source: fields.source } : {})}
       {...(!editing.position && fields.exercise && !fields.exercise.archived ? { exercise: fields.exercise } : {})}
-      onClose={() => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm}
-      onApply={(value, reps) => {
-        setPositionDrafts((drafts) => {
-          const goals = reps ?? drafts[editing.key]?.reps
-          return { ...drafts, [editing.key]: { value, ...(goals ? { reps: goals } : {}) } }
-        })
+      onClose={directPosition ? onClose : () => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm} navigation={compactActions}
+      onApply={async (value, reps) => {
+        const goals = reps ?? positionDrafts[editing.key]?.reps
+        const edits = { ...positionDrafts, [editing.key]: { value, ...(goals ? { reps: goals } : {}) } }
+        if (directPosition) {
+          if (!await submit(true, edits)) throw new Error('Проверь параметры занятия перед сохранением.')
+          return
+        }
+        setPositionDrafts(edits)
         setPositionEditor(undefined)
         edited()
       }} />}
@@ -283,47 +304,55 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       <p className="data-description">Оценка времени · {planInfo(template, preview).time}</p>
       <PreviewContents session={preview} />
     </section>}
-    <div className="data-actions">
-      <button className="data-button" type="button" disabled={busy || !template} onClick={() => void submit(false)}>Предпросмотр</button>
-      <button className="data-button data-button-accent" form={formId} disabled={busy || !template}>Сохранить занятие</button>
+    <div className="data-actions" data-compact-plan-actions={compactActions || undefined}>
+      <button className="data-button" type="button" disabled={busy || !template} aria-label="Предпросмотр" onClick={() => void submit(false)}>{compactActions ? 'Просмотр' : 'Предпросмотр'}</button>
+      <button className="data-button data-button-accent" aria-label="Сохранить занятие" form={formId}
+        disabled={busy || !template}>{compactActions ? 'Сохранить' : 'Сохранить занятие'}</button>
       <button className="data-button" type="button" disabled={busy} onClick={onClose}>Отмена</button>
     </div>
   </div>
 }
 
-function PreviewContents({ session, positionKeys, onEditPosition }: {
+function PreviewContents({ session, positionKeys, onEditPosition, positionNotice, onEditStage }: {
   session: WorkoutSession; positionKeys?: string[] | undefined; onEditPosition?: ((key: string) => void) | undefined
+  positionNotice?: string | undefined; onEditStage?: ((request: PlanStageRequest) => void) | undefined
 }) {
   const schedule = session.flow?.plan
-  return <div className="atlas-plan-preview">
-    {schedule?.warmup.map((item) => <p key={item.id}>Разминка · {item.name}{item.kind !== 'check' && ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}</p>)}
+  const stage = (key: string, field: string, summary: string) => onEditStage ?
+    <button className="data-button plan-stage-tile" key={key} type="button" aria-haspopup="dialog" onClick={() => onEditStage({ field })}>{summary}</button> :
+    <p key={key}>{summary}</p>
+  return <div className="atlas-plan-preview" data-matrix>
+    {schedule?.warmup.map((item) => stage(item.id, item.id + '-name',
+      `Разминка · ${item.name}${item.kind === 'check' ? '' : ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}`))}
     {session.exercises.map((exercise, index) => {
       const key = positionKeys?.[index]
-      const work = exercise.sets.filter((set) => set.kind === 'work')
-      const target = work.some((set) => set.target.goalReps !== undefined)
-        ? loadLabel(plannedExerciseGoal(exercise).load, exercise.adjusted)
-        : [...new Set(work.map((set) => targetLabel(exercise.adjusted, set.target)))].join(' / ')
-      return <p key={exercise.id}>
-        {onEditPosition && key ? <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
-          onClick={() => onEditPosition(key)}>{exercise.name}</button> : <strong>{exercise.name}</strong>}<br />
-        {work.length} подх. · {target}
-      </p>
+      const metrics = sessionPlanMetrics(exercise)
+      return <div className="plan-position" key={exercise.id}>
+        {key && positionNotice === key && <p className="data-feedback" role="status">Параметры упражнения сохранены.</p>}
+        <ExercisePlanMatrix name={exercise.name} metrics={metrics}
+          {...(onEditPosition && key ? { onEdit: () => onEditPosition(key) } : {})} />
+      </div>
     })}
-    {schedule?.cardio && <p>Кардио · {schedule.cardio.name} · {timeLabel(schedule.cardio.seconds * 1000)}</p>}
-    {schedule?.cooldown?.map((item) => <p key={item.id}>Заминка · {item.name}{item.kind !== 'check' && ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}</p>)}
+    {schedule?.cardio && stage('cardio', 'cardioName', `Кардио · ${schedule.cardio.name} · ${timeLabel(schedule.cardio.seconds * 1000)}`)}
+    {schedule?.cooldown?.map((item) => stage(item.id, item.id + '-name',
+      `Заминка · ${item.name}${item.kind === 'check' ? '' : ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}`))}
   </div>
 }
 
-export function PlannedCard({ plan, template, onEdit, onEditPosition, onChanged, compact = false, assistant = false, readOnly = false, exercises = [], cycle, onMoved }: {
+export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStage, positionNotice, onChanged, compact = false, assistant = false, readOnly = false, exercises = [], cycle, onMoved }: {
+  onEditStage?: (request: PlanStageRequest) => void; positionNotice?: PositionNotice | undefined
   plan: Planned; template: WorkoutTemplate | undefined; onEdit?: () => void; onEditPosition?: (key: string) => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; readOnly?: boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
 }) {
   const [action, setAction] = useState<'skipped' | 'cancelled' | 'delete'>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const lock = useRef(false)
-  const load = useCallback(() => plan.status === 'planned' && template && !template.pendingWeights?.length
-    ? atlasRepository.previewPlanned(plan.id) : Promise.resolve(undefined), [plan, template, exercises])
-  const { data: preview, error: previewError } = useStoredData(load)
+  const load = useCallback(async () => ({ plan, session: plan.status === 'planned' && template && !template.pendingWeights?.length
+    ? await atlasRepository.previewPlanned(plan.id) : undefined }), [plan, template, exercises])
+  const { data: loaded, error: previewError } = useStoredData(load)
+  const preview = loaded?.session
+  const savedPosition = positionNotice && loaded?.plan === plan && JSON.stringify(plan) === JSON.stringify(positionNotice.plan)
+    ? positionNotice.key : undefined
   const positionKeys = template && preview && onEditPosition && !readOnly ? (() => {
     // Local overrides intentionally have no ORACLE origin. Resolve the visible rows from the saved plan.
     const positions = plannedComposition(template, plan).filter(({ position, key, exerciseId }) =>
@@ -353,7 +382,14 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onChanged,
         <div>
           {plan.status === 'planned' && <>
             {!assistant && <button type="button" onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>}
-            <button type="button" onClick={onEdit}>Изменить занятие</button>
+            <button type="button" onClick={(event) => {
+              const menu = event.currentTarget.closest('details')
+              if (menu) {
+                menu.open = false
+                menu.querySelector('summary')?.focus({ preventScroll: true })
+              }
+              onEdit?.()
+            }}>Изменить занятие</button>
             <button type="button" onClick={() => setAction('skipped')}>Пропустить занятие</button>
             <button type="button" onClick={() => setAction('cancelled')}>Отменить занятие</button>
           </>}
@@ -377,9 +413,13 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onChanged,
         onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />)}
       {assistant && <button type="button" className="data-button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Состав тренировки</button>}
       {showProgram && (template?.pendingWeights?.length ? <ul className="workout-facts">
-        {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>{exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'} · {prescription.workSets} подхода · вес уточняется</li>)}
+        {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>
+          <ExercisePlanMatrix name={exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}
+            metrics={prescriptionMetrics({ ...prescription, baseWeight: 0 }, true)} />
+        </li>)}
       </ul> : previewError ? <p className="storage-error" role="alert">{previewError}</p>
-        : preview ? <PreviewContents session={preview} positionKeys={positionKeys} onEditPosition={onEditPosition} /> : <p className="data-description">Загрузка программы…</p>)}
+        : preview ? <PreviewContents session={preview} positionKeys={positionKeys} onEditPosition={onEditPosition}
+          onEditStage={readOnly ? undefined : onEditStage} positionNotice={savedPosition} /> : <p className="data-description">Загрузка программы…</p>)}
     </>}
     {plan.sessionId && <Link className="data-button atlas-primary" to={sessionPath(plan.sessionId)}>{plan.status === 'active' ? 'Продолжить тренировку' : 'Посмотреть результаты'}</Link>}
     <ConfirmDialog open={!!action} title={label + '?'} confirmLabel={label} busy={busy} danger error={error}

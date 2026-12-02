@@ -17,7 +17,22 @@ interface SetPlan {
   workSets: number
   warmupSets: number
   warmupSetSeconds?: number
+  warmupGoals?: WarmupGoal[]
   restSeconds: number
+}
+
+export interface WarmupGoal {
+  weight?: number
+  reps: number
+}
+
+export function parseWarmupGoals(value: unknown): WarmupGoal[] {
+  if (!Array.isArray(value) || !value.length || value.length > 30) throw new Error('Проверьте число целей разминки.')
+  return Array.from(value, (entry: unknown) => {
+    const goal = record(entry)
+    return { reps: number(goal.reps, 'Повторения в разминке', 1, 1000, true),
+      ...(goal.weight === undefined ? {} : { weight: number(goal.weight, 'Вес разминки', 0, 2000) }) }
+  })
 }
 
 interface RepPlan {
@@ -94,11 +109,17 @@ export function parsePrescription(value: unknown): Prescription {
   const input = record(value)
   const kind = option(input.kind, loadKinds, 'Тип нагрузки')
   const warmupSets = number(input.warmupSets, 'Разминочные подходы', 0, 30, true)
+  const warmupGoals = input.warmupGoals !== undefined ? parseWarmupGoals(input.warmupGoals) : undefined
+  if (warmupGoals && (warmupGoals.length !== warmupSets || kind === 'timed' || kind === 'assisted' ||
+    input.warmupSetSeconds !== undefined || warmupGoals.some(({ weight }) => (weight === undefined) !== (kind === 'bodyweight')))) {
+    throw new Error('Цели разминки не соответствуют плану упражнения.')
+  }
   const sets = {
     workSets: number(input.workSets, 'Рабочие подходы', 1, 50, true),
     warmupSets,
     ...(warmupSets > 0 && input.warmupSetSeconds !== undefined
       ? { warmupSetSeconds: number(input.warmupSetSeconds, 'Время разминочного подхода', 1, 3600, true) } : {}),
+    ...(warmupGoals ? { warmupGoals } : {}),
     restSeconds: number(input.restSeconds, 'Отдых между подходами', 0, 3600, true),
   }
   if (kind === 'timed') {

@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, ArrowRight, Check, HeartPulse, Timer, Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
 import { comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
+import { revisedWorkSets } from '../../domain/progression'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
   updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
@@ -66,7 +67,8 @@ function Progress({ value, max, label }: { value: number; max: number; label: st
 function Feedback({ session, exercise, history, children }: {
   session: WorkoutSession; exercise: SessionExercise; history: WorkoutSession[]; children: ReactNode
 }) {
-  const stat = exercisePerformance(exercise)
+  const plan = revisedWorkSets(exercise) === undefined ? undefined : exercise.sets.filter(({ kind }) => kind === 'work')
+  const stat = exercisePerformance(exercise, plan)
   const prior = comparePerformance(session, exercise, history)
   return <>
     {prior?.record && <p className="guide-record"><Trophy size={23} aria-hidden="true" /> Новый личный рекорд</p>}
@@ -211,7 +213,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   const savedExercise = committed.exercises.find(({ id }) => id === current?.id)
   const facts = current && current.sets.filter((row) => row.status === 'done' && row.actual)
   const factActions = current && facts?.length ? <div className="live-facts">{facts.map((row) =>
-    <button type="button" className="fact-row" key={row.id} aria-expanded={correction?.id === row.id} onClick={() => inspectSet(row)}>
+    <button type="button" className="fact-row" data-kind={row.kind} key={row.id}
+      aria-expanded={correction?.id === row.id} onClick={() => inspectSet(row)}>
       <span>{row.kind === 'warmup' ? 'Разминка' : 'Подход'} {current.sets.filter(({ kind }) => kind === row.kind).indexOf(row) + 1}</span>
       <strong>{actualLabel(current.adjusted, row.actual!)}</strong><Pencil size={15} aria-hidden />
     </button>)}</div> : undefined
@@ -408,7 +411,12 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           return <li key={entry.id} data-kind={entry.kind} data-status={entry.status}
             aria-current={entry.id === set.id ? 'step' : undefined} aria-label={`${label} ${number}, ${status}`}>
             <button type="button" aria-label={'Управление подходом ' + (index + 1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
-              onClick={() => inspectSet(entry)}>{entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : index + 1}</button>
+              onClick={() => inspectSet(entry)}>
+              {entry.kind === 'warmup'
+                ? <span className="warmup-chip">Р{number}{entry.status !== 'pending' &&
+                  <span aria-hidden="true">{entry.status === 'done' ? '✓' : '–'}</span>}</span>
+                : entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : number}
+            </button>
           </li>
         })}
       </ol>
@@ -465,7 +473,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           Укажите разминочный вес перед началом подхода.
         </p>}
         {indicators}
-        <strong>{set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {sameKind.length}</strong>
+        <strong className={set.kind === 'warmup' ? 'warmup-mark' : undefined}>
+          {set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {sameKind.length}</strong>
         {(ended ? <>
           {current.adjusted.kind === 'timed'
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',
@@ -585,7 +594,16 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
         onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}>Пауза тренировки</button>}
       <button type="button" className="data-button" disabled={blocked} onClick={onAdvanced}>Расширенный режим</button>
     </footer>
-  </section><aside className="training-side"><section className="surface"><h2>Порядок занятия</h2><ol>{session.exercises.map(e => <li key={e.id} aria-current={e.id === current?.id ? 'step' : undefined}><b>{e.name}</b><small>{e.sets.filter(s=>s.status==='done').length} из {e.sets.length} подходов</small></li>)}</ol></section>
+  </section><aside className="training-side"><section className="surface"><h2>Порядок занятия</h2><ol>{session.exercises.map((exercise) => {
+    const warmups = exercise.sets.filter(({ kind }) => kind === 'warmup')
+    const work = exercise.sets.filter(({ kind }) => kind === 'work')
+    return <li key={exercise.id} aria-current={exercise.id === current?.id ? 'step' : undefined}>
+      <b>{exercise.name}</b>
+      <small>{work.filter(({ status }) => status === 'done').length} из {work.length} раб. подх.
+        {!!warmups.length && <> · <span className="warmup-mark">Разминка {warmups.filter(({ status }) => status === 'done').length}/{warmups.length}</span></>}
+      </small>
+    </li>
+  })}</ol></section>
     {!wellness?.helpDisabled && (flow.phase === 'warmup' || flow.phase === 'cooldown') && !flow.transition &&
       <details className="surface training-help" key={flow.phase}><summary>Как выполнять</summary>
         <ul>{(flow.phase === 'warmup' ? flow.plan.warmup : flow.plan.cooldown ?? []).map((item) => <li key={item.id}>

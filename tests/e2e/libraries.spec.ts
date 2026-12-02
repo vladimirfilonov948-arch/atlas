@@ -59,7 +59,14 @@ test('выбирает из каталога несколько упражнен
   await page.getByRole('article', { name: 'С жимом и кардио' }).getByRole('button', { name: 'Редактировать' }).click()
   await page.getByLabel('Время кардио · единица').selectOption('seconds')
   await expect(page.getByLabel('Время кардио, с')).toHaveValue('320')
-  await expect(page.getByRole('region', { name: 'Редактировать шаблон' }).getByText('4 × 6–10 · 42,5 кг', { exact: true })).toBeVisible()
+  const matrix = page.getByRole('region', { name: 'Редактировать шаблон' }).locator('.plan-position-tile')
+    .filter({ hasText: 'Жим штанги лёжа' })
+  await expect(matrix).toBeVisible()
+  const value = (label: string) => matrix.locator('.plan-position-metrics > span')
+    .filter({ has: page.getByText(label, { exact: true }) }).locator('b')
+  await expect(value('Подходы')).toHaveText('4')
+  await expect(value('Повторы')).toHaveText('6–10 повт.')
+  await expect(value('Нагрузка')).toHaveText('42,5 кг')
 })
 
 test('строит профиль из подтверждённой истории, сохраняет порядок панелей и оставляет быстрый запуск', async ({ page }) => {

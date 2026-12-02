@@ -1,3 +1,4 @@
+import { ExercisePlanMatrix, prescriptionMetrics } from './ExercisePlanMatrix'
 import { LibraryExerciseDialog } from './LibraryExerciseDialog'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
 import { ProgramLibrary } from '../starter/ProgramLibrary'
@@ -317,6 +318,11 @@ export function WorkoutsPage() {
                     onClick={() => setLibraryExercise(exercise)}>{exercise.name}</button></h2>
                   <p className="data-description">{exercise.primaryMuscles.map((id) => muscles[id]).join(', ')}</p>
                   <p className="data-description">{prescriptionLabel(exercise.prescription)}</p>
+                  {exercise.prescription.warmupSets > 0 && <p className="data-description">
+                    <span className="warmup-mark">Разминка · {exercise.prescription.warmupSets} подх.
+                      {exercise.prescription.warmupSetSeconds && ` по ${exercise.prescription.warmupSetSeconds} с`}
+                    </span>
+                  </p>}
                   <details className="workout-disclosure">
                     <summary>Параметры упражнения</summary>
                     {exercise.secondaryMuscles.length > 0 && (
@@ -358,18 +364,16 @@ export function WorkoutsPage() {
                     <p className="data-description">Рабочих подходов: {duration.workSets + (template.pendingWeights?.reduce((sum, row) => sum + row.prescription.workSets, 0) ?? 0)} · {needWeights ? 'Рабочие веса уточняются' : durationLabel(duration.minSeconds, duration.maxSeconds)}</p>
                     {(exerciseCount > 0 || template.notes) && <details className="workout-disclosure">
                       <summary>Состав шаблона</summary>
-                      <ol className="workout-facts">
+                      <ol className="plan-position-list">
                         {template.items.map((item, index) => <li key={item.id}>
-                          <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
-                            onClick={() => openEditor({ kind: 'template', existing: template, positionId: item.id })}>
-                            {index + 1}. {library.get(item.exerciseId)?.name ?? 'Упражнение удалено'}
-                          </button><span> · {prescriptionLabel(item.prescription)}</span>
+                          <ExercisePlanMatrix name={`${index + 1}. ${library.get(item.exerciseId)?.name ?? 'Упражнение удалено'}`}
+                            metrics={prescriptionMetrics(item.prescription)}
+                            onEdit={() => openEditor({ kind: 'template', existing: template, positionId: item.id })} />
                         </li>)}
                         {template.pendingWeights?.map(({ id, exerciseId, prescription }, index) => <li key={id}>
-                          <button type="button" className="data-button exercise-position-link" aria-haspopup="dialog"
-                            onClick={() => openEditor({ kind: 'template', existing: template, positionId: id })}>
-                            {template.items.length + index + 1}. {library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}
-                          </button><span> · {prescription.workSets} × {prescription.minReps}–{prescription.maxReps} · вес уточняется</span>
+                          <ExercisePlanMatrix name={`${template.items.length + index + 1}. ${library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}`}
+                            metrics={prescriptionMetrics({ ...prescription, baseWeight: 0 }, true)}
+                            onEdit={() => openEditor({ kind: 'template', existing: template, positionId: id })} />
                         </li>)}
                       </ol>
                       {template.notes && <p className="data-description cycle-notes-text">{template.notes}</p>}

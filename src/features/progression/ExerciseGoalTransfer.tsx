@@ -7,6 +7,7 @@ import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { Choices, errorMessage, Field } from '../formFields'
 import { useStoredData } from '../useStoredData'
 import { GoalSetTable } from './GoalSetTable'
+import { WarmupGoalDetails } from '../sessions/WarmupDetails'
 
 export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved }: {
   session: WorkoutSession; exercise: SessionExercise; goal: ProgressionLoad; onClose: () => void; onSaved: (message: string) => void
@@ -25,6 +26,7 @@ export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved
 
   return <ExerciseDialog compact title={exercise.name} scope="Перенос цели ORACLE" onClose={() => { if (!lock.current) onClose() }}>
     <GoalSetTable goal={goal} plan={exercise.base} />
+    {goal.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={goal.warmupGoals} suggested />}
     {!data && !loadError && <p className="data-description" role="status">Загрузка вариантов…</p>}
     <form className="atlas-form" onSubmit={async (event) => {
       event.preventDefault()

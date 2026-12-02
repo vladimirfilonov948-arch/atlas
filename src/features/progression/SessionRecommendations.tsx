@@ -16,6 +16,7 @@ import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
 import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
 import { GoalSetTable } from './GoalSetTable'
+import { WarmupGoalDetails, warmupCountLabel } from '../sessions/WarmupDetails'
 
 function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
   const values = [previous, current, target].filter((value): value is number => value !== undefined)
@@ -107,18 +108,20 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
         .map((set) => actualLabel(exercise.adjusted, set.actual!))
       const previous = entry.previous
-      const performance = exercisePerformance(exercise)
+      const work = exercise.sets.filter(({ kind }) => kind === 'work')
+      const performance = exercisePerformance(exercise, exercise.finishedEarly || recommendation.proposed.workSets !== undefined ? work : undefined)
       const prior = previous?.previous
-      const actual = previous?.current ?? performance.actual
+      const actual = previous?.current ?? performance.total
       const difference = prior === undefined ? undefined : actual - prior
       const unit = performance.timed ? 'с' : 'повт.'
       const planned = entry.planned
       const stored = 'target' in entry ? entry.target : undefined
       const goal = suggested || localEstimate || manualEstimate ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
+      const goalPlan = goal.workSets === undefined ? exercise.base : { ...exercise.base, workSets: goal.workSets }
       const sameWeight = goal.weight === recommendation.current.weight && goal.unit === recommendation.current.unit &&
         goal.weightBasis === recommendation.current.weightBasis
       const targetTotal = prior !== undefined && !previous?.local && sameWeight && performance.comparable
-        ? performance.timed && goal.seconds !== undefined ? goal.seconds * exercise.base.workSets
+        ? performance.timed && goal.seconds !== undefined ? goal.seconds * (goal.workSets ?? exercise.base.workSets)
           : goal.reps?.reduce((sum, value) => sum + value, 0) : undefined
       const load = loadLabel({ ...goal, reps: [] })
       const path = row && `/workouts/progression/${encodeURIComponent(row.templateId)}/${encodeURIComponent(row.positionId)}`
@@ -127,7 +130,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         event.preventDefault()
         if (!id) return
         try {
-          propose([{ id, action: 'accept', override: readLoad(new FormData(event.currentTarget), exercise!.base) }])
+          propose([{ id, action: 'accept', override: readLoad(new FormData(event.currentTarget), goalPlan) }])
         } catch (cause) {
           setError(errorMessage(cause))
         }
@@ -145,6 +148,8 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             {signedNumber.format(difference)} {unit}{prior ? ` · ${signedNumber.format(difference / prior * 100)}%` : ''}
           </span>}
         </div>
+        {exercise.finishedEarly && facts.length > 0 && facts.length < work.length &&
+          <p className="data-description">Досрочно завершено · {facts.length} из {work.length} рабочих подходов</p>}
         {performance.completed > 0 && <SetTrend previous={prior} current={actual} target={targetTotal} />}
         {'localGoal' in entry && entry.localGoal ? <GoalSetTable goal={goal} plan={exercise.base} /> : <div className="progression-next">
           <div className="session-line">
@@ -157,8 +162,9 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           {goal.reps && <ol className="progression-set-goals">
             {goal.reps.map((value, index) => <li key={index}><span>Подход {index + 1}</span><strong>{value}</strong></li>)}
           </ol>}
-          {goal.seconds !== undefined && <p className="data-description">{exercise.base.workSets} подх. по {goal.seconds} с</p>}
+          {goal.seconds !== undefined && <p className="data-description">{goal.workSets ?? exercise.base.workSets} подх. по {goal.seconds} с</p>}
         </div>}
+        {goal.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={goal.warmupGoals} suggested={suggested || localEstimate} />}
         {transferable && <button className="data-button data-button-accent" type="button" aria-haspopup="dialog"
           disabled={busy} onClick={() => setTransfer(exercise.id)}>Перенести цель</button>}
         {transfer === exercise.id && <ExerciseGoalTransfer session={session} exercise={exercise}
@@ -169,6 +175,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {planned && <div className="analytics-next-goal">
           <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
           <strong>{loadLabel(planned.load, exercise.base)} · {planned.count} подх.</strong>
+          {!!planned.load.warmupGoals?.length && <span className="warmup-mark">Разминка · {warmupCountLabel(planned.load.warmupGoals.length)}</span>}
           {(planned.manual || planned.week) && <p className="data-description">
             {planned.manual ? 'Действуют индивидуальные настройки занятия.' : `${weekTypes[planned.week!]} неделя · учтены параметры периода.`}
           </p>}
@@ -195,7 +202,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             onClick={() => void perform(() => atlasRepository.decideProgression([{ id, action: 'reject' }]), 'Рекомендация отклонена.')}>Отклонить</button>}
         </div>}
         {ready && id && editing === id && <form className="atlas-form" onSubmit={manual}>
-          <LoadFields plan={exercise.base} initial={goal} />
+          <LoadFields plan={goalPlan} initial={goal} />
           <div className="data-actions"><button className="data-button" disabled={busy}>Подтвердить своё значение</button></div>
         </form>}
         <details className="progression-method"><summary>Как рассчитано</summary>

@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
-export function ExerciseDialog({ title, scope, onClose, children, compact = false }: {
-  title: string; scope: string; onClose: () => void; children: ReactNode; compact?: boolean
+export function ExerciseDialog({ title, scope, onClose, children, compact = false, plan = false }: {
+  title: string; scope?: string; onClose: () => void; children: ReactNode; compact?: boolean; plan?: boolean
 }) {
   const titleId = useId()
   const scopeId = useId()
@@ -20,16 +20,18 @@ export function ExerciseDialog({ title, scope, onClose, children, compact = fals
     }
   }, [])
 
-  return <dialog className={compact ? 'confirm-dialog exercise-dialog exercise-dialog-compact' : 'confirm-dialog exercise-dialog'}
-    ref={ref} aria-labelledby={titleId} aria-describedby={scopeId}
+  return <dialog className={`confirm-dialog exercise-dialog${compact ? ' exercise-dialog-compact' : ''}${plan ? ' plan-dialog' : ''}`}
+    ref={ref} aria-labelledby={titleId} aria-describedby={scope ? scopeId : undefined}
     onCancel={(event) => {
       if (event.target !== event.currentTarget) return
       event.preventDefault()
       event.stopPropagation()
       onClose()
     }}>
-    <h2 id={titleId}>{title}</h2>
-    <p id={scopeId} className="exercise-dialog-scope">{scope}</p>
+    {plan ? <header className="atlas-balanced-heading"><h2 id={titleId}>{title}</h2>
+      <button className="data-button" type="button" aria-label="Закрыть редактор занятия" onClick={onClose}>×</button>
+    </header> : <h2 id={titleId}>{title}</h2>}
+    {scope && <p id={scopeId} className="exercise-dialog-scope">{scope}</p>}
     {children}
   </dialog>
 }

@@ -62,7 +62,7 @@ export function AdaptationSummary() {
   const cycle = activeCycle(data?.cycles ?? [], today)
   const adjustment = data && cycle ? currentAdjustment(data.adjustments, cycle, today) : undefined
   const report = data && cycle ? nutritionEvidence({ ...data, today }, cycle, today) : undefined
-  return <section className="surface atlas-panel" aria-label="Адаптация питания">
+  return <section className="surface atlas-panel dashboard-summary" aria-label="Адаптация питания">
     <h2>Адаптация питания</h2>
     <p className="data-description">{adjustment?.offset ? `${adjustment.offset > 0 ? '+' : '−'}${Math.abs(adjustment.offset)} ккал к средней цели`
       : report?.message ?? 'Активного цикла нет.'}</p>

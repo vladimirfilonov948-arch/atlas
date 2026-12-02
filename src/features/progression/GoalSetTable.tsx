@@ -3,7 +3,7 @@ import type { Prescription } from '../../domain/workouts'
 import { loadLabel } from './LoadFields'
 
 export function GoalSetTable({ goal, plan }: { goal: ProgressionLoad; plan: Prescription }) {
-  const count = goal.reps?.length ?? plan.workSets
+  const count = goal.workSets ?? goal.reps?.length ?? plan.workSets
   const weight = goal.weight !== undefined && 'unit' in plan
     ? loadLabel({ weight: goal.weight, unit: plan.unit, weightBasis: plan.weightBasis }) : undefined
   const timed = plan.kind === 'timed'
