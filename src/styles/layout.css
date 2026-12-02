@@ -138,6 +138,17 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .session-rest > .data-actions { justify-content: center; }
 
 .home-training-stack { margin-block-end: var(--space-8); }
+.dashboard-wide-cycle .atlas-cycle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-8);
+}
+.dashboard-wide-cycle .atlas-cycle > :is(h2, .data-description, .atlas-split-actions) { grid-column: 1 / -1; }
+.dashboard-wide-cycle .atlas-cycle > :is(h2, .data-description, .atlas-cycle-weights, .atlas-cycle-tiles, .atlas-split-actions) { margin: 0; }
+.dashboard-wide-cycle .atlas-cycle-metrics { border: 0; padding: 0; }
+.dashboard-wide-cycle .atlas-cycle > .atlas-split-actions { width: min(440px, 100%); justify-self: center; }
+
 .surface:has(> summary):not(.atlas-card-menu) { padding-block-start: var(--space-4); }
 .surface:has(> summary):not([open], .atlas-card-menu) { padding-block-end: var(--space-4); }
 .dashboard-panel > summary { font-size: var(--text-panel); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
@@ -326,3 +337,94 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .dashboard-reading > dt { color: var(--muted); font-size: var(--text-caption); }
 .dashboard-reading-value { font-size: var(--text-panel); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.insight-kpis .insight-set-breakdown {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+.insight-kpis .insight-set-breakdown span { font-size: inherit; }
+
+.nutrition-period > summary { font-size: var(--text-panel); font-weight: 750; }
+.nutrition-period-content {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-8);
+  padding-block-start: var(--space-8);
+  font-variant-numeric: tabular-nums;
+}
+.nutrition-period-metrics, .nutrition-period-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+@container (min-width: 520px) {
+  .nutrition-period-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.nutrition-period-metrics .data-button {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  min-height: 60px;
+  min-width: 0;
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.nutrition-period-metrics .data-button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.nutrition-period-metrics span, .nutrition-period-totals dt, .nutrition-period-chart header span {
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.nutrition-period-metrics strong { font-size: var(--text-section); }
+.nutrition-period-chart {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  background: var(--canvas);
+}
+.nutrition-period-chart header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+}
+.nutrition-period-chart > .atlas-field {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-8);
+}
+.nutrition-period-bars {
+  display: grid;
+  align-items: end;
+  gap: var(--space-2);
+  height: 76px;
+  border-bottom: 1px solid var(--edge);
+}
+.nutrition-period-bars > span {
+  justify-self: center;
+  width: 100%;
+  max-width: 32px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.nutrition-period-bars > span[data-selected="true"] { background: var(--accent); }
+.nutrition-period-totals { margin: 0; }
+.nutrition-period-totals > div {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  padding: var(--space-8);
+  background: var(--tile);
+  border-radius: var(--control-radius);
+  text-align: center;
+}
+.nutrition-period-totals > div:only-child { grid-column: 1 / -1; }
+.nutrition-period-totals dd { margin: 0; font-weight: 750; }

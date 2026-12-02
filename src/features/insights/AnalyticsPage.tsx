@@ -4,7 +4,7 @@ import { PersonalizedCards } from '../../components/PersonalizedCards'
 import { useCardLayout } from '../../components/useCardLayout'
 import { useNutrition } from '../nutrition/useNutrition'
 import { calculateNutrition } from '../../domain/nutrition'
-import { intakeKeys, intakeNames } from '../../domain/wellness'
+import { NutritionPeriodPanel } from './NutritionPeriodPanel'
 import { workoutDate } from '../../domain/sessions'
 import { TrainingProfilePanel } from './TrainingProfilePanel'
 import { useLocation } from 'react-router-dom'
@@ -147,11 +147,20 @@ export function AnalyticsPage() {
     const result = calculateNutrition({...nutrition,today},entry.date)
     return {entry,goal:'problem' in result ? undefined : result.day}
   }) ?? [],[nutrition,start,end,today])
+  const periodTrainingDays = new Set((data?.sessions ?? []).flatMap(session => {
+    const date = workoutDate(session)
+    return session.endedAt !== null && date >= start && date <= end ? [date] : []
+  }))
+  const periodWeights = weights.filter(({ date }) => date >= start && date <= end)
+  const weightChange = periodWeights.length >= 2 ? periodWeights.at(-1)!.value - periodWeights[0]!.value : undefined
   const cards = [
     { label: 'Тренировок', value: stats.done, hint: `В плане ${stats.planned} · ожидают ${stats.waiting}`, icon: CalendarCheck },
     { label: 'Время в зале', value: duration(stats.seconds), hint: `В среднем ${duration(stats.average)}`, icon: Timer },
     { label: 'Рабочих подходов', value: stats.work, hint: <>
-      {stats.warmup ? <span className="warmup-mark">Разминка {stats.warmup}</span> : 'Разминочных 0'} · повторений {stats.reps}
+      <span className="insight-set-breakdown">
+        <span>Рабочих повторений {stats.reps - stats.warmupReps}</span>
+        <span className="warmup-mark">Разминка {stats.warmup} подх. · {stats.warmupReps} повт.</span>
+      </span>
     </>, icon: Dumbbell },
     { label: 'Личных рекордов', value: stats.records.length, hint: 'По сопоставимым результатам', icon: Trophy },
   ]
@@ -165,17 +174,8 @@ export function AnalyticsPage() {
     </div>
     <PersonalizedCards layout={layout} stackBeforeWideCard={!layout.positions.length} cards={[
       { id: 'profile', title: 'Тренировочный профиль', optional: true, content: <TrainingProfilePanel data={data} /> },
-      { id: 'food', title: 'Питание за период', optional: true, content: foodDays.length ? <details className="surface atlas-panel"><summary>Фактическое питание за период</summary>
-      {intakeKeys.map(k=>{
-        const values=foodDays.flatMap(({entry,goal})=>entry[k] === undefined ? [] : [{value:entry[k],target:k==='kcal' ? goal?.calories : goal?.macros?.[k]}])
-        if (!values.length) return null
-        const comparable=values.filter(v=>v.target!==undefined)
-        return <p key={k}>{intakeNames[k]} · {fmt.format(values.reduce((a,v)=>a+v.value,0)/values.length)} {k==='kcal'?'ккал':'г'} в среднем · дней: {values.length}
-          {comparable.length > 0 && ' · среднее отклонение от плана: '+fmt.format(comparable.reduce((a,v)=>a+v.value-v.target!,0)/comparable.length)}</p>
-      })}
-      <p>Дней с тренировкой и завершённым учётом: {foodDays.filter(({entry})=>data?.sessions.some(s=>s.endedAt!==null && workoutDate(s)===entry.date)).length}</p>
-      {weights.filter(w=>w.date>=start && w.date<=end).length>=2 && <p>Вес за период: {weights.filter(w=>w.date>=start && w.date<=end)[0]!.value} → {weights.filter(w=>w.date>=start && w.date<=end).at(-1)!.value} кг</p>}
-    </details> : null },
+      { id: 'food', title: 'Питание за период', optional: true, content: foodDays.length
+        ? <NutritionPeriodPanel days={foodDays} trainingDays={periodTrainingDays} weightChange={weightChange} /> : null },
       { id: 'training', title: 'Тренировочный план', content:
 <section className="surface atlas-panel insight-panel" aria-label="Тренировочная статистика">
         <h2>Тренировочный план</h2>

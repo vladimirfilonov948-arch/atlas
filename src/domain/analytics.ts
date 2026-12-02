@@ -76,7 +76,7 @@ export function trainingStatistics(sessions: WorkoutSession[], plans: PlannedWor
   const direct: Partial<Record<Muscle, number>> = {}
   const indirect: Partial<Record<Muscle, number>> = {}
   const volume: Record<string, number> = {}
-  const totals = { work: 0, warmup: 0, reps: 0, seconds: 0, cardio: 0 }
+  const totals = { work: 0, warmup: 0, reps: 0, warmupReps: 0, seconds: 0, cardio: 0 }
   for (const session of matching) {
     totals.seconds += session.manualDurationSeconds ?? sessionDuration(session, session.endedAt!) / 1000
     totals.cardio += (session.flow?.times.cardio ?? 0) / 1000
@@ -86,7 +86,11 @@ export function trainingStatistics(sessions: WorkoutSession[], plans: PlannedWor
       const work = done.filter((set) => set.kind === 'work').length
       totals.work += work
       totals.warmup += done.length - work
-      totals.reps += done.reduce((sum, set) => sum + (set.actual?.reps ?? 0), 0)
+      for (const set of done) {
+        const reps = set.actual?.reps ?? 0
+        totals.reps += reps
+        if (set.kind === 'warmup') totals.warmupReps += reps
+      }
       for (const muscle of exercise.primaryMuscles) if (work) direct[muscle] = (direct[muscle] ?? 0) + work / exercise.primaryMuscles.length
       for (const muscle of exercise.secondaryMuscles) if (work) indirect[muscle] = (indirect[muscle] ?? 0) + work / exercise.secondaryMuscles.length
       const load = exerciseVolume(exercise)

@@ -46,7 +46,8 @@ export function CyclePanel({ cycle, today, data, title = 'Текущий цик�
     <dl className="atlas-cycle-tiles">
       <div><dt>{week ? 'Текущая неделя' : 'Недели цикла'}</dt><dd>{week ? `${week.number} / ${weeks.length}` : weeks.length}</dd>
         {week && <dt>{weekTypes[week.type]}</dt>}</div>
-      <div><dt>Выполнено подходов</dt><dd>{training.sets}</dd><dt>За этот цикл</dt></div>
+      <div><dt>{showPlan ? 'Выполнено подходов' : 'Рабочие подходы'}</dt><dd>{showPlan ? training.sets : training.work}</dd>
+        {showPlan ? <dt>За этот цикл</dt> : <dt><span className="warmup-mark">Разминка · {training.warmup} подх.</span></dt>}</div>
     </dl>
     {size === 'L' && cycle.notes && <p className="cycle-notes-text">{cycle.notes}</p>}
     {children}</>}
