@@ -180,6 +180,33 @@
 .finished-progression { padding: var(--space-4) var(--atlas-space); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--atlas-radius); }
 .finished-progression[open] { padding-block-end: var(--atlas-space); }
 
+.progression-primary-goal {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  background: var(--canvas);
+}
+.progression-primary-goal .progression-set-goals {
+  margin: 0;
+  gap: var(--space-4);
+}
+.progression-primary-goal .progression-set-goals li,
+.progression-primary-goal .warmup-details li { background: var(--tile); }
+.progression-primary-goal > .warmup-details {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  background: transparent;
+}
+.progression-primary-goal .warmup-details > summary {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
 .progression-target {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(48%);

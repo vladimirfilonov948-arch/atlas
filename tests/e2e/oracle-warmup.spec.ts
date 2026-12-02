@@ -106,7 +106,13 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     await recommendation.locator('summary').first().click()
     const goal = recommendation.locator('.warmup-details')
     if (state === 'skipped') await expect(goal).toHaveCount(0)
-    else await expect(goal.locator('li strong')).toHaveText(['5 кг × 10', '7 кг × 10'])
+    else {
+      await expect(goal).toBeVisible()
+      await expect(goal).not.toHaveAttribute('open', '')
+      await goal.locator(':scope > summary').press('Enter')
+      await expect(goal).toHaveAttribute('open', '')
+      await expect(goal.locator('li strong')).toHaveText(['5 кг × 10', '7 кг × 10'])
+    }
     await expect(recommendation.locator('.progression-set-goals li strong')).toHaveText(['12', '12', '12'])
     await capture('oracle', goal)
     if (state === 'accepted') {
