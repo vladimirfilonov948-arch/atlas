@@ -52,20 +52,26 @@ test('XT-G02 · отступ между однотипными карточка�
 
 test('XT-G01 · отступ в ряду карточек дашборда', async ({ page }) => {
   await page.goto('/dashboard')
-  const left = page.locator('[data-widget=cycle]')
-  const right = page.locator('[data-widget=nutrition]')
-  await expect(left).toBeVisible()
-  await expect(right).toBeVisible()
+  const dashboard = page.locator('.dashboard-wide-cycle')
+  await expect(dashboard.locator('[data-widget=cycle]')).toHaveAttribute('data-wide', 'true')
   await page.evaluate(async () => { await document.fonts.ready })
-  const boxes = [await left.boundingBox(), await right.boundingBox()]
-  const [first, second] = boxes.flatMap(box => box ? [box] : []).sort((a, b) => a.x - b.x)
-  expect(first).toBeDefined()
-  expect(second).toBeDefined()
-  const gap = second!.x - first!.x - first!.width
-  appendFileSync(root + '/geometry-regressions.jsonl', JSON.stringify({ id: 'XT-G01', gap, boxes }) + '\n')
+  const boxes = await dashboard.evaluate(element => {
+    const box = (id: string) => element.querySelector(`[data-widget=${id}]`)!.getBoundingClientRect().toJSON()
+    return { cycle: box('cycle'), nutrition: box('nutrition'), weight: box('weight') }
+  })
+  const { cycle, nutrition, weight } = boxes
+  const horizontalGap = weight.left - nutrition.right
+  const verticalGap = nutrition.top - cycle.bottom
+  appendFileSync(root + '/geometry-regressions.jsonl', JSON.stringify({ id: 'XT-G01', horizontalGap, verticalGap, boxes }) + '\n')
   await page.screenshot({ path: root + '/XT-G01.png', animations: 'disabled' })
-  expect(gap).toBeGreaterThanOrEqual(7)
-  expect(gap).toBeLessThanOrEqual(9)
+  expect(horizontalGap).toBeGreaterThanOrEqual(7)
+  expect(horizontalGap).toBeLessThanOrEqual(9)
+  expect(verticalGap).toBeGreaterThanOrEqual(7)
+  expect(verticalGap).toBeLessThanOrEqual(9)
+  expect(Math.abs(nutrition.top - weight.top)).toBeLessThanOrEqual(1)
+  expect(Math.abs(nutrition.bottom - weight.bottom)).toBeLessThanOrEqual(1)
+  expect(Math.abs(cycle.left - nutrition.left)).toBeLessThanOrEqual(1)
+  expect(Math.abs(cycle.right - weight.right)).toBeLessThanOrEqual(1)
 })
 
 test('XT-G03 · промежуток перед полноширинной карточкой аналитики', async ({ page }) => {
