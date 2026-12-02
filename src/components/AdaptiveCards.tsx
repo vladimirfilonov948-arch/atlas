@@ -1,10 +1,17 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
-function placeStandardRows(items: HTMLElement[]) {
+function placeStandardRows(items: HTMLElement[], wideFirstRow: boolean) {
   let row = 1
   let filledLane = 0
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
+    if (wideFirstRow && index === 0) {
+      item.dataset.wide = 'true'
+      item.style.removeProperty('--widget-track')
+      item.style.setProperty('--card-column', '1 / -1')
+      item.style.setProperty('--card-row', String(row++))
+      continue
+    }
     const savedLane = Number(item.dataset.column)
     const lane = savedLane || (filledLane === 1 ? 2 : 1)
     // An explicitly saved lane wins when successive cards request the same column.
@@ -23,8 +30,8 @@ function placeStandardRows(items: HTMLElement[]) {
   }
 }
 
-export function AdaptiveCards({ children, className = '', stackBeforeWideCard = false, alignedRows = false }: {
-  children: ReactNode; className?: string; stackBeforeWideCard?: boolean; alignedRows?: boolean
+export function AdaptiveCards({ children, className = '', stackBeforeWideCard = false, alignedRows = false, wideFirstRow = false }: {
+  children: ReactNode; className?: string; stackBeforeWideCard?: boolean; alignedRows?: boolean; wideFirstRow?: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
 
@@ -53,7 +60,7 @@ export function AdaptiveCards({ children, className = '', stackBeforeWideCard = 
       grid.style.setProperty('--widget-columns', String(tracks))
       const standard = dual && alignedRows && tracks === 2 && items.every(item => item.dataset.size === 'M')
       grid.toggleAttribute('data-aligned-rows', standard)
-      if (standard) placeStandardRows(items)
+      if (standard) placeStandardRows(items, wideFirstRow)
       const gap = parseFloat(getComputedStyle(grid).getPropertyValue('--panel-gap')) || 0
       type Placement = { item: HTMLElement; column: number; span: number; start: number; end: number }
       const placements: Placement[] = []
@@ -161,7 +168,7 @@ export function AdaptiveCards({ children, className = '', stackBeforeWideCard = 
       compact.removeEventListener('change', schedule)
       cancelAnimationFrame(frame)
     }
-  }, [stackBeforeWideCard, alignedRows])
+  }, [stackBeforeWideCard, alignedRows, wideFirstRow])
 
   return <div ref={container} className={`adaptive-cards ${className}`}>{children}</div>
 }

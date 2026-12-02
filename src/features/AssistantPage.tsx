@@ -80,7 +80,7 @@ export function AssistantPage() {
     setPositionRequest(undefined)
     setStageRequest(undefined)
   }
-  const form = !active && editing && editing.id === plan?.id && data && <PlanForm key={editing.id} plan={editing} date={editing.date}
+  const form = !active && editing && editing.id === plan?.id && data && <PlanForm key={'editor-' + editing.id} plan={editing} date={editing.date}
     positionRequest={positionRequest} stageRequest={stageRequest} directPosition={directPosition} requireIdle compactActions
     cycle={data.cycles.find((row) => row.id === editing.cycleId)} templates={data.templates} exercises={data.exercises}
     onEditState={reportEdit} onClose={directPosition ? closeEditor : () => leaving.request(closeEditor)} onSaved={(saved) => {
@@ -106,7 +106,7 @@ export function AssistantPage() {
         </div>
         {index === 0 && !history.length && <p className="data-description">У вас не было тренировок раньше</p>}
         {previous ? <SessionDayResult session={previous} /> : active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link><Link className="data-button" to={sessionPath(active.id) + '?mode=advanced'}>Изменить активную тренировку</Link></> :
-          <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <><p>{formatDay(plan.date)}</p><PlannedCard assistant readOnly={!!active} key={plan.id} plan={plan} exercises={data.exercises}
+          <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <>{(next || plan.date !== today) && <p>{formatDay(plan.date)}</p>}<PlannedCard assistant readOnly={!!active} key={plan.id} plan={plan} exercises={data.exercises}
             template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
             positionNotice={positionNotice} onEdit={() => openPlan()} onEditStage={openPlan} onEditPosition={(key) => {
               if (!editing) {
@@ -123,7 +123,7 @@ export function AssistantPage() {
       </section><aside className="assistant-aside"><PersonalizedCards layout={layout} columns={false} cards={[
         {id: 'cycle', title: 'Текущий цикл', optional: true, content: cycle ? <header className="starter-inset"><strong>{cycle.name}</strong>{week && <><p>Неделя {week.number} из {weeks?.length} · {weekTypes[week.type]}</p>
           <progress className="guide-progress" value={week.number} max={weeks?.length} /></>}</header> : null},
-        {id: 'next', title: 'Следующее занятие', optional: true, content: upcoming ? <section className="surface"><small>Следующее занятие</small><h2>{data.templates.find(t=>t.id===upcoming.templateId)?.name}</h2><p>{formatDay(upcoming.date)}</p></section> : null},
+        {id: 'next', title: 'Следующее занятие', optional: true, content: upcoming ? <section className="surface"><small>Следующее занятие</small><h2>{data.templates.find(t=>t.id===upcoming.templateId)?.name}</h2><p className="atlas-center">{formatDay(upcoming.date)}</p></section> : null},
         {id: 'quick', title: 'Быстрые настройки', optional: true, content: <CollapsiblePanel className="surface atlas-centered-disclosure" title="Быстрые настройки"><div className="assistant-quick-actions"><Link className="data-button" to="/calendar">Расписание</Link><Link className="data-button" to="/workouts">Программы и упражнения</Link></div></CollapsiblePanel>},
         ]} />
         {!active && <WorkoutLaunch templates={data.templates} />}

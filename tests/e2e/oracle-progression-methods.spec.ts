@@ -176,7 +176,9 @@ for (const scenario of scenarios) {
     await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
     await expect(recommendation.locator('summary').first()).toContainText(scenario.saved)
     await expect(recommendation.locator('summary').first()).toContainText('применена')
-    await expect(recommendation.locator('.analytics-next-goal')).toContainText(scenario.saved)
+    const plannedGoal = recommendation.locator('.analytics-next-goal > strong')
+    await expect(plannedGoal).toBeVisible()
+    await expect(plannedGoal).toHaveText(`${scenario.saved.replace(' · ', ' ')} · ${scenario.nextGoals.length} подх.`)
 
     now = new Date(tomorrow + 'T12:00:00').getTime()
     await page.clock.setFixedTime(now)

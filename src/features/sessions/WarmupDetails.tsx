@@ -38,11 +38,11 @@ export function WarmupDetails({ rows, title = 'Разминка', open }: {
   </details>
 }
 
-export function WarmupGoalDetails({ exercise, goals, suggested }: {
-  exercise: SessionExercise; goals: WarmupGoal[]; suggested: boolean
+export function WarmupGoalDetails({ exercise, goals, suggested, quiet = false }: {
+  exercise: SessionExercise; goals: WarmupGoal[]; suggested: boolean; quiet?: boolean
 }) {
   const facts = warmupFacts(exercise)
-  return <WarmupDetails title="Цель разминки" open={suggested} rows={goals.map((goal, index) => {
+  return <WarmupDetails title={quiet ? "Разминка" : "Цель разминки"} open={suggested && !quiet} rows={goals.map((goal, index) => {
     const value = warmupGoalLabel(exercise.adjusted, goal)
     const previous = facts[index]?.value
     const changed = suggested && previous !== undefined && previous !== value

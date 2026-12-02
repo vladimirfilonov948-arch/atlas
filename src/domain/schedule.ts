@@ -1,6 +1,6 @@
 import type { TrainingCycle } from './training'
 import type { WorkoutSession } from './sessions'
-import { workoutDate } from './sessions'
+import { sessionStats, workoutDate } from './sessions'
 import type { Exercise, Prescription, WorkoutTemplate } from './workouts'
 import { parseExerciseDraft, parsePrescription } from './workouts'
 import { catalogById } from './exerciseCatalog'
@@ -254,10 +254,12 @@ export function cycleWorkoutProgress(cycleId: string, plans: PlannedWorkout[], s
   const skipped = rows.filter((row) => row.status === 'skipped').length
   const cancelled = rows.filter((row) => row.status === 'cancelled').length
   const unscheduled = sessions.filter((session) => session.week?.cycleId === cycleId && session.endedAt !== null && !linked.has(session.id)).length
-  const sets = sessions.filter((session) => session.endedAt !== null && (linked.has(session.id) || session.week?.cycleId === cycleId))
-    .reduce((sum, session) => sum + session.exercises.reduce((count, exercise) =>
-      count + exercise.sets.filter((set) => set.status === 'done').length, 0), 0)
-  return { completed, waiting, active, skipped, cancelled, total: rows.length, unscheduled, sets,
+  const { work, warmup } = sessions.filter((session) => session.endedAt !== null && (linked.has(session.id) || session.week?.cycleId === cycleId))
+    .reduce((count, session) => {
+      const stats = sessionStats(session)
+      return { work: count.work + stats.work, warmup: count.warmup + stats.warmup }
+    }, { work: 0, warmup: 0 })
+  return { completed, waiting, active, skipped, cancelled, total: rows.length, unscheduled, sets: work + warmup, work, warmup,
     percent: rows.length ? Math.floor(completed * 100 / rows.length) : 0 }
 }
 

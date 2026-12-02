@@ -66,7 +66,9 @@ for (const theme of ['light', 'dark'] as const) {
     const intake = page.getByRole('region', { name: 'Записанные калории' })
     const options = page.getByRole('button', { name: 'Настройки питания' })
     const settings = page.getByRole('region', { name: 'Настройки питания' })
-    const log = water.getByText('Записи воды за день', { exact: true })
+    const history = page.getByText('История питьевой воды и калорий', { exact: true })
+    const log = baseline ? water.getByText('Записи воды за день', { exact: true }) : history
+    const entries = page.getByRole('region', { name: 'Порции за выбранную дату', exact: true })
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       const footer = [
@@ -106,28 +108,67 @@ for (const theme of ['light', 'dark'] as const) {
     await options.click()
     await settings.getByText('Расширенные настройки', { exact: true }).click()
     await log.click()
-    await water.getByRole('button', { name: 'Изменить', exact: true }).click()
-    await expect(water.getByLabel('Количество воды, мл')).toHaveValue('750')
+    await (baseline ? water : entries).getByRole('button', { name: 'Изменить', exact: true }).click()
+    if (baseline) await expect(water.getByLabel('Количество воды, мл')).toHaveValue('750')
+    else {
+      const edit = page.getByRole('dialog', { name: 'Изменить порцию', exact: true })
+      await expect(edit.getByLabel('Количество воды, мл')).toHaveValue('750')
+      await record(page, edit, info, 'water-edit')
+      await edit.getByRole('button', { name: 'Отмена' }).click()
+      const trigger = water.getByRole('button', { name: 'Добавить воду вручную' })
+      await trigger.press('Enter')
+      const exact = page.getByRole('dialog', { name: 'Добавить воду', exact: true })
+      const amount = exact.getByLabel('Количество воды, мл')
+      await expect(amount).toBeFocused()
+      await amount.fill('125')
+      await record(page, exact, info, 'water-exact')
+      await exact.getByRole('button', { name: 'Добавить', exact: true }).click()
+      await expect(exact).toBeHidden()
+      await expect(water.locator('.intake-value')).toContainText('0,875')
+      await expect(water.getByText('Записи воды за день', { exact: true })).toHaveCount(0)
+      await expect(entries.locator('.water-entries-list .log-row')).toHaveCount(2)
+    }
     await page.getByText('Настройки учёта воды и калорий', { exact: true }).click()
-    await page.getByText('История питьевой воды и калорий', { exact: true }).click()
-    await page.getByText('Ориентиры и предпросмотр дня', { exact: true }).click()
+    if (baseline) await history.click()
+    const dayToggle = page.getByText('Ориентиры и предпросмотр дня', { exact: true })
+    await dayToggle.click()
     await page.getByText('Как это рассчитано', { exact: true }).click()
+    const preview = page.getByRole('group', { name: 'Предварительный просмотр' })
 
     for (const width of [320, 375, 390, 430, 474, 475, 768, 900, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 })
       const bar = await record(page, toolbar, info, 'toolbar')
       const waterBox = await record(page, water, info, 'water')
       if (!baseline) {
+        // The mobile and desktop compositions remember their disclosures separately.
+        if (!await preview.isVisible()) await dayToggle.press('Enter')
+        await expect(preview.getByRole('button')).toHaveCount(2)
+        const [training, rest] = await preview.getByRole('button').evaluateAll(buttons =>
+          buttons.map(button => button.getBoundingClientRect().toJSON()))
+        expect(Math.abs(rest.left - training.right - 8)).toBeLessThanOrEqual(1)
+        expect(Math.abs(rest.width - training.width)).toBeLessThanOrEqual(1)
+        expect(Math.abs(rest.top - training.top)).toBeLessThanOrEqual(1)
+        expect(Math.abs(rest.bottom - training.bottom)).toBeLessThanOrEqual(1)
+        expect(Math.min(training.height, rest.height)).toBeGreaterThanOrEqual(44)
         const [dateBox, action] = bar.controls
         const gap = width < 475 ? action!.y - dateBox!.bottom : action!.x - dateBox!.right
         expect(Math.abs(gap - 8)).toBeLessThanOrEqual(1)
         const portions = waterBox.controls.filter(({ label }) => /^\+\d+ мл$/.test(label ?? ''))
-        expect(portions).toHaveLength(3)
-        expect(Math.abs(portions[0]!.x + portions[2]!.right - waterBox.panel.x - waterBox.panel.right)).toBeLessThanOrEqual(1)
+        expect(portions).toHaveLength(2)
+        expect(Math.abs(portions[0]!.x + portions[1]!.right - waterBox.panel.x - waterBox.panel.right)).toBeLessThanOrEqual(1)
+        expect(portions[0]!.y).toBeCloseTo(portions[1]!.y, 1)
+        expect(Math.abs(portions[1]!.x - portions[0]!.right - 8)).toBeLessThanOrEqual(1)
+        expect(portions.every(({ width, height }) => width >= 44 && height >= 44)).toBe(true)
+        const logGap = await entries.locator('.water-entries-list').evaluate(list => {
+          const [first, second] = [...list.children].map(element => element.getBoundingClientRect())
+          return second!.top - first!.bottom
+        })
+        expect(Math.abs(logGap - 8)).toBeLessThanOrEqual(1)
         const portionsWidth = portions.map(({ width }) => width)
         expect(Math.max(...portionsWidth) - Math.min(...portionsWidth)).toBeLessThanOrEqual(1)
-        const correction = waterBox.controls.filter(({ label }) => /^−\d+ мл$/.test(label ?? '') || label === 'Отменить последнюю порцию')
-        expect(Math.abs(correction[0]!.x + correction[1]!.right - waterBox.panel.x - waterBox.panel.right)).toBeLessThanOrEqual(1)
+        const corrections = await record(page, entries, info, 'water-history')
+        const correction = corrections.controls.filter(({ label }) => /^−\d+ мл$/.test(label ?? '') || label === 'Отменить последнюю порцию')
+        expect(Math.abs(correction[0]!.x + correction[1]!.right - corrections.panel.x - corrections.panel.right)).toBeLessThanOrEqual(1)
         expect(Math.abs(correction[1]!.x - correction[0]!.right - 8)).toBeLessThanOrEqual(1)
       }
     }
@@ -172,7 +213,8 @@ for (const theme of ['light', 'dark'] as const) {
     await remove.getByRole('button', { name: 'Отмена' }).click()
     await totals.click()
     await page.getByLabel('Дата рекомендаций').fill('2026-12-02')
-    await expect(water.getByRole('button', { name: '+200 мл', exact: true })).toBeDisabled()
+    await expect(water.getByRole('button', { name: baseline ? '+200 мл' : '+250 мл', exact: true })).toBeDisabled()
+    if (!baseline) await expect(water.getByRole('button', { name: 'Добавить воду вручную' })).toBeDisabled()
     await expect(intake.getByRole('button', { name: /^Изменить: Белки/ })).toBeDisabled()
     await record(page, toolbar, info, 'toolbar-future')
   })

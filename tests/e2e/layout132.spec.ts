@@ -86,6 +86,14 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(stack.nth(3)).toContainText('Профиль спортсмена')
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 960 })
+      const reorder = page.getByRole('region', { name: 'Дашборд', exact: true })
+        .getByRole('button', { name: /Текущий тренировочный цикл (выше|ниже)$/ })
+      await expect(reorder).toHaveCount(2)
+      const arrowSizes = await reorder.evaluateAll(buttons => buttons.map(button => {
+        const { width, height } = button.getBoundingClientRect()
+        return [width, height]
+      }))
+      expect(arrowSizes).toEqual([[44, 44], [44, 44]])
       const a = (await first.boundingBox())!
       const b = (await stack.first().boundingBox())!
       if (width === 1440) {
@@ -126,9 +134,42 @@ for (const theme of ['light', 'dark'] as const) {
     await capture(page, `dashboard-collapsed-1440-${theme}`)
 
     await page.goto('/analytics')
-    await page.getByText('Тоннаж по способам учёта', { exact: true }).click()
-    await capture(page, `analytics-expanded-1440-${theme}`)
-    await page.getByText('Тоннаж по способам учёта', { exact: true }).click()
+    const totals = page.locator('details').filter({ has: page.getByText('Итоги за период', { exact: true }) })
+    const totalsToggle = totals.locator(':scope > summary')
+    await totalsToggle.press('Enter')
+    await expect(totals.locator('dt')).toHaveText(['Поднято всего', 'Подходов сделано'])
+    await expect(totals.locator('dd')).toHaveText(['200 кг', '1'])
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 960 })
+      await capture(page, `analytics-expanded-${width}-${theme}`)
+      const [weight, sets] = await totals.locator('dl > div').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().toJSON()))
+      expect(Math.abs(sets.left - weight.right - 8)).toBeLessThanOrEqual(1)
+      expect(Math.abs(sets.top - weight.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(sets.bottom - weight.bottom)).toBeLessThanOrEqual(1)
+    }
+    await totalsToggle.press('Space')
+    await expect(totals).not.toHaveAttribute('open', '')
+
+    await page.setViewportSize({ width: 320, height: 960 })
+    const periods = page.getByRole('group', { name: 'Период тренировочного профиля' }).getByRole('button')
+    await expect(periods).toHaveCount(4)
+    const periodBoxes = await periods.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()))
+    const [a, b, c, d] = periodBoxes
+    expect(periodBoxes.map(box => box.height)).toEqual([44, 44, 44, 44])
+    expect(Math.abs(b.left - a.right - 8)).toBeLessThanOrEqual(1)
+    expect(Math.abs(c.top - a.bottom - 8)).toBeLessThanOrEqual(1)
+    expect(Math.abs(d.left - b.left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(d.top - c.top)).toBeLessThanOrEqual(1)
+    const allTime = periods.filter({ hasText: 'Всё время' })
+    await allTime.click()
+    await expect(allTime).toHaveAttribute('aria-pressed', 'true')
+
+    await page.goto('/workouts')
+    const tabs = page.getByRole('group', { name: 'Разделы тренировок' }).getByRole('button')
+    await expect(tabs).toHaveCount(4)
+    const tabHeights = await tabs.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().height))
+    expect(tabHeights).toEqual([44, 44, 44, 44])
+    await capture(page, `workouts-tabs-320-${theme}`)
   })
 
   test(`пустые панели, выключение и пользовательский порядок · ${theme}`, async ({ page }) => {

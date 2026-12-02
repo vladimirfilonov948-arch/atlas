@@ -7,6 +7,28 @@
 .nutrition-switch { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .nutrition-switch .data-button { min-height: var(--control-height); border-radius: 18px; font-size: 12px; }
 .nutrition-switch .data-button[aria-pressed='true'] { color: var(--accent); background: var(--accent-soft); }
+.nutrition-day-context, .nutrition-day-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.nutrition-day-context { row-gap: var(--space-2); margin: 0; }
+.nutrition-day-context > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  border-radius: var(--control-radius);
+  background: var(--tile);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.nutrition-day-context dt { color: var(--muted); font-size: var(--text-caption); }
+.nutrition-day-context dd { margin: 0; font-size: var(--text-caption); font-weight: 750; }
+.nutrition-day-switch .data-button { min-width: 0; padding-inline: var(--space-2); }
 .nutrition-energy { border-radius: 11px; background: var(--canvas); padding: var(--atlas-space); text-align: center; }
 .nutrition-energy > strong { font-size: clamp(34px, 6vw, 52px); font-weight: 800; line-height: 1.05; color: var(--accent); font-variant-numeric: tabular-nums; }
 .nutrition-energy > strong.nutrition-unavailable { font-size: 23px; }
@@ -67,7 +89,9 @@
 @media (width < 380px) {
   .nutrition-compact-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (width < 380px) {
-  .nutrition-macros div { font-size: 12px; } }
+  .nutrition-macros div { font-size: 12px; }
+  .nutrition-day-context dt, .nutrition-day-switch .data-button { font-size: 11px; }
+}
 .nutrition-bar[data-status='completed'] .nutrition-bar-fill { box-shadow: inset 0 3px 0 var(--atlas-done); }
 .nutrition-bar[data-status='active'] .nutrition-bar-fill { box-shadow: inset 0 3px 0 var(--atlas-active); }
 @media (width < 475px) {
@@ -138,7 +162,26 @@
   display: grid;
   gap: var(--space-8);
 }
-.water-portions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.water-portions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.intake-water .water-glass { border: 0; cursor: pointer; }
+.intake-water .water-glass:disabled { cursor: default; }
+.intake-water .water-glass:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.water-day-records { display: grid; gap: var(--space-8); padding-block-end: var(--space-8); }
+.water-entries-list { display: grid; gap: var(--space-8); }
+.water-entries-list .log-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  background: var(--tile);
+}
+.water-entries-list .log-row strong { text-align: center; overflow-wrap: anywhere; }
+.water-entries-list .log-row .data-actions { flex-wrap: nowrap; gap: var(--space-4); }
+.water-entries-list .log-row .data-button { padding-inline: var(--space-4); font-size: var(--text-caption); }
+.exercise-dialog:has(> .water-quantity-form) { width: min(288px, calc(100% - 2 * var(--space-16))); }
+.water-quantity-form { display: grid; gap: var(--space-8); }
+.water-quantity-form input { text-align: center; font-variant-numeric: tabular-nums; }
 .water-correction { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); }
 .water-correction .water-undo { min-width: var(--control-height); font-size: var(--text-panel); }
 .water-portions .data-button, .water-correction .data-button,
