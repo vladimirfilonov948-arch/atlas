@@ -8,7 +8,6 @@ import { atlasRepository } from '../../data/repository'
 import { activeCycle, cycleTrajectory, dailyWeights, defaultMetrics, movingWeight, orderedMeasurements, weightForecast, weightTrend } from '../../domain/measurements'
 import type { Measurement, MeasurementMetric } from '../../domain/measurements'
 import { dayNumber, dayString, formatDay, todayDate } from '../../domain/dates'
-import { cycleTypes } from '../../domain/training'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { PageHeading } from '../../components/ui'
 import { useUnsavedChanges } from '../useUnsavedChanges'
@@ -230,7 +229,7 @@ export function MeasurementsPage() {
   function close() { setAdding(undefined); setEditing(undefined); if (search.has('record')) setSearch({}, { replace: true }) }
 
   return <>
-    <PageHeading title="Замеры" description={cycle ? cycle.name + ' · ' + cycleTypes[cycle.type] : 'Масса тела и обхваты'} action={layout.action} />
+    <PageHeading title="Замеры" description={cycle ? '' : 'Масса тела и обхваты'} action={layout.action} />
     {error && <p className="storage-error" role="alert">{error}</p>}
     {notice && <p className="data-feedback" role="status">{notice}</p>}
     <PersonalizedCards layout={layout} cards={[

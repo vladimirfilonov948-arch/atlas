@@ -20,15 +20,14 @@ export function waterLabel(result: NutritionResult) {
   return formatNutrition.format(result.water.base) + ' л' + (result.water.extra ? ' + ' + formatNutrition.format(result.water.extra) + ' л' : '')
 }
 
-export function NutritionSummary({ date, home = false }: { date?: string; home?: boolean }) {
+export function NutritionSummary() {
   const size = useCardSize()
   const { data, today } = useNutrition()
   if (!data) return null
-  const day = date ?? today
-  const result = calculateNutrition({ ...data, today }, day)
+  const result = calculateNutrition({ ...data, today }, today)
   if ('problem' in result || !result.day.macros || result.day.calories === undefined) {
-    return home ? <PanelEmpty description="Настрой профиль или задай ориентир по калориям, чтобы увидеть расчёт."
-      to="/nutrition" action="Открыть питание" /> : null
+    return <PanelEmpty description="Настрой профиль или задай ориентир по калориям, чтобы увидеть расчёт."
+      to="/nutrition" action="Открыть питание" />
   }
   const { calories, macros, cycle } = result.day
   const description = [
@@ -36,24 +35,24 @@ export function NutritionSummary({ date, home = false }: { date?: string; home?:
     typeLabel(result.dayIsTraining),
     result.past ? 'Ретроспективная оценка' : undefined,
   ].filter(Boolean).join(' · ')
-  return <section className={home ? 'surface atlas-panel nutrition-compact' : 'nutrition-calendar'} aria-label={home ? 'Питание на сегодня' : 'Питание на выбранный день'}>
-    <h2 className="atlas-kicker">{home ? 'Питание на сегодня' : 'Питание на этот день'}</h2>
+  return <section className="surface atlas-panel nutrition-compact" aria-label="Питание на сегодня">
+    <h2 className="atlas-kicker">Питание на сегодня</h2>
     <header className="nutrition-compact-heading atlas-balanced-heading">
       <div><strong>{formatNutrition.format(calories)} ккал</strong>{size !== 'S' && <p className="data-description">{description}</p>}</div>
       <Utensils size={19} aria-hidden="true" />
     </header>
-    {size !== 'S' && <>{home ? <dl className="nutrition-compact-metrics">
+    {size !== 'S' && <><dl className="nutrition-compact-metrics">
       {macrosList.map(([key, label]) => <div key={key} data-macro={key}><dt>{label}</dt><dd>{formatNutrition.format(macros[key])} г</dd></div>)}
       <div data-macro="water"><dt>Вода</dt><dd>{waterLabel(result)}</dd></div>
-    </dl> : <p className="data-description">Б {formatNutrition.format(macros.protein)} г · Ж {formatNutrition.format(macros.fat)} г · У {formatNutrition.format(macros.carbs)} г</p>}
-    {home && <p className="data-description">{result.dayIsTraining ? 'Базовый ориентир по воде и восполнение потерь при нагрузке.' : 'Вода из пищи и напитков входит в ориентир.'}</p>}
+    </dl>
+    <p className="data-description">{result.dayIsTraining ? 'Базовый ориентир по воде и восполнение потерь при нагрузке.' : 'Вода из пищи и напитков входит в ориентир.'}</p>
     {size === 'L' && <dl className="atlas-cycle-weights">
       <div><dt>Средняя цель этапа</dt><dd>{formatNutrition.format(result.day.average)} ккал</dd></div>
       <div><dt>Поддержание</dt><dd>{formatNutrition.format(result.energy.maintenance)} ккал</dd></div>
     </dl>}
-    {home && <Link className="return-link nutrition-more" to="/nutrition">
+    <Link className="return-link nutrition-more" to="/nutrition">
       Подробнее о расчёте питания <ArrowUpRight size={13} aria-hidden="true" />
-    </Link>}</>}
+    </Link></>}
   </section>
 }
 

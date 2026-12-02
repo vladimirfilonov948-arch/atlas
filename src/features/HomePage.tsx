@@ -59,7 +59,7 @@ export function HomePage() {
     </section>,
     starter: <PanelEmpty description="Подбери программу и расписание под свои цели." to="/start" action="Открыть мастер настройки" />,
     today: null,
-    nutrition: <NutritionSummary home />,
+    nutrition: <NutritionSummary />,
     intake: <IntakePanel date={today} today={today} training={training} home="calories" target={energy} macros={targetResult && !('problem' in targetResult) ? targetResult.day.macros : undefined} />,
     water: <IntakePanel date={today} today={today} training={training} home="water" />,
     recovery: <IntakePanel date={today} today={today} training={training} home="recovery" duration={[...doneToday, ...(active && workoutDate(active) === today ? [active] : [])]

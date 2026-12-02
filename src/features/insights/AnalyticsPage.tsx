@@ -180,7 +180,7 @@ export function AnalyticsPage() {
     { label: 'Личных рекордов', value: stats.records.length, hint: 'По сопоставимым результатам', icon: Trophy },
   ]
   return <>
-    <PageHeading title="Аналитика" description={cycle ? cycle.name + ' · Тренировочный цикл' : 'Тренировки и прогресс'} action={layout.action} />
+    <PageHeading title="Аналитика" description={cycle ? '' : 'Тренировки и прогресс'} action={layout.action} />
     {error && <p className="storage-error" role="alert">{error}</p>}
     <div className="insight-filters atlas-fields">
       <Field label="Период аналитики"><Choices options={periods} value={period} onChange={(event) => setPeriod(event.target.value as keyof typeof periods)} /></Field>
@@ -261,9 +261,12 @@ export function AnalyticsPage() {
                 row.base === undefined ? [] : [{ date: row.date, value: row.base }]) }] : []),
             ]} />
           </> : <p className="data-description analytics-strength-empty">Для графика нужно ещё одно сопоставимое занятие.</p>}
-          <ExerciseResultSettings key={selected} name={top.exercise.name} exerciseId={top.exercise.exerciseId} onEditState={reportLibraryEdit}>
-            <p>Последний результат · {formatDay(top.date)} · {fmt.format(top.score)} {unit}</p>
-            <p>{top.sets.length} подх. · {top.seconds === undefined ? `${top.reps} повт.` : `${fmt.format(top.seconds)} с`}</p>
+          <ExerciseResultSettings key={selected} name={top.exercise.name} exerciseId={top.exercise.exerciseId} onEditState={reportLibraryEdit} compact>
+            <p className="exercise-result-date">Последнее занятие · <time dateTime={top.date}>{formatDay(top.date)}</time></p>
+            <dl className="exercise-result-metrics">
+              <div><dt>Фактический результат</dt><dd>{fmt.format(top.score)} {unit}</dd></div>
+              <div><dt>Объём</dt><dd>{top.sets.length} подх. · {top.seconds === undefined ? `${top.reps} повт.` : `${fmt.format(top.seconds)} с`}</dd></div>
+            </dl>
             {previous && <p>{signedNumber.format(delta)} {graphUnit} к сопоставимому занятию</p>}
             {top.exercise.base.kind === 'assisted' && <p>Меньший противовес означает меньшую помощь.</p>}
             {!previous && performance?.comparable && <p>Факт {performance.actual} · план {performance.plan} {performance.timed ? 'с' : 'повт.'}</p>}

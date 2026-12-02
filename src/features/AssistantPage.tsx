@@ -106,7 +106,7 @@ export function AssistantPage() {
         </div>
         {index === 0 && !history.length && <p className="data-description">У вас не было тренировок раньше</p>}
         {previous ? <SessionDayResult session={previous} /> : active && !next ? <><h2>{active.name}</h2><p>{active.flow ? phases[active.flow.phase] : "Тренировка"} · {progress?.progress}%</p><progress className="guide-progress" max={100} value={progress?.progress}/><Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link><Link className="data-button" to={sessionPath(active.id) + '?mode=advanced'}>Изменить активную тренировку</Link></> :
-          <>{!next && !current && <p>Сегодня день отдыха.</p>}{plan ? <>{(next || plan.date !== today) && <p>{formatDay(plan.date)}</p>}<PlannedCard assistant readOnly={!!active} key={plan.id} plan={plan} exercises={data.exercises}
+          <>{plan ? <><PlannedCard assistant showAssistantDate={next || plan.date !== today} readOnly={!!active} key={plan.id} plan={plan} exercises={data.exercises}
             template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
             positionNotice={positionNotice} onEdit={() => openPlan()} onEditStage={openPlan} onEditPosition={(key) => {
               if (!editing) {
@@ -119,7 +119,11 @@ export function AssistantPage() {
             }} />
             {planNotice && <p className="data-feedback" role="status">{planNotice}</p>}
             {planForm}</> :
-            <p>Ближайшее занятие пока не запланировано. <Link to="/calendar">Открыть календарь</Link></p>}</>}
+            <div className="assistant-no-plan">
+              {!next && !current && <p>Сегодня день отдыха.</p>}
+              <p>Ближайшее занятие пока не запланировано.</p>
+              <Link className="data-button" to="/calendar">Открыть календарь</Link>
+            </div>}</>}
       </section><aside className="assistant-aside"><PersonalizedCards layout={layout} columns={false} cards={[
         {id: 'cycle', title: 'Текущий цикл', optional: true, content: cycle ? <header className="starter-inset"><strong>{cycle.name}</strong>{week && <><p>Неделя {week.number} из {weeks?.length} · {weekTypes[week.type]}</p>
           <progress className="guide-progress" value={week.number} max={weeks?.length} /></>}</header> : null},
