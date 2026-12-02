@@ -91,4 +91,14 @@ test('применяет индивидуальный метод и сохран
   await row.getByRole('button',{name:'Редактировать'}).click()
   await edit.getByText('Метод тренировки · Сила',{exact:true}).click()
   await expect(edit.getByLabel('Темп повторения')).toHaveValue('3–1–2–0')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await expect(edit.locator('.tempo-controls strong')).toHaveText(['3 с', '1 с', '2 с', '0 с'])
+  const labelCenters = await edit.locator('.tempo-controls small').evaluateAll(labels => labels.map(label => {
+    const range = document.createRange()
+    range.selectNodeContents(label)
+    const { top, bottom } = range.getBoundingClientRect()
+    return (top + bottom) / 2
+  }))
+  expect(labelCenters).toHaveLength(4)
+  expect(Math.max(...labelCenters) - Math.min(...labelCenters)).toBeLessThanOrEqual(1)
 })

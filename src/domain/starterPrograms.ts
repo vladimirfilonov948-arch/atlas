@@ -249,7 +249,8 @@ export function buildStarterPlan(id: ProgramId, answers: StartAnswers, today: st
   const schedule = parseSchedule({ first: today, templates: templates.map(({ id }) => id),
     mode, weekdays: answers.weekdays })
   const factors = { ...defaultFactors, heavy: { weightFactor: 1, setFactor: 1, rir: 3 } }
-  const cycle = parseCycle({ weekMode: 'start', id: `starter:${id}:cycle`, name: `${prepared.name} · старт`, start: today,
+  const cycleName = id === 'prometheus' ? prepared.name : `${prepared.name} · старт`
+  const cycle = parseCycle({ weekMode: 'start', id: `starter:${id}:cycle`, name: cycleName, start: today,
     end: dayString(dayNumber(today) + answers.weeks * 7 - 1), type, startWeight, targetWeight: target,
     activity: answers.activity ?? profile?.activity, frequency: answers.frequency, sequence: ['heavy', 'heavy', 'heavy', 'light'], factors, notes: '', schedule, overrides: {} })
   const planned = generateSchedule(cycle, schedule, today, templates)

@@ -43,7 +43,7 @@ it('формирует восемь недель, непрерывное чер�
   const result = buildStarterPlan('prometheus', base, start)
   expect(result.profile).toMatchObject({ name: '', age: 25, weight: 75 })
   expect(result.intake).toMatchObject({ energy: { maintenance: expect.any(Number) }, day: { macros: { protein: expect.any(Number) } }, water: { base: expect.any(Number) } })
-  expect(result.cycle).toMatchObject({ type: 'maintain', end: '2027-01-24' })
+  expect(result.cycle).toMatchObject({ id: 'starter:prometheus:cycle', name: 'Прометей', type: 'maintain', end: '2027-01-24' })
   expect(result.planned).toHaveLength(24)
   expect(result.planned.slice(0, 5).map(({ date, templateId }) => [date, templateId])).toEqual([
     ['2026-11-30','starter:prometheus:1'],['2026-12-02','starter:prometheus:2'],['2026-12-04','starter:prometheus:3'],

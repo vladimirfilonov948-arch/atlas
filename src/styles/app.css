@@ -997,6 +997,7 @@
 .insight-chart[data-compact='true'] { margin-block: 6px; }
 .insight-form, .insight-metric-settings { margin-top: 7px; }
 .insight-form legend { font-weight: 800; font-size: 13px; margin-bottom: 6px; }
+.insight-form > .atlas-split-actions { margin-block-start: var(--space-8); }
 .insight-body-list { display: grid; gap: 9px; }
 .insight-body-list > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 7px; font-size: 13px; }
 .insight-body-list dd { margin: 0; font-weight: 800; }

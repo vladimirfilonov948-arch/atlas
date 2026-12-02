@@ -39,9 +39,13 @@
   overflow-wrap: anywhere;
 }
 .assistant-metrics b { font-size: var(--text-section); font-variant-numeric: tabular-nums; }
-.assistant-quick-actions { display: grid; gap: var(--space-8); }
+.assistant-quick-actions { display: grid; gap: var(--space-8); padding-block-end: var(--space-8); }
 .assistant-quick-actions .data-button { justify-content: center; text-align: center; }
 .assistant-day .atlas-workout-heading>div:not(.atlas-date-tile){flex:1;min-width:0}
+.assistant-next-heading.atlas-balanced-heading { --heading-edge: 0px; }
+.assistant-next-heading.atlas-balanced-heading:has(> .atlas-card-menu) { --heading-edge: var(--control-height); }
+.assistant-no-plan { display: grid; justify-items: center; gap: var(--space-4); text-align: center; }
+.assistant-no-plan > .data-button { margin-block-start: var(--space-4); }
 .assistant-day>.data-actions{display:flex;background:var(--tile);border-radius:10px;padding:4px;margin:0}
 .assistant-day>.data-actions button{flex:1;justify-content:center;text-align:center;padding-inline:4px;min-width:0;font-size:clamp(.72rem,3vw,.9rem)}.assistant-day .atlas-workout-card{border:0;padding:0;background:transparent}
 .assistant-aside .atlas-unplanned{width:100%;justify-content:center}.assistant-day h3{font-size:24px}

@@ -105,7 +105,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
   return <div className={compact ? 'prescription-compact' : 'atlas-fields'}>
     {kind === value?.kind && value.warmupGoals && (kind === 'bodyweight' || unchanged) &&
       <input type="hidden" name="warmupGoals" value={JSON.stringify(value.warmupGoals)} />}
-    {!timed && <details className="prescription-advanced"><summary>Метод тренировки{method && ' · ' + methodNames[method]}</summary>
+    {!timed && <details className="prescription-advanced atlas-centered-disclosure"><summary><span>Метод тренировки{method && ' · ' + methodNames[method]}</span></summary>
       <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
         onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>
       {method && <><p>{methods[method].reps} повт. · {methods[method].sets} подх. · отдых {methods[method].rest} · RIR {methods[method].rir}</p>
@@ -125,10 +125,11 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
         const value=values[i]!
         const adjust=(delta:number)=>{values[i]=String(Math.max(0,Math.min(30,(Number(value)||0)+delta)));setTempo(values.join('–'))}
         return <div key={label}><small>{label}</small><button type="button" className="data-button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>
-          <strong>{value}</strong><button className="data-button" type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button></div>
+          <strong>{value.toUpperCase() === 'X' ? <>
+            <span className="tempo-fast" aria-hidden="true">X</span><span className="sr-only">Быстрый контролируемый подъём</span>
+          </> : `${value} с`}</strong><button className="data-button" type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button></div>
       })}</div>
       {previewSeconds !== undefined && <p>{tempo.toUpperCase().includes("X") ? "Оценка" : "По плану"}: {previewSeconds} с/повт. · 10 повторений за {previewSeconds*10} с</p>}
-      <small>Опускание · пауза · подъём · пауза. X означает быстрый контролируемый подъём. Для X длительность повторения задаётся приблизительно.</small>
     </details>}
     <div className={compact ? 'atlas-fields' : 'prescription-basic'}>
       {fixed ? <>

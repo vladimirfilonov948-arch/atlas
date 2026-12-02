@@ -4,7 +4,6 @@ import { PeriodPanel } from '../wellness/PeriodPanel'
 import { useWellness } from '../wellness/useWellness'
 import { periodOn } from '../../domain/wellness'
 import { ScenarioLibrary } from '../library/ScenarioLibrary'
-import { NutritionSummary } from '../nutrition/NutritionSummary'
 import { Link, useSearchParams } from 'react-router-dom'
 import { workoutDate } from '../../domain/sessions'
 import { nextPlanned, plannedStatuses } from '../../domain/schedule'
@@ -391,7 +390,10 @@ export function CalendarPage() {
           </section>}
 
           </div> },
-            { id: 'nutrition', title: 'Питание на этот день', optional: true, content: <NutritionSummary date={day} /> },
+            { id: 'nutrition', title: 'Питание на этот день', optional: true, content:
+              <section className="calendar-nutrition" aria-label="Питание на выбранный день">
+                <Link className="data-button" to={`/nutrition?date=${day}`}>Открыть питание на выбранный день</Link>
+              </section> },
             { id: 'period', title: 'Менструальный цикл', optional: true, content: wellness?.settings.periods ?
               <PeriodPanel data={wellness} today={today} date={day} sessions={schedule?.sessions ?? []} /> : null },
             { id: 'week', title: 'Параметры тренировочной недели', content: chosenWeek ? <details className="atlas-calendar-settings atlas-calendar-week">

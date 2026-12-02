@@ -339,8 +339,9 @@ function PreviewContents({ session, positionKeys, onEditPosition, positionNotice
   </div>
 }
 
-export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStage, positionNotice, onChanged, compact = false, assistant = false, readOnly = false, exercises = [], cycle, onMoved }: {
+export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStage, positionNotice, onChanged, compact = false, assistant = false, showAssistantDate = false, readOnly = false, exercises = [], cycle, onMoved }: {
   onEditStage?: (request: PlanStageRequest) => void; positionNotice?: PositionNotice | undefined
+  showAssistantDate?: boolean
   plan: Planned; template: WorkoutTemplate | undefined; onEdit?: () => void; onEditPosition?: (key: string) => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; readOnly?: boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
 }) {
   const [action, setAction] = useState<'skipped' | 'cancelled' | 'delete'>()
@@ -370,9 +371,11 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
   const week = cycle && weekOnDate(cycle, plan.date)
   const month = compactDate.format(dayNumber(plan.date) * 86400000).replace(/^\d+\s*/, '')
   return <article className="atlas-workout-card">
-    <header className="atlas-workout-heading">
+    <header className={showAssistantDate ? 'atlas-workout-heading atlas-balanced-heading assistant-next-heading' : 'atlas-workout-heading'}>
       {compact && <div className="atlas-date-tile" aria-label={formatDay(plan.date)}><strong>{Number(plan.date.slice(-2))}</strong><small>{month}</small></div>}
-      <div><h3>{template?.name ?? 'Тренировка'}</h3>
+      <div>
+        {showAssistantDate && <p className="data-description">Следующая тренировка · <time dateTime={plan.date}>{formatDay(plan.date)}</time></p>}
+        <h3>{template?.name ?? 'Тренировка'}</h3>
         {info && (week || !assistant) && <p className="data-description">{[week && weekTypes[week.type] + ' неделя', (!assistant && info.time)].filter(Boolean).join(' · ')}</p>}
         {!assistant && info && <p className="data-description">{info.items} упр. · {info.workSets} раб. подх.</p>}
         <p className="atlas-status" data-status={plan.status}>{plannedStatuses[plan.status]}</p>
@@ -402,7 +405,7 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
       <div><span>Подходы</span><b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></div>
       <div><span>Время</span><b>{info?.time ?? 'Уточняется'}</b></div>
     </div>}
-    {assistant && info && <p className="data-description">{info.stages.map(s => phases[s]).join(' · ')}</p>}
+    {assistant && info && <p className="data-description atlas-center">{info.stages.map(s => phases[s]).join(' · ')}</p>}
     {plan.status === 'planned' && <>
       {!readOnly && !onChanged && <div className="atlas-split-actions">
         <button className="data-button" type="button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>

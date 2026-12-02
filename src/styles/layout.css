@@ -53,7 +53,7 @@ details[open]:not(.atlas-card-menu) > summary::after { transform: rotate(225deg)
 details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 
 /* Information headings and compact readouts use the card's content axis. */
-:where(.atlas-panel, .data-panel, .workout-card, .workout-editor, .nutrition-calendar) > h2,
+:where(.atlas-panel, .data-panel, .workout-card, .workout-editor) > h2,
 :where(.atlas-cycle, .assistant-aside .widget-content > .surface, .nutrition-week) > :is(h2, small, .atlas-kicker, .data-description),
 .assistant-day > :is(h2, p),
 .assistant-aside .starter-inset,
@@ -132,12 +132,19 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.atlas-calendar > .month-header, .atlas-cycle-column > .month-header, .session-rest > .session-line {
+.atlas-calendar > .month-header, .session-rest > .session-line {
   display: grid;
   justify-items: center;
   gap: var(--space-8);
   text-align: center;
 }
+.atlas-cycle-column > .month-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  text-align: start;
+}
+.calendar-nutrition > .data-button { width: 100%; justify-content: center; text-align: center; white-space: normal; }
 .session-rest > .data-actions { justify-content: center; }
 
 .home-training-stack { margin-block-end: var(--space-8); }

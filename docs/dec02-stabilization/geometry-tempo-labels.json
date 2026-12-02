@@ -1,0 +1,154 @@
+[
+  {
+    "phase": "before",
+    "width": 320,
+    "theme": "dark",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -0.5,
+      -0.5,
+      -9.5,
+      -0.5
+    ],
+    "labelSpread": 9,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "after",
+    "width": 320,
+    "theme": "dark",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -0.5,
+      -0.5,
+      -0.5,
+      -0.5
+    ],
+    "labelSpread": 0,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "before",
+    "width": 320,
+    "theme": "light",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -0.5,
+      -0.5,
+      -9.5,
+      -0.5
+    ],
+    "labelSpread": 9,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "after",
+    "width": 320,
+    "theme": "light",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -0.5,
+      -0.5,
+      -0.5,
+      -0.5
+    ],
+    "labelSpread": 0,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "before",
+    "width": 390,
+    "theme": "dark",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -9.5,
+      -9.5,
+      -9.5,
+      -0.5
+    ],
+    "labelSpread": 9,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "after",
+    "width": 390,
+    "theme": "dark",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -0.5,
+      -0.5,
+      -0.5,
+      -0.5
+    ],
+    "labelSpread": 0,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "before",
+    "width": 1440,
+    "theme": "light",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -9.5,
+      -9.5,
+      -9.5,
+      -0.5
+    ],
+    "labelSpread": 9,
+    "overflow": 0,
+    "target": 44
+  },
+  {
+    "phase": "after",
+    "width": 1440,
+    "theme": "light",
+    "offsets": [
+      0,
+      0,
+      0
+    ],
+    "labelOffsets": [
+      -0.5,
+      -0.5,
+      -0.5,
+      -0.5
+    ],
+    "labelSpread": 0,
+    "overflow": 0,
+    "target": 44
+  }
+]
