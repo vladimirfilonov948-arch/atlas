@@ -93,6 +93,12 @@
   text-align: center;
 }
 .prescription-options select { text-align-last: center; }
+.prescription-options > :has([name="warmupSets"], [name="warmupSetSeconds"]) {
+  background: var(--warmup-surface);
+}
+.prescription-options > :has([name="warmupSets"], [name="warmupSetSeconds"]) :is(span, label) {
+  color: var(--warmup-ink);
+}
 .workout-stage .workout-add { justify-self: start; }
 @media (max-width: 600px) {
   .exercise-picker { inset: auto 0 0; width: 100%; max-width: 100%; max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top))); margin: 0; border-radius: 16px 16px 0 0; } }
@@ -300,6 +306,17 @@ button.plan-position-tile { color: var(--accent); }
   font-variant-numeric: tabular-nums;
 }
 .plan-position-metrics small { color: var(--muted); font-size: 11px; }
+.plan-position-metrics > [data-kind="warmup"] {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  color: var(--warmup-ink);
+  background: var(--warmup-surface);
+}
+.plan-position-metrics > [data-kind="warmup"] small { color: inherit; }
 @media (width < 768px) {
   .exercise-dialog.plan-dialog { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
 }

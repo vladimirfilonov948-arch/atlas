@@ -1,6 +1,6 @@
 import { parsePolicy, progressionKey } from './progression'
 import type { ProgressionChange, ProgressionLoad, ProgressionRecord, ProgressionState, Recommendation } from './progression'
-import { weightBases, weightUnits } from './workouts'
+import { parseWarmupGoals, weightBases, weightUnits } from './workouts'
 import { number, option, record, string } from './validation'
 
 const kinds = { increase: 1, reps: 1, hold: 1, warning: 1, insufficient: 1, manual: 1 }
@@ -29,6 +29,7 @@ export function parseProgressionLoad(value: unknown): ProgressionLoad {
     ...(row.seconds !== undefined ? { seconds: number(row.seconds, 'Длительность', 1, 3600, true) } : {}),
     ...(row.reps !== undefined ? { reps: reps(row.reps) } : {}),
     ...(row.workSets !== undefined ? { workSets: number(row.workSets, 'Рабочие подходы', 1, 50, true) } : {}),
+    ...(row.warmupGoals !== undefined ? { warmupGoals: parseWarmupGoals(row.warmupGoals) } : {}),
   }
 }
 

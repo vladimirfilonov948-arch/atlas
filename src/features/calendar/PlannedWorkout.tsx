@@ -21,7 +21,7 @@ import { Choices, Field, errorMessage } from '../formFields'
 import { actualLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
-import { ExercisePlanMatrix, planMetrics, prescriptionMetrics } from '../workouts/ExercisePlanMatrix'
+import { ExercisePlanMatrix, prescriptionMetrics, sessionPlanMetrics } from '../workouts/ExercisePlanMatrix'
 import { PlannedPositionEditor } from '../workouts/PlannedPositionEditor'
 import { PrescriptionFields, readPrescription } from '../workouts/PrescriptionFields'
 import { CardioFields, ChecklistFields, readStages } from '../workouts/WorkoutStagesFields'
@@ -326,8 +326,7 @@ function PreviewContents({ session, positionKeys, onEditPosition, positionNotice
       `Разминка · ${item.name}${item.kind === 'check' ? '' : ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}`))}
     {session.exercises.map((exercise, index) => {
       const key = positionKeys?.[index]
-      const work = exercise.sets.filter((set) => set.kind === 'work')
-      const metrics = planMetrics(exercise.adjusted, work.map(({ target }) => target))
+      const metrics = sessionPlanMetrics(exercise)
       return <div className="plan-position" key={exercise.id}>
         {key && positionNotice === key && <p className="data-feedback" role="status">Параметры упражнения сохранены.</p>}
         <ExercisePlanMatrix name={exercise.name} metrics={metrics}

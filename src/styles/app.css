@@ -697,6 +697,69 @@
   --atlas-active: #f3cc90;
   --atlas-plan: #f0c4d2;
 }
+:root {
+  --warmup-ink: var(--atlas-active);
+  --warmup-surface: color-mix(in srgb, var(--warmup-ink) 12%, var(--panel));
+}
+.warmup-mark {
+  padding-inline: var(--space-2);
+  border-radius: var(--control-radius);
+  color: var(--warmup-ink);
+  background: var(--warmup-surface);
+  font-variant-numeric: tabular-nums;
+}
+.session-set[data-kind="warmup"] { background: var(--warmup-surface); }
+.session-set[data-kind="warmup"] h3 { color: var(--warmup-ink); }
+.warmup-details {
+  min-width: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  background: var(--warmup-surface);
+}
+.warmup-details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control-height);
+  color: var(--warmup-ink);
+  font-weight: 750;
+  cursor: pointer;
+}
+.warmup-details-heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-8);
+  line-height: 20px;
+}
+.warmup-details-heading small { font-size: var(--text-caption); line-height: inherit; }
+.warmup-details ol {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.warmup-details li {
+  display: grid;
+  grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 40px;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--control-radius);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.warmup-details li > span,
+.warmup-details li[data-change] strong { color: var(--warmup-ink); }
+.warmup-details li > span,
+.warmup-details li > small { font-size: var(--text-caption); }
+.warmup-details li > strong { text-align: center; font-size: var(--text-body); }
+.warmup-details li > small { text-align: end; color: var(--muted); }
 .atlas-panel h2, .atlas-next h2, .atlas-cycle-name {
   color: var(--ink);
   font-size: var(--text-panel);

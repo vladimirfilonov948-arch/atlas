@@ -318,6 +318,11 @@ export function WorkoutsPage() {
                     onClick={() => setLibraryExercise(exercise)}>{exercise.name}</button></h2>
                   <p className="data-description">{exercise.primaryMuscles.map((id) => muscles[id]).join(', ')}</p>
                   <p className="data-description">{prescriptionLabel(exercise.prescription)}</p>
+                  {exercise.prescription.warmupSets > 0 && <p className="data-description">
+                    <span className="warmup-mark">Разминка · {exercise.prescription.warmupSets} подх.
+                      {exercise.prescription.warmupSetSeconds && ` по ${exercise.prescription.warmupSetSeconds} с`}
+                    </span>
+                  </p>}
                   <details className="workout-disclosure">
                     <summary>Параметры упражнения</summary>
                     {exercise.secondaryMuscles.length > 0 && (

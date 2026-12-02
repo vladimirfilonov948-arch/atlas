@@ -168,7 +168,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   function confirmSet(exercise: SessionExercise, set: SessionSet) {
     try {
-      const weight = set.draft.weight || (set.status === 'pending' && set.kind === 'work' ? String(set.target.weight ?? '') : '')
+      const weight = set.draft.weight || (set.status === 'pending' ? String(set.target.weight ?? '') : '')
       const actual = confirmActual(exercise.adjusted, { ...set.draft, weight })
       const at = Date.now()
       change((latest) => {

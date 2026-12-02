@@ -8,7 +8,7 @@ import type {
   ProgressionChange, ProgressionLoad, ProgressionPolicy, ProgressionRecord, ProgressionState,
 } from '../domain/progression'
 import type { SessionExercise, WorkoutSession } from '../domain/sessions'
-import type { WorkoutItem, WorkoutTemplate } from '../domain/workouts'
+import type { Prescription, WorkoutItem, WorkoutTemplate } from '../domain/workouts'
 import type { AtlasDatabase } from './database'
 import { AtlasDataError } from './model'
 
@@ -16,6 +16,11 @@ export interface ProgressionDecision {
   id: string
   action: 'accept' | 'reject'
   override?: ProgressionLoad
+}
+
+function sameWarmup(a: Prescription, b: Prescription) {
+  return a.warmupSets === b.warmupSets && a.warmupSetSeconds === b.warmupSetSeconds &&
+    JSON.stringify(a.warmupGoals) === JSON.stringify(b.warmupGoals)
 }
 
 export class ProgressionStore {
@@ -46,13 +51,15 @@ export class ProgressionStore {
         if (JSON.stringify(oldLoad) !== JSON.stringify(newLoad)) {
           await this.addHistory(next ?? previous, after, oldLoad, newLoad, 'Изменение в редакторе шаблона.', 'manual')
         }
+      } else if (!sameWarmup(before.prescription, after.prescription)) {
+        await this.markPosition(previous.id, before.id, true)
       }
     }
   }
 
-  private markPosition(templateId: string, positionId: string) {
+  private markPosition(templateId: string, positionId: string, warmupOnly = false) {
     return this.db.progressionRecords.where('[templateId+positionId]').equals([templateId, positionId])
-      .filter((row) => row.status === 'pending' || row.status === 'review')
+      .filter((row) => (row.status === 'pending' || row.status === 'review') && (!warmupOnly || !!row.recommendation.proposed.warmupGoals))
       .modify({ status: 'review', needsReview: true })
   }
 
@@ -80,7 +87,9 @@ export class ProgressionStore {
   async recordExerciseTransfer(session: WorkoutSession, exercise: SessionExercise, template: WorkoutTemplate,
     item: WorkoutItem, reps: number[] | undefined, scope: 'next' | 'program') {
     if (scope === 'program') await this.setState(template.id, item, defaultPolicy, reps)
-    await this.addHistory(template, item, baseLoad(exercise.base), { ...baseLoad(item.prescription, reps), ...(item.prescription.workSets !== exercise.base.workSets ? { workSets: item.prescription.workSets } : {}) },
+    await this.addHistory(template, item, baseLoad(exercise.base), { ...baseLoad(item.prescription, reps),
+      ...(item.prescription.workSets !== exercise.base.workSets ? { workSets: item.prescription.workSets } : {}),
+      ...(item.prescription.warmupGoals ? { warmupGoals: item.prescription.warmupGoals } : {}) },
       scope === 'next' ? 'Цель перенесена в следующее занятие.' : 'Упражнение с целью добавлено в программу.',
       'recommendation', session.id)
   }
@@ -88,13 +97,14 @@ export class ProgressionStore {
   private makeRecord(session: WorkoutSession, exercise: SessionExercise): ProgressionRecord | undefined {
     if (session.endedAt === null || !exercise.origin) return
     const { positionId, generation } = exercise.origin
+    const { recommendation, evidence } = forecastProgression(session, exercise)
     return {
       id: progressionKey(session.id, exercise.id), templateId: session.templateId, positionId,
       exerciseId: exercise.exerciseId, exerciseName: exercise.name, templateName: session.name,
       sourceId: session.id, sourceExerciseId: exercise.id, sourceEndedAt: session.endedAt, sourceStartedAt: session.startedAt,
-      evidence: progressionEvidence(exercise), basis: progressionBasis(exercise.base),
+      evidence: evidence.signature, basis: progressionBasis(exercise.base),
       ...(generation !== undefined ? { generation } : {}),
-      recommendation: completionRecommendation(session, exercise), status: 'pending', needsReview: false, sourceDeleted: false,
+      recommendation, status: 'pending', needsReview: false, sourceDeleted: false,
     }
   }
 
@@ -123,7 +133,8 @@ export class ProgressionStore {
     const records = await this.db.progressionRecords.where('sourceId').equals(after.id).toArray()
     for (const row of records) {
       const exercise = exercises.get(row.sourceExerciseId)
-      if (workoutDate(before) === workoutDate(after) && exercise && progressionEvidence(exercise) === row.evidence) continue
+      if (workoutDate(before) === workoutDate(after) && exercise &&
+        progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals) === row.evidence) continue
       await this.db.progressionRecords.update(row.id, {
         needsReview: true, ...(row.status === 'pending' ? { status: 'review' } : {}),
       })
@@ -168,13 +179,16 @@ export class ProgressionStore {
           localGoal, transferable: !active && localGoal }
       }
       const { item, state } = await this.position(row.templateId, row.positionId)
-      const available = !row.sourceDeleted && this.matches(row, item, state)
+      const includeWarmup = !!row.recommendation.proposed.warmupGoals
+      const available = !row.sourceDeleted && this.matches(row, item, state) &&
+        (row.status !== 'pending' || !includeWarmup || !!item && sameWarmup(item.prescription, exercise.base))
       const recommendation = row.status === 'pending' && available && !row.needsReview &&
-        progressionEvidence(exercise) === row.evidence ? completionRecommendation(session, exercise) : row.recommendation
+        progressionEvidence(exercise, includeWarmup) === row.evidence ? completionRecommendation(session, exercise, includeWarmup) : row.recommendation
       return { exerciseId: exercise.id, recommendation, record: row, available, previous,
         target: item && item.exerciseId === exercise.exerciseId ? {
           ...baseLoad(item.prescription, state?.reps),
           ...(row.applied?.workSets !== undefined ? { workSets: item.prescription.workSets } : {}),
+          ...(item.prescription.warmupGoals ? { warmupGoals: item.prescription.warmupGoals } : {}),
         } : undefined }
     }))
   }
@@ -208,12 +222,14 @@ export class ProgressionStore {
       }
       const session = await this.db.sessions.get(row.recommendation.sourceSessionId)
       const exercise = session?.exercises.find((entry) => entry.id === row.sourceExerciseId)
+      const includeWarmup = !!row.recommendation.proposed.warmupGoals
       if (!session || session.endedAt === null || session.templateId !== row.templateId || !exercise ||
         exercise.exerciseId !== row.exerciseId || exercise.origin?.positionId !== row.positionId ||
-        progressionBasis(exercise.base) !== row.basis || progressionEvidence(exercise) !== row.evidence) {
+        progressionBasis(exercise.base) !== row.basis || (includeWarmup && !sameWarmup(item.prescription, exercise.base)) ||
+        progressionEvidence(exercise, includeWarmup) !== row.evidence) {
         throw new AtlasDataError('Исходный результат изменился. Пересмотрите рекомендацию.')
       }
-      const recommendation = completionRecommendation(session, exercise)
+      const recommendation = completionRecommendation(session, exercise, includeWarmup)
       if (!decision.override && recommendation.kind === 'hold') {
         await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: recommendation.current })
         continue
@@ -227,8 +243,9 @@ export class ProgressionStore {
       try {
         let load = recommendation.proposed
         if (decision.override) {
-          const { workSets: _manualCount, ...manual } = decision.override
-          load = { ...manual, ...(load.workSets === undefined ? {} : { workSets: load.workSets }) }
+          const { workSets: _manualCount, warmupGoals: _manualWarmup, ...manual } = decision.override
+          load = { ...manual, ...(load.workSets === undefined ? {} : { workSets: load.workSets }),
+            ...(load.warmupGoals ? { warmupGoals: load.warmupGoals } : {}) }
         }
         applied = applyLoad(item.prescription, load, policy)
       } catch (cause) {
@@ -240,6 +257,7 @@ export class ProgressionStore {
       const acceptedLoad = {
         ...baseLoad(applied.plan, applied.reps),
         ...(applied.plan.workSets !== item.prescription.workSets ? { workSets: applied.plan.workSets } : {}),
+        ...(applied.plan.warmupGoals ? { warmupGoals: applied.plan.warmupGoals } : {}),
       }
       await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: acceptedLoad, ...(automatic ? { auto: generation } : {}) })
       await this.markPosition(template.id, item.id)

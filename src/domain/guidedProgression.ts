@@ -1,8 +1,9 @@
 import { activeWorkWeight } from './sessionChanges'
 import { workoutDate } from './sessions'
 import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, progressionEvidence, revisedWorkSets, targetsEqual } from './progression'
-import type { Recommendation } from './progression'
+import type { ProgressionLoad, Recommendation } from './progression'
 import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
+import type { WarmupGoal } from './workouts'
 
 const sameWeight = (left: number | undefined, right: number | undefined) =>
   left === right || (left !== undefined && right !== undefined && Math.abs(left - right) <= 1e-8)
@@ -43,7 +44,36 @@ export function exercisePerformance(exercise: SessionExercise, required = exerci
     delta: actual - plan, percent: comparable && plan ? Math.round((actual - plan) / plan * 1000) / 10 : null }
 }
 
-export function forecastProgression(session: WorkoutSession, original: SessionExercise) {
+function nextWarmup(exercise: SessionExercise, workingGoal: ProgressionLoad): WarmupGoal[] | undefined {
+  const plan = exercise.adjusted
+  if (plan.kind === 'timed' || plan.kind === 'assisted' || plan.warmupSetSeconds !== undefined) return
+  const sets = exercise.sets.filter(({ kind }) => kind === 'warmup')
+  if (!sets.length || sets.length > 30) return
+  const goals: WarmupGoal[] = []
+  for (const { status, actual, target } of sets) {
+    if (status !== 'done' || !actual || actual.reps === undefined || actual.reps > 1000 ||
+      actual.pain || actual.technique === 'poor' || actual.technique === 'fair' ||
+      actual.reps < (target.goalReps ?? 1)) return
+    if (plan.kind === 'bodyweight') goals.push({ reps: actual.reps })
+    else {
+      if (actual.weight === undefined || actual.weight < (target.weight ?? 0)) return
+      goals.push({ reps: actual.reps, weight: actual.weight })
+    }
+  }
+  const last = goals[goals.length - 1]!
+  if (plan.kind === 'bodyweight') {
+    if (last.reps >= 1000) return
+    last.reps += 1
+  } else {
+    const weight = Number((last.weight! + plan.weightStep).toFixed(3))
+    const limit = Math.min(plan.baseWeight, workingGoal.weight ?? plan.baseWeight)
+    if (weight <= last.weight! || weight >= limit || goals.some(goal => goal.weight! >= limit)) return
+    last.weight = weight
+  }
+  return goals
+}
+
+export function forecastProgression(session: WorkoutSession, original: SessionExercise, includeWarmup = true) {
   const work = original.sets.filter(({ kind }) => kind === 'work')
   const completedWork = original.finishedEarly ? work.filter(({ status }) => status === 'done') : []
   const early = completedWork.length > 0 && completedWork.length <= 50 && completedWork.length < work.length &&
@@ -67,7 +97,6 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
   const policy = exercise.origin?.policy ?? defaultPolicy
   const partial = session.endedAt === null && completed < required
   const sourceNotice = linked ? '' : ' Ориентир для упражнения этого занятия. Перенос цели доступен в итогах тренировки.'
-  const evidence = { sessionId: session.id, revision: session.revision, signature: progressionEvidence(original) }
   const done = rows.filter(({ amount }) => amount !== undefined)
   const limited = done.some(({ actual }) => !actual?.technique || (!timed && actual.rir === undefined))
 
@@ -81,16 +110,18 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
     status: 'insufficient' | 'interim' | 'final' | 'limited' = kind === 'insufficient' ? 'insufficient' : kind === 'warning' ? 'limited' : partial ? 'interim' : 'final',
   ) {
     const transfersCount = workSets !== undefined && status !== 'limited' && status !== 'insufficient' && kind !== 'warning'
+    const warmupGoals = includeWarmup && status === 'final' && kind !== 'manual' ? nextWarmup(original, proposed) : undefined
     const recommendation: Recommendation = {
-      ...strict, kind: transfersCount && kind === 'hold' ? 'reps' : kind,
+      ...strict, kind: (transfersCount || warmupGoals) && kind === 'hold' ? 'reps' : kind,
       reason: (early ? `Досрочное завершение. Выполнено ${completedWork.length} из ${work.length} рабочих подходов. ` : '') +
         reason + (transfersCount ? ' Цель переносится только после подтверждения.' : '') +
         (linked || status === 'insufficient' || status === 'limited' ? '' : sourceNotice),
-      proposed: transfersCount ? { ...proposed, workSets } : proposed,
+      proposed: { ...proposed, ...(transfersCount ? { workSets } : {}), ...(warmupGoals ? { warmupGoals } : {}) },
       confidence: limited || partial || status === 'insufficient' || status === 'limited' ? 'предварительная' : 'подтверждённая',
     }
+    const evidence = { sessionId: session.id, revision: session.revision, signature: progressionEvidence(original, !!warmupGoals) }
     return { recommendation, performance: early ? exercisePerformance(original, work) : performance, originalPerformance, early, status, evidence,
-      canAutoApply: workSets === undefined && linked && !partial && canAutoApply,
+      canAutoApply: workSets === undefined && !warmupGoals && linked && !partial && canAutoApply,
       mixedCalculation: mixedTonnage === undefined || kind !== 'reps' && kind !== 'manual' ? undefined :
         { tonnage: mixedTonnage, reps: performance.actual, average: mixedTonnage / performance.actual } }
   }
@@ -194,8 +225,8 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
     linked ? strict.current : { ...observed, reps })
 }
 
-export function guidedRecommendation(session: WorkoutSession, exercise: SessionExercise) {
-  return forecastProgression(session, exercise).recommendation
+export function guidedRecommendation(session: WorkoutSession, exercise: SessionExercise, includeWarmup = true) {
+  return forecastProgression(session, exercise, includeWarmup).recommendation
 }
 
 export const completionRecommendation = guidedRecommendation
@@ -206,7 +237,8 @@ export function plannedExerciseGoal(exercise: SessionExercise) {
   const load = baseLoad(plan, plan.kind === 'timed' ? undefined :
     work.map(({ target }) => target.goalReps ?? target.minReps ?? plan.minReps))
   const weight = activeWorkWeight(exercise)
-  return { load: weight === undefined ? load : { ...load, weight }, count: work.length }
+  return { load: { ...load, ...(weight === undefined ? {} : { weight }),
+    ...(plan.warmupGoals ? { warmupGoals: plan.warmupGoals } : {}) }, count: work.length }
 }
 
 export function comparableWorkingFacts(current: SessionExercise, previous: SessionExercise) {

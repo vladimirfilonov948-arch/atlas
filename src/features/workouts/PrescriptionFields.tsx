@@ -6,11 +6,15 @@ import type { LoadKind, Prescription } from '../../domain/workouts'
 import { Choices, Field, formNumber, formText } from '../formFields'
 
 export function readPrescription(data: FormData, blankWeight = false) {
+  const warmupSets = formNumber(data, 'warmupSets')
+  const previousWarmup = formText(data, 'warmupGoals')
+  const warmupGoals = previousWarmup ? JSON.parse(previousWarmup) as unknown[] : undefined
   return parsePrescription({
     method:data.get('method') || undefined, tempo:data.get('tempo') || undefined,
     kind: formText(data, 'kind'), progression: formText(data, 'progression'),
-    workSets: formNumber(data, 'workSets'), warmupSets: formNumber(data, 'warmupSets'),
+    workSets: formNumber(data, 'workSets'), warmupSets,
     warmupSetSeconds: formText(data, 'warmupSetSeconds') ? formNumber(data, 'warmupSetSeconds') : undefined,
+    ...(warmupGoals?.length === warmupSets && !formText(data, 'warmupSetSeconds') ? { warmupGoals } : {}),
     restSeconds: formNumber(data, 'restSeconds'), durationSeconds: formNumber(data, 'durationSeconds'),
     durationStep: formNumber(data, 'durationStep'), minReps: formNumber(data, 'minReps'),
     maxReps: formNumber(data, 'maxReps'), secondsPerRep: formNumber(data, 'secondsPerRep'),
@@ -99,6 +103,8 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
   </>
 
   return <div className={compact ? 'prescription-compact' : 'atlas-fields'}>
+    {kind === value?.kind && value.warmupGoals && (kind === 'bodyweight' || unchanged) &&
+      <input type="hidden" name="warmupGoals" value={JSON.stringify(value.warmupGoals)} />}
     {!timed && <details className="prescription-advanced"><summary>Метод тренировки{method && ' · ' + methodNames[method]}</summary>
       <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
         onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>

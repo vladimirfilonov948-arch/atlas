@@ -167,7 +167,15 @@ export function snapshotExercise(
     primaryMuscles: [...exercise.primaryMuscles], secondaryMuscles: [...exercise.secondaryMuscles],
     base, adjusted, skipped: false,
     sets: [
-      ...Array.from({ length: adjusted.warmupSets }, () => newSet(adjusted, 'warmup', nextId())),
+      ...Array.from({ length: adjusted.warmupSets }, (_, index) => {
+        const set = newSet(adjusted, 'warmup', nextId())
+        const goal = adjusted.warmupGoals?.[index]
+        if (!goal || set.target.seconds !== undefined) return set
+        const weight = 'baseWeight' in adjusted && goal.weight !== undefined && goal.weight < adjusted.baseWeight
+          ? goal.weight : undefined
+        return { ...set, target: { minReps: goal.reps, maxReps: goal.reps, goalReps: goal.reps,
+          ...(weight === undefined ? {} : { weight }) } }
+      }),
       ...Array.from({ length: adjusted.workSets }, (_, index) => {
         const set = newSet(adjusted, 'work', nextId())
         const goalReps = reps?.[index]

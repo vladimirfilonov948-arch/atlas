@@ -17,6 +17,7 @@ import { dayNumber, dayString, formatDay, todayDate } from '../../domain/dates'
 import { baseLoad, progressionBasis } from '../../domain/progression'
 import { comparableWorkingFacts, exercisePerformance, plannedExerciseGoal } from '../../domain/guidedProgression'
 import { loadLabel } from '../progression/LoadFields'
+import { WarmupDetails, warmupFacts } from '../sessions/WarmupDetails'
 import { useStoredData } from '../useStoredData'
 import { activeCycle, dailyWeights, weightTrend } from '../../domain/measurements'
 import { weekTypes } from '../../domain/training'
@@ -111,6 +112,16 @@ export function AnalyticsPage() {
     (!cycle || row.session.week?.cycleId === cycle.id || data?.planned.some((plan) => plan.sessionId === row.session.id && plan.cycleId === cycle.id)))
   const recent = visible.slice(-12)
   const top = recent.at(-1)
+  const warmupOnly = (data?.sessions ?? []).flatMap((session) => {
+    const date = workoutDate(session)
+    if (session.endedAt === null || date < start || date > end || (cycle && session.week?.cycleId !== cycle.id &&
+      !data?.planned.some((plan) => plan.sessionId === session.id && plan.cycleId === cycle.id))) return []
+    return session.exercises.flatMap((exercise) => {
+      if (exercise.exerciseId !== selected || exercise.sets.some(({ kind, status }) => kind === 'work' && status === 'done')) return []
+      const facts = warmupFacts(exercise)
+      return facts.some(({ note }) => note === 'Выполнен') ? [{ id: exercise.id, date, facts }] : []
+    })
+  }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const forecastHistory = comparable.filter((row) => row.date <= today && (!cycle ||
     row.session.week?.cycleId === cycle.id || data?.planned.some((plan) => plan.sessionId === row.session.id && plan.cycleId === cycle.id)))
   const prediction = strengthForecast(forecastHistory, data?.planned ?? [], cycles, today)
@@ -139,7 +150,9 @@ export function AnalyticsPage() {
   const cards = [
     { label: 'Тренировок', value: stats.done, hint: `В плане ${stats.planned} · ожидают ${stats.waiting}`, icon: CalendarCheck },
     { label: 'Время в зале', value: duration(stats.seconds), hint: `В среднем ${duration(stats.average)}`, icon: Timer },
-    { label: 'Рабочих подходов', value: stats.work, hint: `Разминочных ${stats.warmup} · повторений ${stats.reps}`, icon: Dumbbell },
+    { label: 'Рабочих подходов', value: stats.work, hint: <>
+      {stats.warmup ? <span className="warmup-mark">Разминка {stats.warmup}</span> : 'Разминочных 0'} · повторений {stats.reps}
+    </>, icon: Dumbbell },
     { label: 'Личных рекордов', value: stats.records.length, hint: 'По сопоставимым результатам', icon: Trophy },
   ]
   return <>
@@ -229,10 +242,11 @@ export function AnalyticsPage() {
             <p>{top.sets.length} подх. · {top.seconds === undefined ? `${top.reps} повт.` : `${fmt.format(top.seconds)} с`}</p>
           </ExerciseResultSettings>
           <details className="workout-disclosure"><summary>Подходы и повторения</summary>
-            {recent.slice().reverse().map((row) => <div className="insight-exercise-log" key={row.exercise.id}>
+            {recent.slice().reverse().map((row, index) => <div className="insight-exercise-log" key={row.exercise.id}>
               <strong>{formatDay(row.date)} · {row.sets.length} подх. · {row.reps} повт.</strong>
               <p>{row.sets.map((set) => [set.weight !== undefined && `${fmt.format(set.weight)} ${unit}`,
                 set.reps !== undefined && `${set.reps} повт.`, set.seconds !== undefined && `${fmt.format(set.seconds)} с`].filter(Boolean).join(' × ')).join(' / ')}</p>
+              <WarmupDetails rows={warmupFacts(row.exercise)} open={index === 0} />
             </div>)}
           </details>
           {history.length > 0 && <details className="workout-disclosure"><summary>История решений прогрессии</summary>
@@ -240,6 +254,13 @@ export function AnalyticsPage() {
           </details>}
           {journalError && <p className="storage-error">{journalError}</p>}
         </> : <p className="data-description">За выбранный период нет подтверждённых рабочих подходов по этому упражнению.</p>}
+        {!!warmupOnly.length && <details className="workout-disclosure">
+          <summary>Разминка без рабочих подходов</summary>
+          {warmupOnly.map(({ id, date, facts }) => <div className="insight-exercise-log" key={id}>
+            <strong>{formatDay(date)}</strong>
+            <WarmupDetails rows={facts} />
+          </div>)}
+        </details>}
         <div className="insight-block">
           <h2>Прогноз силовых показателей</h2>
           {prediction ? <>

@@ -7,6 +7,7 @@ import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { weightUnits } from '../../domain/workouts'
 import { loadLabel } from '../progression/LoadFields'
 import { actualLabel, targetLabel, volumeLabel, weightLabel } from './sessionLabels'
+import { WarmupGoalDetails } from './WarmupDetails'
 
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const exactWeight = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
@@ -97,6 +98,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     </div>
     <div className="guide-forecast-detail" id={nextId} hidden={detail !== 'next'}>
       {next && <p>{loadLabel(next, exercise.base)}</p>}
+      {next?.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={next.warmupGoals} suggested />}
       <p>{recommendation.reason}</p>
       {mixedCalculation && <p>{volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
     </div>

@@ -15,7 +15,6 @@ export function prescriptionLabel(plan: Prescription) {
 export function prescriptionDetails(plan: Prescription) {
   const rows = [
     loadKinds[plan.kind], prescriptionLabel(plan),
-    `Разминочных подходов: ${plan.warmupSets}${plan.warmupSetSeconds ? ` × ${plan.warmupSetSeconds} с` : ''}`,
     `Отдых: ${plan.restSeconds} с`, `Прогрессия: ${progressionModes[plan.progression].toLowerCase()}`,
   ]
   if (plan.kind === 'timed') {

@@ -16,6 +16,7 @@ import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
 import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
 import { GoalSetTable } from './GoalSetTable'
+import { WarmupGoalDetails, warmupCountLabel } from '../sessions/WarmupDetails'
 
 function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
   const values = [previous, current, target].filter((value): value is number => value !== undefined)
@@ -163,6 +164,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           </ol>}
           {goal.seconds !== undefined && <p className="data-description">{goal.workSets ?? exercise.base.workSets} подх. по {goal.seconds} с</p>}
         </div>}
+        {goal.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={goal.warmupGoals} suggested={suggested || localEstimate} />}
         {transferable && <button className="data-button data-button-accent" type="button" aria-haspopup="dialog"
           disabled={busy} onClick={() => setTransfer(exercise.id)}>Перенести цель</button>}
         {transfer === exercise.id && <ExerciseGoalTransfer session={session} exercise={exercise}
@@ -173,6 +175,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {planned && <div className="analytics-next-goal">
           <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
           <strong>{loadLabel(planned.load, exercise.base)} · {planned.count} подх.</strong>
+          {!!planned.load.warmupGoals?.length && <span className="warmup-mark">Разминка · {warmupCountLabel(planned.load.warmupGoals.length)}</span>}
           {(planned.manual || planned.week) && <p className="data-description">
             {planned.manual ? 'Действуют индивидуальные настройки занятия.' : `${weekTypes[planned.week!]} неделя · учтены параметры периода.`}
           </p>}

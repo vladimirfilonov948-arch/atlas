@@ -4,7 +4,7 @@ import { calculateNutrition } from '../domain/nutrition'
 import { atlasRepository } from '../data/repository'
 import { useCallback } from 'react'
 import { useStoredData } from './useStoredData'
-import { ExercisePlanMatrix, planMetrics } from './workouts/ExercisePlanMatrix'
+import { ExercisePlanMatrix, sessionPlanMetrics } from './workouts/ExercisePlanMatrix'
 import { TrainingHighlights } from './insights/TrainingHighlights'
 import { WeightHome } from './measurements/MeasurementsPage'
 import { AdaptationSummary, NutritionSummary } from './nutrition/NutritionSummary'
@@ -64,7 +64,7 @@ export function HomePage() {
     nextGoals: <section className="surface atlas-panel"><h2>Цели следующей тренировки</h2>
       {upcoming?.exercises.length ? <div className="plan-position-list">
         {upcoming.exercises.slice(0, 5).map((item) => <ExercisePlanMatrix key={item.id} name={item.name}
-          metrics={planMetrics(item.adjusted, item.sets.filter(({ kind }) => kind === 'work').map(({ target }) => target))} />)}
+          metrics={sessionPlanMetrics(item)} />)}
         {calendar}
       </div> : <div className="dashboard-empty"><p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>{calendar}</div>}
     </section>,

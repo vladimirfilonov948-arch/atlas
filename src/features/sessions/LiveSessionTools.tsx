@@ -83,13 +83,13 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       {(['warmup','work'] as const).map(kind => {
         const rows = current.sets.filter(s => s.kind === kind)
         const removable = [...rows].reverse().find(s => removableSet(session,s))
-        return <StepCounter key={kind} label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} unit="подх." disabled={blocked}
+        return <div key={kind} data-kind={kind}><StepCounter label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} unit="подх." disabled={blocked}
           note={'Выполнено ' + rows.filter(s => s.status === 'done').length + (!removable && rows.length ? ' · записанные и начатые защищены' : '')}
           plus={current.sets.length < 120 ? () => addSet(kind,current.id) : undefined}
           minus={removable ? () => {
             setUndo({exerciseId:current.id,row:removable,index:current.sets.indexOf(removable),added:false})
             change(latest => removePendingSet(latest,current.id,removable.id,false,Date.now()))
-          } : undefined} />
+          } : undefined} /></div>
       })}
       {undo && undo.exerciseId === current.id && <div className="session-line" role="status">Количество подходов изменено
         <button className="data-button" type="button" disabled={blocked || (undo.added ? !current.sets.some(s => s.id === undo.row.id && removableSet(session,s)) : current.sets.length >= 120)} onClick={() => {
