@@ -79,11 +79,15 @@ function DayTargets({ result, resetPreview, preview, setPreview }: {
     }
   }
   return <section className="surface atlas-panel nutrition-day" aria-label="Рекомендации на день">
-    <div className="nutrition-switch" aria-label="Предварительный просмотр">
+    {day.cycle && <dl className="nutrition-day-context">
+      <div><dt>Тренировочный цикл</dt><dd>{day.cycle.name}</dd></div>
+      <div><dt>Режим питания</dt><dd>{cycleTypes[day.cycle.type]}</dd></div>
+    </dl>}
+    <div className="nutrition-switch nutrition-day-switch" role="group" aria-label="Предварительный просмотр">
       <button type="button" className="data-button" aria-pressed={dayIsTraining} onClick={() => setPreview('training')}>Тренировочный день</button>
       <button type="button" className="data-button" aria-pressed={!dayIsTraining} onClick={() => setPreview('rest')}>День отдыха</button>
     </div>
-    {!preview && <p className="data-description">{nutritionStatusLabels[day.status]}</p>}
+    {!preview && day.status !== 'rest' && <p className="data-description">{nutritionStatusLabels[day.status]}</p>}
     {preview && <div className="nutrition-preview-banner"><p>Предпросмотр · {typeLabel(dayIsTraining).toLowerCase()}</p>
       <button className="data-button" type="button" onClick={resetPreview}>По календарю</button></div>}
     <header className="nutrition-energy">
@@ -137,9 +141,6 @@ export function NutritionPage() {
   const result = data ? calculateNutrition({ ...data, today }, date, preview) : undefined
   const settings = data?.settings
   const valid = result && !('problem' in result) ? result : undefined
-  const context = valid?.day.cycle ? [valid.day.cycle.name, cycleTypes[valid.day.cycle.type],
-    valid.weekType && `Неделя ${valid.weekType.number} · ${weekTypes[valid.weekType.type].toLowerCase()} нагрузка`].filter(Boolean).join(' · ') : 'Калорийность, БЖУ и вода'
-
   function select(next: string) {
     if (!isDate(next) || next === date) return
     setParameters(next === today ? {} : { date: next }, { replace: true })
@@ -156,6 +157,7 @@ export function NutritionPage() {
           <div><dt>Поддержание</dt><dd>≈ {fmt.format(valid.energy.maintenance)} ккал {settings?.mode === 'manual'
             ? 'по ручной настройке' : `с учётом активности (${activities[valid.profile.activity].toLowerCase()}, ×${fmt.format(valid.energy.factor)})`}</dd></div>
           <div><dt>Цель цикла</dt><dd>{valid.day.goal.adjustment > 0 ? '+' : ''}{valid.day.goal.adjustment}% к поддержанию{valid.day.cycle?.type === 'bulk' && settings?.surplusPercent === valid.day.goal.adjustment ? ' (выбрано вручную)' : ''} · среднее {fmt.format(valid.day.average)} ккал</dd></div>
+          {valid.day.cycle && valid.weekType && <div><dt>Неделя цикла</dt><dd>{valid.weekType.number} · {weekTypes[valid.weekType.type].toLowerCase()} нагрузка</dd></div>}
           {valid.day.cycle && 'requiredKgPerWeek' in valid.day.goal && valid.day.goal.requiredKgPerWeek !== undefined &&
             <div><dt>Темп к целевому весу</dt><dd>{fmt.format(valid.day.goal.requiredKgPerWeek)} кг/нед. от актуального веса · {valid.day.goal.remaining} дн. до конца цикла</dd></div>}
           <div><dt>Распределение энергии</dt><dd>{settings?.varyByDay
@@ -169,7 +171,7 @@ export function NutritionPage() {
   ] : []
 
   return <>
-    <PageHeading title="Питание" description={context} action={layout.action} />
+    <PageHeading title="Питание" action={layout.action} />
     <div className="nutrition-toolbar">
       <Field label="Дата рекомендаций"><input type="date" min="1900-01-01" max="9998-12-31"
         value={date} onChange={(event) => select(event.currentTarget.value)} /></Field>

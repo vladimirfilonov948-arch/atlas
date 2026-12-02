@@ -429,7 +429,7 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .nutrition-period-totals > div:only-child { grid-column: 1 / -1; }
 .nutrition-period-totals dd { margin: 0; font-weight: 750; }
 
-.analytics-strength-summary, .analytics-training-totals {
+.analytics-strength-summary, .analytics-training-totals, .insight-goal-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-8);
@@ -452,8 +452,8 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .analytics-strength-summary > div > strong { font-size: var(--text-panel); font-weight: 800; font-variant-numeric: tabular-nums; }
 .analytics-strength-chart-title, .analytics-strength-empty { text-align: center; }
 .analytics-strength .insight-path { pointer-events: none; }
-.analytics-training-totals { margin: 0; }
-.analytics-training-totals > div {
+.analytics-training-totals, .insight-goal-pair { margin: 0; }
+:is(.analytics-training-totals, .insight-goal-pair) > div {
   display: grid;
   align-content: center;
   gap: var(--space-4);
@@ -464,10 +464,30 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   overflow-wrap: anywhere;
 }
 .analytics-training-totals > :only-child { grid-column: 1 / -1; }
-.analytics-training-totals dt { color: var(--muted); font-size: var(--text-caption); }
-.analytics-training-totals dd {
+.analytics-training-totals dt, .insight-goal-pair dt { color: var(--muted); font-size: var(--text-caption); }
+.analytics-training-totals dd, .insight-goal-pair dd {
   margin: 0;
   font-size: var(--text-panel);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+.insight-goal-entries, .insight-goal-entry { display: grid; gap: var(--space-8); }
+.insight-goal-entry {
+  min-width: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  overflow-wrap: anywhere;
+}
+.insight-goal-entry > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+}
+.insight-goal-entry time { font-weight: 750; }
+.insight-goal-entry header > span, .insight-goal-pair small { color: var(--muted); font-size: var(--text-caption); }
+.insight-goal-pair dd { display: grid; gap: var(--space-4); font-size: var(--text-body); }
+.insight-goal-pair small { display: block; font-weight: 500; }
+.insight-exercise-log > strong > span { white-space: nowrap; }

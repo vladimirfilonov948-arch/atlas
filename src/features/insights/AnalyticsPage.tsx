@@ -27,6 +27,7 @@ import { useScheduleData } from '../calendar/PlannedWorkout'
 import { useMeasurements } from '../measurements/MeasurementsPage'
 import { InsightChart, insightNumber as fmt, signedNumber } from './InsightChart'
 import type { ChartLine } from './InsightChart'
+import { ExerciseGoalChange } from './ExerciseGoalChange'
 
 const periods = { week: 'Неделя', month: 'Месяц', cycle: 'Текущий цикл', all: 'Всё время' }
 const scenarios = ['Консервативный', 'Базовый', 'Оптимистичный']
@@ -268,16 +269,25 @@ export function AnalyticsPage() {
             {!previous && performance?.comparable && <p>Факт {performance.actual} · план {performance.plan} {performance.timed ? 'с' : 'повт.'}</p>}
             {currentBase !== undefined && <p>Базовая нагрузка на последнем занятии: {fmt.format(currentBase)} {unit}</p>}
           </ExerciseResultSettings>
-          <details className="workout-disclosure"><summary>Подходы и повторения</summary>
-            {recent.slice().reverse().map((row, index) => <div className="insight-exercise-log" key={row.exercise.id}>
-              <strong>{formatDay(row.date)} · {row.sets.length} подх. · {row.reps} повт.</strong>
-              <p>{row.sets.map((set) => [set.weight !== undefined && `${fmt.format(set.weight)} ${unit}`,
-                set.reps !== undefined && `${set.reps} повт.`, set.seconds !== undefined && `${fmt.format(set.seconds)} с`].filter(Boolean).join(' × ')).join(' / ')}</p>
-              <WarmupDetails rows={warmupFacts(row.exercise)} open={index === 0} />
-            </div>)}
+          <details className="workout-disclosure">
+            <summary>{top.exercise.base.kind === 'timed' ? 'Подходы и время' : 'Подходы и повторения'}</summary>
+            {recent.slice().reverse().map((row, index) => {
+              const timed = row.exercise.base.kind === 'timed'
+              const durations = timed ? row.sets.flatMap(set => set.seconds === undefined ? [] : [`${fmt.format(set.seconds)} с`]) : []
+              return <div className="insight-exercise-log" key={row.exercise.id}>
+                <strong>{formatDay(row.date)} · {row.sets.length} подх.
+                  {timed ? durations.map((duration, index) => <span key={index}> · {duration}</span>) : ` · ${row.reps} повт.`}
+                </strong>
+                {!timed && <p>{row.sets.map((set) => [set.weight !== undefined && `${fmt.format(set.weight)} ${unit}`,
+                  set.reps !== undefined && `${set.reps} повт.`, set.seconds !== undefined && `${fmt.format(set.seconds)} с`].filter(Boolean).join(' × ')).join(' / ')}</p>}
+                <WarmupDetails rows={warmupFacts(row.exercise)} open={index === 0} />
+              </div>
+            })}
           </details>
-          {history.length > 0 && <details className="workout-disclosure"><summary>История решений прогрессии</summary>
-            {history.slice(0, 12).map((row) => <p key={row.id}>{new Intl.DateTimeFormat('ru-RU').format(row.at)} · {row.reason}</p>)}
+          {history.length > 0 && <details className="workout-disclosure insight-goal-history"><summary>Изменения цели</summary>
+            <div className="insight-goal-entries">
+              {history.slice(0, 12).map(entry => <ExerciseGoalChange key={entry.id} entry={entry} />)}
+            </div>
           </details>}
           {journalError && <p className="storage-error">{journalError}</p>}
         </> : <p className="data-description">За выбранный период нет подтверждённых рабочих подходов по этому упражнению.</p>}

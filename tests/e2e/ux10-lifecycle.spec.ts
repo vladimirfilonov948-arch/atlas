@@ -249,8 +249,15 @@ test('U10 · своё упражнение от создания до повто
   const analyticsResult = page.getByRole('dialog')
   await expect(analyticsResult.getByText('+2 повт. к сопоставимому занятию', { exact: true })).toBeVisible()
   await analyticsResult.getByRole('button', { name: 'Закрыть', exact: true }).click()
-  await strength.getByText('История решений прогрессии', { exact: true }).click()
-  await expect(strength.getByText('Цель перенесена в следующее занятие.', { exact: false })).toHaveCount(2)
+  await strength.getByText('Изменения цели', { exact: true }).click()
+  const goalChanges = strength.locator('.insight-goal-entry')
+  const transfers = goalChanges.filter({ hasText: 'Цель перенесена в следующее занятие.' })
+  await expect(transfers).toHaveCount(2)
+  for (const change of await transfers.all()) {
+    await expect(change.locator('dt')).toHaveText(['Было', 'Стало'])
+    await change.getByText('Подробнее', { exact: true }).press('Enter')
+    await expect(change.getByText('Цель перенесена в следующее занятие.', { exact: false })).toBeVisible()
+  }
   await page.clock.setFixedTime(new Date(thirdDay + 'T12:00:00'))
   await page.goto('/')
   await upcoming.getByRole('button', { name: 'Начать тренировку', exact: true }).click()

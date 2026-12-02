@@ -54,6 +54,7 @@ test('показывает план и БЖУ из календаря, копи�
   await expect(week.getByText('21 000 ккал', { exact: true })).toBeVisible()
   await week.getByRole('button', { name: /24 нояб.*День отдыха.*2.850/ }).click()
   await expect(day.getByText('2 850', { exact: true })).toBeVisible()
+  await expect(day.getByText('День отдыха', { exact: true })).toHaveCount(1)
   await day.getByRole('button', { name: 'Тренировочный день' }).click()
   await expect(day.getByText(/Предпросмотр/)).toBeVisible()
   await day.getByRole('button', { name: 'По календарю' }).click()

@@ -130,14 +130,26 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await page.getByText('Настройки учёта воды и калорий', { exact: true }).click()
     if (baseline) await history.click()
-    await page.getByText('Ориентиры и предпросмотр дня', { exact: true }).click()
+    const dayToggle = page.getByText('Ориентиры и предпросмотр дня', { exact: true })
+    await dayToggle.click()
     await page.getByText('Как это рассчитано', { exact: true }).click()
+    const preview = page.getByRole('group', { name: 'Предварительный просмотр' })
 
     for (const width of [320, 375, 390, 430, 474, 475, 768, 900, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 })
       const bar = await record(page, toolbar, info, 'toolbar')
       const waterBox = await record(page, water, info, 'water')
       if (!baseline) {
+        // The mobile and desktop compositions remember their disclosures separately.
+        if (!await preview.isVisible()) await dayToggle.press('Enter')
+        await expect(preview.getByRole('button')).toHaveCount(2)
+        const [training, rest] = await preview.getByRole('button').evaluateAll(buttons =>
+          buttons.map(button => button.getBoundingClientRect().toJSON()))
+        expect(Math.abs(rest.left - training.right - 8)).toBeLessThanOrEqual(1)
+        expect(Math.abs(rest.width - training.width)).toBeLessThanOrEqual(1)
+        expect(Math.abs(rest.top - training.top)).toBeLessThanOrEqual(1)
+        expect(Math.abs(rest.bottom - training.bottom)).toBeLessThanOrEqual(1)
+        expect(Math.min(training.height, rest.height)).toBeGreaterThanOrEqual(44)
         const [dateBox, action] = bar.controls
         const gap = width < 475 ? action!.y - dateBox!.bottom : action!.x - dateBox!.right
         expect(Math.abs(gap - 8)).toBeLessThanOrEqual(1)
