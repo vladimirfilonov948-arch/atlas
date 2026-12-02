@@ -126,9 +126,21 @@ for (const theme of ['light', 'dark'] as const) {
     await capture(page, `dashboard-collapsed-1440-${theme}`)
 
     await page.goto('/analytics')
-    await page.getByText('Тоннаж по способам учёта', { exact: true }).click()
-    await capture(page, `analytics-expanded-1440-${theme}`)
-    await page.getByText('Тоннаж по способам учёта', { exact: true }).click()
+    const totals = page.locator('details').filter({ has: page.getByText('Итоги за период', { exact: true }) })
+    const totalsToggle = totals.locator(':scope > summary')
+    await totalsToggle.press('Enter')
+    await expect(totals.locator('dt')).toHaveText(['Поднято всего', 'Подходов сделано'])
+    await expect(totals.locator('dd')).toHaveText(['200 кг', '1'])
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 960 })
+      await capture(page, `analytics-expanded-${width}-${theme}`)
+      const [weight, sets] = await totals.locator('dl > div').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().toJSON()))
+      expect(Math.abs(sets.left - weight.right - 8)).toBeLessThanOrEqual(1)
+      expect(Math.abs(sets.top - weight.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(sets.bottom - weight.bottom)).toBeLessThanOrEqual(1)
+    }
+    await totalsToggle.press('Space')
+    await expect(totals).not.toHaveAttribute('open', '')
   })
 
   test(`пустые панели, выключение и пользовательский порядок · ${theme}`, async ({ page }) => {

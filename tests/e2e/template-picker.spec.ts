@@ -46,7 +46,9 @@ test('выбирает из каталога и создаёт своё упра
   await page.goto('/analytics')
   await expect(page.getByText('Цель из шаблона', { exact: true })).toBeVisible()
   await expect(page.locator('.analytics-next-goal')).toContainText('33,5 кг')
-  await expect(page.getByText('Прогноз появится после серии сопоставимых тренировок.')).toBeVisible()
+  const strength = page.getByRole('region', { name: 'Прогресс упражнения' })
+  await expect(strength.getByText('За выбранный период нет подтверждённых рабочих подходов по этому упражнению.')).toBeVisible()
+  await expect(strength.getByRole('group', { name: 'Фактическая нагрузка и ориентир' })).toHaveCount(0)
 })
 
 test('показывает имя нового упражнения после замены позиции и повторного открытия программы', async ({ page }) => {

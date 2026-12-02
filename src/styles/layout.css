@@ -428,3 +428,46 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 .nutrition-period-totals > div:only-child { grid-column: 1 / -1; }
 .nutrition-period-totals dd { margin: 0; font-weight: 750; }
+
+.analytics-strength-summary, .analytics-training-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.analytics-strength-summary > :is(.insight-weight-head, .analytics-next-goal) {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-content: stretch;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  background: var(--tile);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.analytics-strength-summary > :only-child { grid-column: 1 / -1; }
+.analytics-strength-summary > div > span { color: var(--muted); font-size: var(--text-caption); }
+.analytics-strength-summary > div > strong { font-size: var(--text-panel); font-weight: 800; font-variant-numeric: tabular-nums; }
+.analytics-strength-chart-title, .analytics-strength-empty { text-align: center; }
+.analytics-strength .insight-path { pointer-events: none; }
+.analytics-training-totals { margin: 0; }
+.analytics-training-totals > div {
+  display: grid;
+  align-content: center;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border-radius: var(--control-radius);
+  background: var(--tile);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.analytics-training-totals > :only-child { grid-column: 1 / -1; }
+.analytics-training-totals dt { color: var(--muted); font-size: var(--text-caption); }
+.analytics-training-totals dd {
+  margin: 0;
+  font-size: var(--text-panel);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
