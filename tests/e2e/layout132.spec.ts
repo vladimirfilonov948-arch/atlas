@@ -160,8 +160,9 @@ for (const theme of ['light', 'dark'] as const) {
     expect(Math.abs(c.top - a.bottom - 8)).toBeLessThanOrEqual(1)
     expect(Math.abs(d.left - b.left)).toBeLessThanOrEqual(1)
     expect(Math.abs(d.top - c.top)).toBeLessThanOrEqual(1)
-    await periods.getByText('Всё время', { exact: true }).click()
-    await expect(periods.filter({ hasText: 'Всё время' })).toHaveAttribute('aria-pressed', 'true')
+    const allTime = periods.filter({ hasText: 'Всё время' })
+    await allTime.click()
+    await expect(allTime).toHaveAttribute('aria-pressed', 'true')
 
     await page.goto('/workouts')
     const tabs = page.getByRole('group', { name: 'Разделы тренировок' }).getByRole('button')
