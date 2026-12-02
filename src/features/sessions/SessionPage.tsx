@@ -356,7 +356,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
         target.scrollIntoView({ block: 'start' })
       }} />}
       {history && <details ref={goalsPanel} className="finished-progression session-result-group" open>
-        <summary><span>Цели следующих тренировок</span><small>{session.exercises.length} упр.</small></summary>
+        <summary><span id="session-goals-title">Цели следующих тренировок</span><small>{session.exercises.length} упр.</small></summary>
         <SessionRecommendations compact={!!session.flow} session={committed}
           scheduleRevision={scheduleRevision} onChanged={refreshGoals} />
       </details>}

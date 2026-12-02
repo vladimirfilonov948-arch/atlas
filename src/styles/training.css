@@ -180,6 +180,41 @@
 .finished-progression { padding: var(--space-4) var(--atlas-space); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--atlas-radius); }
 .finished-progression[open] { padding-block-end: var(--atlas-space); }
 
+.progression-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  gap: var(--space-8);
+}
+.progression-target > div {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.progression-target > div:only-child { grid-column: 1 / -1; }
+.progression-target > div > .atlas-kicker { margin: 0; }
+.progression-target > .data-button {
+  min-width: 0;
+  padding-inline: var(--space-8);
+  justify-content: center;
+  text-align: center;
+}
+.progression-target > .data-button > svg { flex: none; }
+.result-goal .analytics-next-goal { text-align: center; }
+.session-next-load {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4) var(--space-12);
+}
+@media (width < 475px) {
+  .session-next-load { display: grid; }
+}
+.session-next-load > span { min-width: 0; overflow-wrap: anywhere; }
+.session-next-set-count { white-space: nowrap; }
+
+
 .set-strip{flex-wrap:wrap;align-items:center}
 .set-strip > .guide-set-controls { color: var(--accent); }
 .set-strip > .guide-set-controls[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); }

@@ -86,8 +86,8 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
     setPending(decisions)
   }
 
-  return <section className="progression-panel" aria-labelledby="progression-recommendations">
-    <h2 id="progression-recommendations">{compact ? 'Цели следующих тренировок' : 'Рекомендации по прогрессии'}</h2>
+  return <section className="progression-panel" aria-labelledby={compact ? 'session-goals-title' : 'progression-recommendations'}>
+    {!compact && <h2 id="progression-recommendations">Рекомендации по прогрессии</h2>}
     {!data && !loadError && <p className="data-description">Загрузка рекомендаций…</p>}
     {loadError && <p role="alert" className="storage-error">{loadError}</p>}
     {notice && <p className="data-feedback" role="status">{notice}</p>}
@@ -115,6 +115,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const difference = prior === undefined ? undefined : actual - prior
       const unit = performance.timed ? 'с' : 'повт.'
       const planned = entry.planned
+      const splitPlannedLoad = compact && planned?.load.weight !== undefined && !!planned.load.reps?.length
       const stored = 'target' in entry ? entry.target : undefined
       const goal = suggested || localEstimate || manualEstimate ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
       const goalPlan = goal.workSets === undefined ? exercise.base : { ...exercise.base, workSets: goal.workSets }
@@ -152,7 +153,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           <p className="data-description">Досрочно завершено · {facts.length} из {work.length} рабочих подходов</p>}
         {performance.completed > 0 && <SetTrend previous={prior} current={actual} target={targetTotal} />}
         {'localGoal' in entry && entry.localGoal ? <GoalSetTable goal={goal} plan={exercise.base} /> : <div className="progression-next">
-          <div className="session-line">
+          <div className={compact ? 'session-line progression-target' : 'session-line'}>
             <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
               <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
             {ready ? <button className="data-button" type="button" disabled={busy}
@@ -174,7 +175,11 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {suggested && <p className="data-description"><strong>Ожидает подтверждения.</strong></p>}
         {planned && <div className="analytics-next-goal">
           <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
-          <strong>{loadLabel(planned.load, exercise.base)} · {planned.count} подх.</strong>
+          <strong className={splitPlannedLoad ? 'session-next-load' : undefined}>
+            {splitPlannedLoad && <><span>{loadLabel({ ...planned.load, reps: [] }, exercise.base)}</span>{' '}</>}
+            <span>{loadLabel(splitPlannedLoad ? { reps: planned.load.reps ?? [] } : planned.load, exercise.base)} ·{' '}
+              <span className="session-next-set-count">{planned.count} подх.</span></span>
+          </strong>
           {!!planned.load.warmupGoals?.length && <span className="warmup-mark">Разминка · {warmupCountLabel(planned.load.warmupGoals.length)}</span>}
           {(planned.manual || planned.week) && <p className="data-description">
             {planned.manual ? 'Действуют индивидуальные настройки занятия.' : `${weekTypes[planned.week!]} неделя · учтены параметры периода.`}
