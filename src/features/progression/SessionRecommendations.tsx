@@ -96,6 +96,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
     {data?.map((entry) => {
       const { recommendation, available } = entry
       const row = 'record' in entry ? entry.record : undefined
+      const showMethod = !compact || row?.status !== 'accepted' || row.needsReview || recommendation.warnings.length > 0
       const exercise = session.exercises.find((item) => item.id === entry.exerciseId)
       if (!exercise) return null
       const id = row?.id
@@ -228,13 +229,13 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         </div>}
         {!compact && manualEditor}
         {compact && comparison}
-        <details className="progression-method"><summary>Как рассчитано</summary>
+        {showMethod && <details className="progression-method"><summary>Как рассчитано</summary>
           <p className="data-description">{recommendation.reason}</p>
           {recommendation.confidence && <p className="data-description">Оценка · {recommendation.confidence}</p>}
           <p className="data-description">Подтверждённых рабочих подходов {facts.length}{facts.length > 0 && ` · ${facts.join(' / ')}`}</p>
           {previous && <p className="data-description">Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
           {recommendation.warnings.map((warning) => <p key={warning} className="data-description">{warning}</p>)}
-        </details>
+        </details>}
       </article>
       return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>
         <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :
