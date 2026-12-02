@@ -96,6 +96,7 @@ for (const theme of ['dark', 'light'] as const) {
     const window = panel.locator('.session-results-window')
     const list = panel.locator('.session-results-list')
     const rows = panel.locator('.result-exercise')
+    const summary = (index: number) => rows.nth(index).locator(':scope > summary')
     const change = (index: number) => rows.nth(index).locator('.result-change')
     const capture = async (label: string) => {
       await page.setViewportSize({ width, height: 1500 })
@@ -105,7 +106,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.setViewportSize({ width, height: 900 })
     }
     await expect(panel.getByRole('heading', { name: 'Результаты сохранены' })).toBeVisible()
-    await expect(rows.locator('summary b')).toHaveText(custom.map(exercise => exercise.name))
+    await expect(rows.locator(':scope > summary b')).toHaveText(custom.map(exercise => exercise.name))
     await expect(change(0)).toHaveText('+20 %')
     await expect(change(1)).toHaveText(/[-−]16,7\s*%/)
     await expect(change(2)).toHaveText('0 %')
@@ -140,7 +141,7 @@ for (const theme of ['dark', 'light'] as const) {
     }
     await writeFile(info.outputPath('ux09-geometry.json'), JSON.stringify(geometry, null, 2))
     await page.setViewportSize({ width, height: 900 })
-    await rows.nth(0).locator('summary').press('Enter')
+    await summary(0).press('Enter')
     const prior = rows.nth(0).getByRole('region', { name: 'Предыдущий результат' })
     await expect(prior).toContainText('27 нояб.')
     await expect(prior).toContainText('30 повт.')
@@ -149,18 +150,18 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(rows.nth(0).locator('.result-comparison')).toContainText('+6 повт. · +20 %')
     await capture('positive-record')
 
-    await rows.nth(1).locator('summary').click()
+    await summary(1).click()
     await expect(rows.nth(0)).not.toHaveAttribute('open', '')
     await expect(rows.nth(1).locator('.result-comparison')).toContainText('Время обязательных рабочих подходов')
     await expect(rows.nth(1).getByRole('region', { name: 'Текущий результат' })).toContainText('50 с')
     await capture('timed-negative')
 
-    await rows.nth(2).locator('summary').click()
+    await summary(2).click()
     await expect(rows.nth(2).getByRole('region', { name: 'Предыдущий результат' })).toContainText('20 фунты на гантель')
     await expect(rows.nth(2).locator('.result-comparison')).toContainText('0 повт. · 0 %')
     await capture('unchanged')
 
-    await rows.nth(3).locator('summary').click()
+    await summary(3).click()
     await expect(rows.nth(3)).toContainText('Нет данных о сопоставимой тренировке.')
     await expect(rows.nth(3).getByRole('region', { name: 'Текущий результат' })).toContainText('24 повт.')
     await capture('without-history')

@@ -156,11 +156,27 @@ for (const scenario of [
     if (await menu.getAttribute('open') !== null) await menu.locator('summary').click()
     await expect(sets(calendar)).toHaveText('Подходы' + scenario.next)
     await expect(calendar.locator('.atlas-plan-preview')).toContainText((scenario.accept ? '9' : '8') + ' кг на гантель')
+    const warmups = calendar.locator('.plan-position-metrics > [data-kind="warmup"]')
+    if (scenario.id === 'warmup') {
+      await expect(warmups).toHaveText('Разминка1 подх. · 6 кг × 15')
+    } else {
+      await expect(warmups).toHaveCount(0)
+    }
     await capture('next', calendar.locator('.atlas-plan-preview'))
     await page.clock.setFixedTime(new Date(tomorrow + 'T12:00:00'))
     await page.goto('/')
     await expect(sets(current)).toHaveText('Подходы' + scenario.next)
     await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+    const activeSet = guide.locator('.guide-sets [aria-current="step"]')
+    if (scenario.id === 'warmup') {
+      await expect(activeSet).toHaveAttribute('data-kind', 'warmup')
+      await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('6 кг')
+      await finishSet()
+      await expect(guide.locator('.guide-sets [data-kind="warmup"][data-status="done"]')).toHaveCount(1)
+      await expect(factPanel).toHaveCount(0)
+      await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
+    }
+    await expect(activeSet).toHaveAttribute('data-kind', 'work')
     await finishSet()
     await expect(factPanel).toContainText('1 из ' + scenario.next + ' подх.')
   })
