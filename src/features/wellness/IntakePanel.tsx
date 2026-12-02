@@ -3,7 +3,7 @@ import type { Widget } from '../../components/PersonalizedCards'
 import type { LayoutController } from '../../components/useCardLayout'
 import { PanelEmpty } from '../../components/ui'
 import { StepCounter } from '../../components/StepCounter'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Droplets, Flame, Info } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -103,23 +103,22 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
     <div className="water-portions" role="group" aria-label="Быстро добавить воду">{[250, 500].map((ml) => <button key={ml}
       className="data-button" type="button" disabled={disabled} onClick={() => recordWater(ml)}>+{ml} мл</button>)}</div>
     <p className="data-description">Личный ориентир по чистой воде. Общая вода из еды и напитков показана в расчётах питания.</p>
-    {(!home || lastPortion || size === 'L') && <details className="starter-options water-entries">
-      <summary>Записи воды за день</summary>
+    {home === 'water' && size === 'L' && <Link className="return-link" to="/nutrition">Питание за день</Link>}
+  </section>
+  const selectedWaterEntries = settings.water && waterEntries.length > 0 && <section className="water-day-records" aria-label="Порции за выбранную дату">
       {lastPortion && <div className="water-correction" role="group" aria-label="Последняя порция">
         <button type="button" className="data-button" disabled={disabled} onClick={() => void save(() => lastPortion.ml > 250 ?
           atlasRepository.saveWater({ ...lastPortion, ml: lastPortion.ml - 250 }) : atlasRepository.deleteWater(lastPortion.id))}>−{Math.min(250, lastPortion.ml)} мл</button>
         <button type="button" className="data-button water-undo" aria-label="Отменить последнюю порцию" title="Отменить последнюю порцию"
           disabled={disabled} onClick={() => void save(() => atlasRepository.deleteWater(lastPortion.id), () => setPortion(undefined))}>↶</button>
       </div>}
-      {waterEntries.length ? <div className="water-entries-list">{waterEntries.map((entry) => <div className="log-row" key={entry.id}>
+      <div className="water-entries-list">{waterEntries.map((entry) => <div className="log-row" key={entry.id}>
         <strong>{fmt.format(entry.ml)} мл</strong>
         <div className="data-actions">
           <button className="data-button" type="button" disabled={disabled} onClick={() => openWaterEditor(entry)}>Изменить</button>
           <button className="data-button" type="button" disabled={disabled} onClick={() => setRemove({ kind: 'water', id: entry.id })}>Удалить</button>
-        </div></div>)}</div> : <p className="data-description">Сегодня записей пока нет.</p>}
-      {home === 'water' && size === 'L' && <Link className="return-link" to="/nutrition">Питание за день</Link>}
-    </details>}
-  </section>
+        </div></div>)}</div>
+    </section>
   function write(next: CaloriesEntry | undefined) {
     void save(() => atlasRepository.replaceIntake(date, calories, next), () => {
       setUndo({ date, before: calories, after: next })
@@ -221,8 +220,11 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
           ...(settings.calories ? caloriesLog.map((entry) => entry.date) : [])])].sort().reverse().map((day) => {
           const amount = settings.water ? waterLog.filter((entry) => entry.date === day).reduce((sum, entry) => sum + entry.ml, 0) : 0
           const energy = settings.calories ? caloriesLog.find((entry) => entry.date === day) : undefined
-          return <p className="log-row" key={day}><Link className="return-link" to={'/nutrition?date=' + day}>{formatDay(day)}</Link>
-            <span>{[amount ? fmt.format(amount) + ' мл' : '', energy ? intakeKeys.filter(k => energy[k] !== undefined).map(k => intakeNames[k] + ' ' + fmt.format(energy[k]!)).join(' · ') + (energy.complete ? '' : ' (часть дня)') : ''].filter(Boolean).join(' · ')}</span></p>
+          return <Fragment key={day}>
+            <p className="log-row"><Link className="return-link" to={'/nutrition?date=' + day}>{formatDay(day)}</Link>
+              <span>{[amount ? fmt.format(amount) + ' мл' : '', energy ? intakeKeys.filter(k => energy[k] !== undefined).map(k => intakeNames[k] + ' ' + fmt.format(energy[k]!)).join(' · ') + (energy.complete ? '' : ' (часть дня)') : ''].filter(Boolean).join(' · ')}</span></p>
+            {day === date && selectedWaterEntries}
+          </Fragment>
         })}
       </details>}
     </>}

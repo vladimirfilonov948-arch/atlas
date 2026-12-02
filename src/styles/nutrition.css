@@ -142,7 +142,7 @@
 .intake-water .water-glass { border: 0; cursor: pointer; }
 .intake-water .water-glass:disabled { cursor: default; }
 .intake-water .water-glass:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.water-entries[open] { display: grid; gap: var(--space-8); }
+.water-day-records { display: grid; gap: var(--space-8); padding-block-end: var(--space-8); }
 .water-entries-list { display: grid; gap: var(--space-8); }
 .water-entries-list .log-row {
   display: grid;
