@@ -119,6 +119,9 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   align-items: stretch;
 }
 .workout-tabs > .data-button { grid-column: span 2; }
+@media (width < 380px) {
+  .workout-tabs > .data-button { padding-inline: var(--space-4); font-size: var(--text-caption); }
+}
 @container workout-tabs (min-width: 552px) {
   .workout-tabs > .data-button { grid-column: auto; }
 }
