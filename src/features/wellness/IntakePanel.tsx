@@ -8,6 +8,7 @@ import type { CSSProperties } from 'react'
 import { Droplets, Flame, Info } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { atlasRepository } from '../../data/repository'
 import { formatDay } from '../../domain/dates'
 import { intakeKeys, intakeNames, macroEnergy, electrolyteNote } from '../../domain/wellness'
@@ -28,11 +29,14 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
   const [calAction, setCalAction] = useState<'set' | 'add'>('set')
   const [undo, setUndo] = useState<{ date: string; before: CaloriesEntry | undefined; after: CaloriesEntry | undefined }>()
   const [portion, setPortion] = useState<{date: string; id: string}>()
-  const [waterId, setWaterId] = useState<string>()
+  const [waterEditor, setWaterEditor] = useState<{ id?: string; ml: string }>()
+  const [waterDirty, setWaterDirty] = useState(false)
   const [remove, setRemove] = useState<{ kind: 'water' | 'calories'; id: string }>()
   const lock = useRef(false)
   const [intakeDirty, setIntakeDirty] = useState(false)
-  useLayoutEffect(() => { onEditState?.(intakeDirty, busy && editing) }, [intakeDirty, busy, editing, onEditState])
+  useLayoutEffect(() => {
+    onEditState?.(intakeDirty || waterDirty, busy && (editing || waterEditor !== undefined))
+  }, [intakeDirty, waterDirty, busy, editing, waterEditor, onEditState])
   useLayoutEffect(() => () => onEditState?.(false, false), [onEditState])
   if (!data) return error ? <p role="alert" className="storage-error">{error}</p> : null
   const { settings, waterLog, caloriesLog } = data
@@ -55,7 +59,22 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
     finally { setBusy(false); lock.current = false }
   }
   const update = (patch: Partial<WellnessSettings>) => void save(() => atlasRepository.saveWellness(patch))
-  const quick = (ml: number) => void save(async () => { const id = await atlasRepository.saveWater({ date, ml }); setPortion({date, id}) })
+  function recordWater(ml: number, entryId?: string, done?: () => void) {
+    void save(async () => {
+      const id = await atlasRepository.saveWater({ date, ml, ...(entryId ? { id: entryId } : {}) })
+      if (!entryId) setPortion({ date, id })
+    }, done)
+  }
+  function openWaterEditor(entry?: { id: string; ml: number }) {
+    setFailure(undefined)
+    setWaterDirty(false)
+    setWaterEditor(entry ? { id: entry.id, ml: String(entry.ml) } : { ml: '' })
+  }
+  function closeWaterEditor() {
+    setWaterEditor(undefined)
+    setWaterDirty(false)
+    setFailure(undefined)
+  }
   const help = settings.electrolytes ? <p className="intake-note"><Info size={17} aria-hidden="true" /><span>
     <strong>Вода и электролиты</strong><br />{electrolyteNote(duration ?? 0, settings.hot)}</span></p> : null
   if (home === 'recovery') return help ? <section className="surface atlas-panel"><h2>Восстановление</h2>{help}</section>
@@ -75,41 +94,30 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
   const waterCard = (!home || home === 'water') && settings.water && <section className="surface atlas-panel intake-card intake-water" aria-label="Чистая вода">
     <h2><Droplets size={19} aria-hidden="true" /> Чистая вода</h2>
     <div className="water-readout">
-      {(!home || water > 0) && <div className="water-glass" role="img" aria-label={'Записано ' + percent + '% от ориентира'}
-        style={{ '--water-level': percent + '%' } as CSSProperties}><span>{percent}%</span></div>}
+      <button type="button" className="water-glass" aria-label="Добавить воду вручную"
+        aria-description={'Записано ' + percent + '% от ориентира'} aria-haspopup="dialog" title="Добавить воду вручную"
+        disabled={disabled} onClick={() => openWaterEditor()}
+        style={{ '--water-level': percent + '%' } as CSSProperties}><span>{percent}%</span></button>
       <p className="intake-value">{fmt.format(water / 1000)} <small>/ {fmt.format(waterTarget / 1000)} л</small></p>
     </div>
+    <div className="water-portions" role="group" aria-label="Быстро добавить воду">{[250, 500].map((ml) => <button key={ml}
+      className="data-button" type="button" disabled={disabled} onClick={() => recordWater(ml)}>+{ml} мл</button>)}</div>
     <p className="data-description">Личный ориентир по чистой воде. Общая вода из еды и напитков показана в расчётах питания.</p>
-    <div className="water-portions">{[200, 250, 500].map((ml) => <button key={ml} className="data-button" type="button"
-      disabled={disabled} onClick={() => quick(ml)}>+{ml} мл</button>)}</div>
-    {lastPortion && <div className="water-correction">
-      <button type="button" className="data-button" disabled={disabled} onClick={() => void save(() => lastPortion.ml > 250 ?
-        atlasRepository.saveWater({...lastPortion,ml:lastPortion.ml-250}) : atlasRepository.deleteWater(lastPortion.id))}>−{Math.min(250,lastPortion.ml)} мл</button>
-      <button type="button" className="data-button water-undo" aria-label="Отменить последнюю порцию" disabled={disabled}
-        onClick={() => void save(() => atlasRepository.deleteWater(lastPortion.id), () => setPortion(undefined))}>↶</button>
-    </div>}
-    {home === 'water' && size === 'L' && <div><h3>Записи за день</h3>
-      {waterEntries.length ? <ul>{waterEntries.map(entry => <li key={entry.id}>{fmt.format(entry.ml)} мл</li>)}</ul> : <p>Сегодня записей пока нет.</p>}
-      <Link className="return-link" to="/nutrition">Управлять записями</Link></div>}
-    {!home && <details className="starter-options"><summary>Записи воды за день</summary>
-      <form className="atlas-form log-form" key={waterId ?? 'new'} onSubmit={(event) => {
-        event.preventDefault()
-        const form = event.currentTarget
-        const ml = Number(new FormData(form).get('ml'))
-        void save(async () => {const id=await atlasRepository.saveWater({date,ml,...(waterId ? {id:waterId}:{})});if (!waterId) setPortion({date,id})},  () => {
-          setWaterId(undefined); form.reset()
-        })
-      }}>
-        <Field label="Количество воды, мл"><input name="ml" type="number" min={1} max={10000} required
-          defaultValue={waterEntries.find(({ id }) => id === waterId)?.ml} disabled={disabled} /></Field>
-        <button className="data-button" disabled={disabled}>{waterId ? 'Сохранить количество' : 'Добавить воду'}</button>
-        {waterId && <button type="button" className="data-button" onClick={() => setWaterId(undefined)}>Отменить редактирование</button>}
-      </form>
-      {waterEntries.map((entry) => <div className="log-row" key={entry.id}><strong>{fmt.format(entry.ml)} мл</strong>
+    {(!home || lastPortion || size === 'L') && <details className="starter-options water-entries">
+      <summary>Записи воды за день</summary>
+      {lastPortion && <div className="water-correction" role="group" aria-label="Последняя порция">
+        <button type="button" className="data-button" disabled={disabled} onClick={() => void save(() => lastPortion.ml > 250 ?
+          atlasRepository.saveWater({ ...lastPortion, ml: lastPortion.ml - 250 }) : atlasRepository.deleteWater(lastPortion.id))}>−{Math.min(250, lastPortion.ml)} мл</button>
+        <button type="button" className="data-button water-undo" aria-label="Отменить последнюю порцию" title="Отменить последнюю порцию"
+          disabled={disabled} onClick={() => void save(() => atlasRepository.deleteWater(lastPortion.id), () => setPortion(undefined))}>↶</button>
+      </div>}
+      {waterEntries.length ? <div className="water-entries-list">{waterEntries.map((entry) => <div className="log-row" key={entry.id}>
+        <strong>{fmt.format(entry.ml)} мл</strong>
         <div className="data-actions">
-          <button className="data-button" type="button" disabled={disabled} onClick={() => setWaterId(entry.id)}>Изменить</button>
+          <button className="data-button" type="button" disabled={disabled} onClick={() => openWaterEditor(entry)}>Изменить</button>
           <button className="data-button" type="button" disabled={disabled} onClick={() => setRemove({ kind: 'water', id: entry.id })}>Удалить</button>
-        </div></div>)}
+        </div></div>)}</div> : <p className="data-description">Сегодня записей пока нет.</p>}
+      {home === 'water' && size === 'L' && <Link className="return-link" to="/nutrition">Питание за день</Link>}
     </details>}
   </section>
   function write(next: CaloriesEntry | undefined) {
@@ -218,7 +226,24 @@ export function IntakePanel({ date, today, training, target, macros, duration, h
         })}
       </details>}
     </>}
-    {failure && !remove && <p role="alert" className="storage-error">{failure}</p>}
+    {waterEditor && <ExerciseDialog title={waterEditor.id ? 'Изменить порцию' : 'Добавить воду'} compact
+      onClose={() => { if (!busy) closeWaterEditor() }}>
+      <form className="water-quantity-form" onSubmit={(event) => {
+        event.preventDefault()
+        const ml = Number(new FormData(event.currentTarget).get('ml'))
+        if (!disabled) recordWater(ml, waterEditor.id, closeWaterEditor)
+      }}>
+        <Field label="Количество воды, мл"><input autoFocus type="number" inputMode="numeric" name="ml" min={1} max={10000} required
+          defaultValue={waterEditor.ml} disabled={disabled}
+          onChange={(event) => setWaterDirty(event.currentTarget.value !== waterEditor.ml || event.currentTarget.validity.badInput)} /></Field>
+        {failure && <p role="alert" className="storage-error">{failure}</p>}
+        <div className="atlas-split-actions">
+          <button type="submit" className="data-button data-button-accent" disabled={disabled}>{waterEditor.id ? 'Сохранить' : 'Добавить'}</button>
+          <button type="button" className="data-button" disabled={busy} onClick={closeWaterEditor}>Отмена</button>
+        </div>
+      </form>
+    </ExerciseDialog>}
+    {failure && !remove && !waterEditor && <p role="alert" className="storage-error">{failure}</p>}
     <ConfirmDialog open={!!remove} title="Удалить запись?" confirmLabel="Удалить" error={failure} danger busy={busy} onCancel={() => { setRemove(undefined); setFailure(undefined) }}
       onConfirm={() => {
         if (!remove) return
