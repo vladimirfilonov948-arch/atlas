@@ -2,34 +2,69 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
     branches: [main]
-  workflow_call:
-    inputs:
-      pages_target:
-        description: GitHub Pages target for the verified artifact
-        type: string
-        required: true
-    outputs:
-      artifact_name:
-        description: Name of the verified GitHub Pages artifact
-        value: ${{ jobs.verify.outputs.artifact_name }}
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  verify:
-    name: Tests and builds
+  scope:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
-      artifact_name: ${{ steps.site.outputs.artifact_name }}
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changes and check the diff
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mode=full
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$BASE_SHA" &&
+                "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            git diff --check "$BASE_SHA" "$GITHUB_SHA"
+            git diff --no-renames --name-only -z "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/changed"
+            if [[ -s "$RUNNER_TEMP/changed" ]]; then
+              mode=docs
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  *.md)
+                    case "$path" in
+                      docs/*|.agents/skills/*|.github/pull_request_template.md) ;;
+                      */*) mode=full ;;
+                    esac
+                    if [[ -L "$path" ]]; then mode=full; fi
+                    ;;
+                  *) mode=full ;;
+                esac
+              done < "$RUNNER_TEMP/changed"
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "CI mode: $mode" >> "$GITHUB_STEP_SUMMARY"
+
+  unit:
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Check out sources
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -47,6 +82,25 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
 
+  build:
+    needs: scope
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
       - name: Build for the GitHub Pages project path
         env:
           ATLAS_BASE_PATH: /atlas/
@@ -72,7 +126,55 @@ jobs:
           check_site dist /
           check_site "$RUNNER_TEMP/atlas-subpath-dist" /atlas/
 
+      - name: Share the tested root build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-dist
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  browser:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [e2e, extreme]
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restore root build
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: atlas-dist
+          path: dist
+
+      - name: Cache original 1.4.1 build
+        if: matrix.suite == 'e2e'
+        id: baseline
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/atlas-baseline-dist
+          key: atlas-baseline-v1-${{ runner.os }}-${{ runner.arch }}-node24-7c1bb79d337d7d185b631963c42085fbdefb058c
+
       - name: Build the original 1.4.1 release
+        if: matrix.suite == 'e2e' && steps.baseline.outputs.cache-hit != 'true'
         env:
           BASELINE_SHA: 7c1bb79d337d7d185b631963c42085fbdefb058c
         run: |
@@ -84,19 +186,28 @@ jobs:
             npm run build
           )
           test -s "$baseline/dist/sw.js"
-          printf 'ATLAS_PREVIOUS_DIST=%s\n' "$baseline/dist" >> "$GITHUB_ENV"
+          mv "$baseline/dist" "$RUNNER_TEMP/atlas-baseline-dist"
+
+      - name: Cache Chromium binaries
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run browser tests including the upgrade from 1.4.1
+        if: matrix.suite == 'e2e'
         env:
+          ATLAS_PREVIOUS_DIST: ${{ runner.temp }}/atlas-baseline-dist
           PLAYWRIGHT_HTML_OPEN: never
         run: |
           test -s "${ATLAS_PREVIOUS_DIST:?Missing baseline build}/index.html"
           npm run test:e2e -- --reporter=line,html --trace=retain-on-failure
 
       - name: Run EXTREME audit regressions and coverage
+        if: matrix.suite == 'extreme'
         env:
           ATLAS_AUDIT_EVIDENCE: audit-results/evidence
           PLAYWRIGHT_HTML_OUTPUT_DIR: audit-results/html
@@ -104,7 +215,7 @@ jobs:
         run: npx playwright test --config audit/playwright.config.ts --workers=2 --reporter=line,html --trace=retain-on-failure
 
       - name: Save EXTREME audit evidence
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && github.event_name == 'pull_request' && matrix.suite == 'extreme' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: extreme-evidence-${{ github.run_attempt }}
@@ -113,7 +224,7 @@ jobs:
           retention-days: 7
 
       - name: Save synthetic ORACLE evidence
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && github.event_name == 'pull_request' && matrix.suite == 'e2e' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: oracle-evidence-${{ github.run_attempt }}
@@ -124,7 +235,7 @@ jobs:
           retention-days: 7
 
       - name: Save synthetic UX geometry evidence
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && github.event_name == 'pull_request' && matrix.suite == 'e2e' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ux-geometry-${{ github.run_attempt }}
@@ -136,38 +247,75 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Select the verified site for publication
-        id: site
-        if: ${{ inputs.pages_target != '' }}
-        env:
-          PAGES_TARGET: ${{ inputs.pages_target }}
-        run: |
-          case "$PAGES_TARGET" in
-            github-io) directory="$RUNNER_TEMP/atlas-subpath-dist" ;;
-            custom-domain) directory=dist ;;
-            *) echo "::error::Unknown GitHub Pages target"; exit 1 ;;
-          esac
-          {
-            printf 'directory=%s\n' "$directory"
-            printf 'artifact_name=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Upload the verified Pages artifact
-        if: ${{ steps.site.outputs.artifact_name != '' }}
-        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
-        with:
-          name: ${{ steps.site.outputs.artifact_name }}
-          path: ${{ steps.site.outputs.directory }}
-          retention-days: 14
-
       - name: Save failure diagnostics
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: diagnostics-${{ github.run_attempt }}
+          name: diagnostics-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
+            audit-results/
             playwright-report/
             test-results/
             ~/.npm/_logs/
           if-no-files-found: warn
           retention-days: 7
+
+  release-artifact:
+    needs: [unit, build, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Restore verified root build
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: atlas-dist
+          path: dist
+
+      - name: Package verified files
+        run: |
+          test -s dist/sw.js
+          mkdir release
+          tar --dereference --hard-dereference -C dist -cf release/artifact.tar .
+          cd release
+          sha256sum artifact.tar > artifact.sha256
+          jq -n --arg sha "$GITHUB_SHA" --arg url 'https://atlasfitness.ru' \
+            '{sha: $sha, url: $url}' > provenance.json
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: atlas-site-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  gate:
+    name: Tests and builds
+    if: always()
+    needs: [scope, unit, build, browser, release-artifact]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the expected checks to pass
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          MODE: ${{ needs.scope.outputs.mode }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          RELEASE_RESULT: ${{ needs.release-artifact.result }}
+        run: |
+          test "$SCOPE_RESULT" = success
+          if [[ "$MODE" == docs ]]; then
+            test "$UNIT_RESULT/$BUILD_RESULT/$BROWSER_RESULT/$RELEASE_RESULT" = skipped/skipped/skipped/skipped
+          else
+            test "$MODE" = full
+            test "$UNIT_RESULT/$BUILD_RESULT/$BROWSER_RESULT" = success/success/success
+            if [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+              test "$RELEASE_RESULT" = success
+            else
+              test "$RELEASE_RESULT" = skipped
+            fi
+          fi
