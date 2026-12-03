@@ -1,8 +1,11 @@
+import type { MemoryChoice } from '../../domain/memory'
+import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
+import { catalogById } from '../../domain/exerciseCatalog'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { atlasRepository } from '../../data/repository'
-import { defaultAnswers, fullKit, prepareProgram, programs, requiresManual } from '../../domain/starterPrograms'
+import { defaultAnswers, fullKit, prepareProgram, programs, requiresManual, starterTemplates } from '../../domain/starterPrograms'
 import type { ProgramId, StartAnswers } from '../../domain/starterPrograms'
 import { equipmentNames } from '../../domain/workouts'
 import { errorMessage } from '../formFields'
@@ -15,6 +18,7 @@ const kits = {
 } as const
 
 export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; onCreate: () => void }) {
+  const [inheritance, setInheritance] = useState<MemoryChoice[]>([])
   const [selected, setSelected] = useState<ProgramId>()
   const [kit, setKit] = useState<keyof typeof kits>('none')
   const [practiced, setPracticed] = useState(false)
@@ -39,7 +43,7 @@ export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; o
     setNotice(undefined)
     setFailure(undefined)
     try {
-      await atlasRepository.applyStarter(id, options(id, frequency), true)
+      await atlasRepository.applyStarter(id, options(id, frequency), true, false, selected === id ? inheritance : [])
       setNotice('Программа доступна в разделе «Программы».')
     } catch (cause) { setFailure(errorMessage(cause)) }
     finally { lock.current = false; setSaving(false) }
@@ -67,7 +71,7 @@ export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; o
           <p>{description}</p>
           <p className="data-description">{kitText}</p>
           <div className="data-actions">
-            <button type="button" className="data-button" aria-expanded={selected === id} onClick={() => setSelected(selected === id ? undefined : id)}>
+            <button type="button" className="data-button" aria-expanded={selected === id} onClick={() => { setInheritance([]); setSelected(selected === id ? undefined : id) }}>
               Посмотреть программу</button>
             <button type="button" className="data-button data-button-accent" disabled={saving || guarded || !data}
               onClick={() => ['spartacus','apollo','hercules'].includes(id) && selected !== id ? setSelected(id) : void useProgram(id, min)}>Использовать</button>
@@ -75,12 +79,15 @@ export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; o
           {selected === id && <>
             {(id === 'spartacus' || id === 'apollo') && <div className="catalog-chips" role="group" aria-label="Комплект оборудования">
               {Object.entries(kits).map(([key, label]) => <button type="button" key={key} aria-pressed={kit === key}
-                onClick={() => setKit(key as keyof typeof kits)}>{label}</button>)}
+                onClick={() => { setInheritance([]); setKit(key as keyof typeof kits) }}>{label}</button>)}
             </div>}
             {id === 'hercules' && <label className="starter-check">
-              <input type="checkbox" checked={practiced} onChange={(event) => setPracticed(event.target.checked)} />Освоена техника базовых упражнений
+              <input type="checkbox" checked={practiced} onChange={(event) => { setInheritance([]); setPracticed(event.target.checked) }} />Освоена техника базовых упражнений
             </label>}
             <ProgramPreview program={source} />
+            {!source.reason && <MemoryPanel positions={templateMemoryPositions(starterTemplates(id, options(id, min)),
+              Object.fromEntries([...catalogById].map(([key, item]) => [key, item.name])))}
+              choices={inheritance} onChange={setInheritance} />}
           </>}
         </article>
       })}

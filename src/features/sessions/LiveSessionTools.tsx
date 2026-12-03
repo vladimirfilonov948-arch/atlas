@@ -1,3 +1,4 @@
+import type { MemoryChoice } from '../../domain/memory'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { StepCounter } from '../../components/StepCounter'
 import { removableSet, restoreGentle, removeStageItem } from '../../domain/sessionChanges'
@@ -20,7 +21,7 @@ import { timeLabel } from './sessionLabels'
 import { phases } from '../../domain/workoutStages'
 import { SessionExercisePicker } from './SessionExercisePicker'
 
-type Change = (fn: (current: WorkoutSession) => WorkoutSession) => void
+type Change = (fn: (current: WorkoutSession) => WorkoutSession, choice?: MemoryChoice) => void
 type Stage = 'warmup' | 'cardio' | 'cooldown'
 
 export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling, onWarmupAdded, onPickerDirty }: {
@@ -31,7 +32,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
   const [undo, setUndo] = useState<{exerciseId:string; row:SessionSet; index:number; added:boolean}>()
   const [compositionAction, setCompositionAction] = useState<'replace' | 'remove'>()
   const [pick, setPick] = useState('')
-  const [picker, setPicker] = useState(false)
+  const [picker, setPicker] = useState<'add' | 'replace'>()
   const estimate = remainingTraining(session, now)
   const fact = sessionStats(session)
   const profile = fact.work ? trainingProfile([{ ...session, endedAt: now }], [], workoutDate(session), 'all') : undefined
@@ -55,11 +56,11 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       return { ...added, flow: rest }
     })
   }
-  function add(replace: boolean, exercise = library.find((source) => source.id === pick), plan?: Prescription, reps?: number[]) {
+  function add(replace: boolean, exercise = library.find((source) => source.id === pick), plan?: Prescription, reps?: number[], inheritance?: MemoryChoice) {
     if (!exercise) return
     change((latest) => {
       if (latest.exercises.length >= 100 || latest.flow?.setRun) return latest
-      const item = snapshotExercise(exercise, plan ?? exercise.prescription, newRecordId(), newRecordId, latest.week, reps)
+      const item = snapshotExercise(exercise, plan ?? exercise.prescription, inheritance?.request.key ?? newRecordId(), newRecordId, latest.week, reps)
       const position = replace && current ? latest.exercises.findIndex(({ id }) => id === current.id) : -1
       const previous = position < 0 ? undefined : latest.exercises[position]
       const exercises = [...latest.exercises]
@@ -74,7 +75,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       return { ...latest, exercises, selectedId: item.id, flow: {
         ...rest, ...(transition ? { transition } : {}), exerciseAt: sessionDuration(latest, Date.now()),
       } }
-    })
+    }, inheritance)
     setPick('')
   }
 
@@ -117,7 +118,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       <fieldset disabled={blocked}>
         {(phase === 'strength' || phase === 'warmup') && !flow?.setRun &&
           <button type="button" className="data-button" aria-haspopup="dialog" disabled={session.exercises.length >= 100}
-            onClick={() => setPicker(true)}>Открыть библиотеку упражнений</button>}
+            onClick={() => setPicker('add')}>Открыть библиотеку упражнений</button>}
         {current && <Field label="Отдых между подходами, с"><input type="number" min={0} max={3600}
           key={current.id + ':' + current.adjusted.restSeconds} defaultValue={current.adjusted.restSeconds}
           onBlur={(event) => { const value = event.currentTarget.valueAsNumber; if (Number.isInteger(value) && value >= 0 && value <= 3600) changeRest(value) }} /></Field>}
@@ -130,6 +131,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
           </div>
         </>}
         {(phase === 'strength' || phase === 'warmup') && !flow?.setRun && <>
+          {current && <button className="data-button" type="button" onClick={() => setPicker('replace')}>Заменить из библиотеки</button>}
           <Field label="Упражнение из моей библиотеки"><Choices value={pick} options={{ '': 'Выбрать упражнение', ...Object.fromEntries(library.map(({ id, name }) => [id, name])) }}
             onChange={(event) => setPick(event.currentTarget.value)} /></Field>
           <div className="data-actions">
@@ -195,8 +197,9 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         }} /> Учитывать изменения текущей тренировки в следующих занятиях</label>
       </fieldset>
     </details>
-    {picker && <SessionExercisePicker library={library} onDirty={onPickerDirty} close={() => setPicker(false)}
-      add={(exercise, plan, reps) => add(false, exercise, plan, reps)} />}
+    {picker && <SessionExercisePicker library={library} session={session} replacing={picker === 'replace'}
+      onDirty={onPickerDirty} close={() => setPicker(undefined)}
+      add={(exercise, plan, reps, inheritance) => add(picker === 'replace', exercise, plan, reps, inheritance)} />}
     <ConfirmDialog open={compositionAction !== undefined} title={compositionAction === 'replace' ? 'Заменить упражнение?' : 'Убрать упражнение?'}
       confirmLabel={compositionAction === 'replace' ? 'Заменить' : 'Убрать'} busy={blocked} danger={false} error={undefined}
       onCancel={() => setCompositionAction(undefined)} onConfirm={() => {

@@ -87,6 +87,13 @@ export interface ProgressionChange {
   reason: string
   source: 'recommendation' | 'manual' | 'reset'
   sessionId?: string
+  memory?: {
+    sourceExerciseId: string
+    candidate: string
+    evidence: string
+    scope: 'template' | 'plan' | 'session'
+    destinationId: string
+  }
 }
 
 export function progressionKey(templateId: string, positionId: string) {

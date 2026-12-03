@@ -1,3 +1,4 @@
+import type { MemoryChoice } from '../../domain/memory'
 import { StepCounter } from '../../components/StepCounter'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { SessionSetCard } from './SessionSetCard'
@@ -45,7 +46,7 @@ interface Props {
   busy: boolean
   error: string | undefined
   retry: () => Promise<void>
-  change: (update: (session: WorkoutSession) => WorkoutSession) => void
+  change: (update: (session: WorkoutSession) => WorkoutSession, choice?: MemoryChoice) => void
   onFinish: () => void
   renderSet:(exercise:SessionExercise,set:SessionSet)=>ReactNode
   onAdvanced: () => void

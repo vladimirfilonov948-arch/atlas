@@ -146,7 +146,7 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
 
   const exercises = uniqueRows(input.exercises, 100, (raw): SessionExercise => {
     const entry = record(raw)
-    const { name, primaryMuscles, secondaryMuscles, prescription: base } = parseExerciseDraft({
+    const { name, equipment, primaryMuscles, secondaryMuscles, prescription: base } = parseExerciseDraft({
       ...entry, notes: '', prescription: entry.base,
     }, true)
     const adjusted = parsePrescription(entry.adjusted)
@@ -156,6 +156,7 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
     }
     return {
       id: id(entry.id), exerciseId: id(entry.exerciseId), name, primaryMuscles, secondaryMuscles, base, adjusted,
+      ...(equipment ? { equipment } : {}),
       ...(entry.beforeGentle === undefined ? {} : {beforeGentle: (() => {
         const saved = record(entry.beforeGentle)
         if (!Array.isArray(saved.removed) || saved.removed.length > 120) throw new Error('Некорректная разгрузка.')

@@ -1,3 +1,4 @@
+import { memoryEvidence } from '../domain/memory'
 import { workoutDate } from '../domain/sessions'
 import { comparablePerformance, completionRecommendation, forecastProgression } from '../domain/guidedProgression'
 import {
@@ -92,6 +93,12 @@ export class ProgressionStore {
       ...(item.prescription.warmupGoals ? { warmupGoals: item.prescription.warmupGoals } : {}) },
       scope === 'next' ? 'Цель перенесена в следующее занятие.' : 'Упражнение с целью добавлено в программу.',
       'recommendation', session.id)
+  }
+
+  async adoptMemory(templateId: string, item: WorkoutItem, reps?: number[]) {
+    const old = await this.db.progressionStates.get(progressionKey(templateId, item.id))
+    await this.setState(templateId, item, old?.policy ?? defaultPolicy, reps)
+    await this.markPosition(templateId, item.id)
   }
 
   private makeRecord(session: WorkoutSession, exercise: SessionExercise): ProgressionRecord | undefined {
@@ -311,10 +318,16 @@ export class ProgressionStore {
     const records = await this.db.progressionRecords.where('sourceId').anyOf(sources).toArray()
     const reviews = new Set(records.filter((row) => row.status === 'accepted' && row.needsReview)
       .map((row) => JSON.stringify([row.sourceId, row.templateId, row.positionId])))
-    return entries.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)).map((row) => ({
-      ...row, sourceDate: row.sessionId ? byId.get(row.sessionId)?.startedAt : undefined,
-      needsReview: !!row.sessionId && reviews.has(JSON.stringify([row.sessionId, row.templateId, row.positionId])),
-    }))
+    return entries.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id)).map((row) => {
+      const session = row.sessionId ? byId.get(row.sessionId) : undefined
+      const memory = row.memory
+      const exercise = memory && session?.exercises.find(item => item.id === memory.sourceExerciseId)
+      const original = memory && records.find(item => 'goal:' + item.id === memory.candidate)
+      const stale = memory && (!session || !exercise || memoryEvidence(session, exercise) !== memory.evidence ||
+        (!memory.candidate.startsWith('fact:') && (!original || original.status !== 'accepted' || original.needsReview || original.sourceDeleted)))
+      return { ...row, sourceDate: session?.startedAt,
+        needsReview: !!stale || (!!row.sessionId && reviews.has(JSON.stringify([row.sessionId, row.templateId, row.positionId]))) }
+    })
   }
 
   async updatePosition(
