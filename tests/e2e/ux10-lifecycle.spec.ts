@@ -375,5 +375,5 @@ test('U10 · матрица цели для времени, собственно
   await calendar.getByRole('button', { name: 'Посмотреть программу' }).click()
   const matrix = calendar.locator('.atlas-plan-preview .plan-position-metrics').filter({ hasText: '10/11/10 повт.' })
   await expect(matrix.locator(':scope > span').filter({ hasText: 'Подходы' })).toHaveText('Подходы3')
-  await expect(matrix.locator(':scope > span').filter({ hasText: 'Повторы' })).toHaveText('Повторы9/10/9 повт.')
+  await expect(matrix.locator(':scope > span').filter({ hasText: 'Повторы' })).toHaveText('Повторы10/11/10 повт.')
 })
