@@ -327,7 +327,7 @@ test('U10 · матрица цели для времени, собственно
     { file: 'bodyweight', exercise: { ...press, id: 'body', name: 'Отжимания', prescription: {
       ...baseExercise.prescription, kind: 'bodyweight', progression: 'double', workSets: 3,
       minReps: 8, maxReps: 12, rir: 2, secondsPerRep: 3,
-    } }, values: [9, 10, 9], cells: [['9'], ['10'], ['9']] },
+    } }, values: [9, 10, 9], cells: [['10'], ['11'], ['10']] },
     { file: 'assisted', exercise: { ...press, id: 'assisted', name: 'Подтягивания с противовесом', prescription: {
       ...baseExercise.prescription, kind: 'assisted', progression: 'double', workSets: 2, minReps: 8, maxReps: 12,
       unit: 'kg', weightBasis: 'total', baseWeight: 10, weightStep: 2, rir: 2, secondsPerRep: 3,
@@ -373,7 +373,7 @@ test('U10 · матрица цели для времени, собственно
   const calendar = page.getByRole('region', { name: 'Тренировки на выбранную дату' })
   await calendar.getByLabel('Действия с тренировкой').click()
   await calendar.getByRole('button', { name: 'Посмотреть программу' }).click()
-  const matrix = calendar.locator('.atlas-plan-preview .plan-position-metrics').filter({ hasText: '9/10/9 повт.' })
+  const matrix = calendar.locator('.atlas-plan-preview .plan-position-metrics').filter({ hasText: '10/11/10 повт.' })
   await expect(matrix.locator(':scope > span').filter({ hasText: 'Подходы' })).toHaveText('Подходы3')
   await expect(matrix.locator(':scope > span').filter({ hasText: 'Повторы' })).toHaveText('Повторы9/10/9 повт.')
 })

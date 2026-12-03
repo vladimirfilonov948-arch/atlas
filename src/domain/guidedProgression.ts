@@ -276,11 +276,18 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
     const next = row?.amount !== undefined && row.amount >= goal ? row.amount + (manual ? 0 : 1) : goal
     return Math.max(base.minReps, Math.min(base.maxReps, next))
   })
+  if (weighted && workingWeight !== undefined && changedWeight) {
+    const harder = base.kind === 'assisted' ? workingWeight < base.baseWeight : workingWeight > base.baseWeight
+    if (harder && done.some(({ amount }) => amount! < base.minReps)) {
+      return result('hold', 'На более тяжёлой нагрузке есть подходы ниже диапазона. Базовая цель сохранена.',
+        initialProgressionLoad(original), false, 'limited')
+    }
+  }
   if (manual) return result('manual', explanation + 'Ручной режим. Ориентир рассчитан по подтверждённым подходам.',
     { ...observed, reps })
   const changedReps = reps.some((value, index) => value !== goals[index])
   if (weighted && changedWeight && workingWeight !== undefined) {
-    const stableGoals = workSets === undefined ? goals.map((goal, index) =>
+    const stableGoals = workSets === undefined || !linked ? goals.map((goal, index) =>
       Math.min(base.maxReps, Math.max(goal, rows[index]?.amount ?? goal))) : goals
     const newGoals = linearGoals ?? (changedGoals ? reps : stableGoals)
     return result('reps', explanation + 'Цель опирается на фактический рабочий вес.' +

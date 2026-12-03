@@ -27,7 +27,8 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const unit = timed ? 'с' : 'повт.'
   const tonnage = analysis.volume
   const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
-  const next = proposed || recommendation.kind === 'hold' ? recommendation.proposed : undefined
+  const showBase = recommendation.kind === 'warning' || recommendation.kind === 'insufficient'
+  const next = showBase ? recommendation.current : recommendation.proposed
   const count = next?.workSets ?? next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
   const repetitions = next?.reps?.length
     ? next.reps.every((amount) => amount === next.reps?.[0]) ? next.reps[0] : `${Math.min(...next.reps)}–${Math.max(...next.reps)}`
@@ -36,8 +37,8 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     ? `${exactWeight.format(next.weight)} ${weightUnits[next.unit]}`
     : next?.seconds !== undefined ? `${decimal.format(next.seconds)} с`
       : repetitions !== undefined ? `${repetitions} повт.` : '—'
-  const context = status === 'interim' ? 'Условно' :
-    !next ? 'Нужны данные' : proposed && !canAutoApply ? 'К подтверждению' : recommendation.kind === 'hold' ? 'Без изменений' : undefined
+  const context = showBase ? 'Базовая цель' : status === 'interim' ? 'Условно' :
+    proposed && !canAutoApply ? 'К подтверждению' : recommendation.kind === 'hold' ? 'Без изменений' : undefined
   const adjustedCount = performance.required !== originalPerformance.required
   const goalsChanged = originalPerformance.goalsChanged
   const compared = goalsChanged ? analysis.comparisons.currentPlan : analysis.comparisons.initialPlan

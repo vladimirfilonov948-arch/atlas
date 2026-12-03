@@ -155,7 +155,8 @@ for (const scenario of [
     const menu = calendar.locator('.atlas-card-menu')
     if (await menu.getAttribute('open') !== null) await menu.locator('summary').click()
     await expect(sets(calendar)).toHaveText('Подходы' + scenario.next)
-    await expect(calendar.locator('.atlas-plan-preview')).toContainText((scenario.accept && scenario.id === 'warmup' ? '9' : '8') + ' кг на гантель')
+    const unchangedVolume = scenario.id === 'warmup' || scenario.id === 'removed'
+    await expect(calendar.locator('.atlas-plan-preview')).toContainText((scenario.accept && unchangedVolume ? '9' : '8') + ' кг на гантель')
     const warmups = calendar.locator('.plan-position-metrics > [data-kind="warmup"]')
     if (scenario.id === 'warmup') {
       await expect(warmups).toHaveText('Разминка1 подх. · 6 кг × 15')

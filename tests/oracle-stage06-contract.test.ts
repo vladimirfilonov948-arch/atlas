@@ -204,3 +204,72 @@ it('O05 · правка веса, пропуск и черновик сохра�
   expect(result.recommendation.kind).toBe('insufficient')
   expect(result.canAutoApply).toBe(false)
 })
+
+const lowRepCases = (['double', 'linear', 'manual'] as const).flatMap(progression =>
+  (['external', 'weighted', 'assisted', 'bodyweight'] as const).map(kind => ({ kind, progression })))
+
+it.each(lowRepCases)('один подтверждённый повтор · $kind / $progression', ({ kind, progression }) => {
+  const { baseWeight, unit, weightBasis, weightStep, ...unweighted } = baseline
+  const plan: Prescription = kind === 'bodyweight' ? { ...unweighted, kind, progression, workSets: 1 }
+    : { ...baseline, kind, progression, workSets: 1 }
+  const done = facts(sample(plan), [1], [baseWeight])
+  const exercise = done.exercises[0]!
+  if (kind === 'bodyweight') delete exercise.sets[0]!.actual!.weight
+  const result = forecastProgression(done, exercise)
+  expect(result.performance).toMatchObject({ actual: 1, total: 1, completed: 1 })
+  expect(result.recommendation).toMatchObject({
+    kind: progression === 'manual' ? 'manual' : 'hold', proposed: { reps: [10] },
+  })
+  expect(result.recommendation.proposed.weight).toBe(kind === 'bodyweight' ? undefined : baseWeight)
+  expect(result.canAutoApply).toBe(false)
+})
+
+it.each(['timed', 'manual'] as const)('одна подтверждённая секунда · %s', progression => {
+  const session = sample({ kind: 'timed', progression, durationSeconds: 30, durationStep: 5, restSeconds: 0, warmupSets: 0, workSets: 1 })
+  const done = facts(session, [1], [30])
+  const exercise = done.exercises[0]!
+  exercise.sets[0]!.actual = { seconds: 1, pain: false, notes: '' }
+  const result = forecastProgression(done, exercise)
+  expect(result.performance).toMatchObject({ actual: 1, total: 1, completed: 1 })
+  expect(result.recommendation).toMatchObject({
+    kind: progression === 'manual' ? 'manual' : 'hold', proposed: { seconds: 30 },
+  })
+  expect(result.canAutoApply).toBe(false)
+})
+
+it('единичный повтор на более тяжёлом весе остаётся фактом и не подменяет следующую базу', async () => {
+  const db = new AtlasDatabase('oracle-stage06-single-rep')
+  const repo = new AtlasRepository(db)
+  const plan = { ...baseline, workSets: 1 }
+  const exercise = { ...press, prescription: plan }
+  const item = { id: 'oracle-single-rep', exerciseId: exercise.id, prescription: plan }
+  const program = { ...template, items: [item] }
+  const at = Date.now()
+  try {
+    await db.exercises.add(exercise)
+    await db.templates.add(program)
+    const active = await repo.startSession(program.id, at, true)
+    const done = await repo.saveSession(facts(active, [1], [50]), active.revision)
+    const [entry] = await repo.getProgression(done)
+    expect(entry?.analysis?.work[0]?.actual).toMatchObject({ reps: 1, weight: 50 })
+    expect(entry?.recommendation).toMatchObject({ kind: 'hold', proposed: { weight: 30, reps: [10] } })
+    const next = await repo.startSession(program.id, at + 86400_000, true)
+    expect(next.exercises[0]?.sets[0]?.target).toMatchObject({ weight: 30, minReps: 10 })
+    expect(await db.progressionHistory.count()).toBe(0)
+  } finally { await db.delete() }
+})
+
+it.each(['double', 'linear'] as const)('один повтор даёт весовой шаг, если цель равна одному · %s', progression => {
+  const maxReps = progression === 'double' ? 1 : 8
+  const done = facts(sample({ ...baseline, progression, workSets: 1, baseWeight: 50, minReps: 1, maxReps }), [1], [50], quality)
+  expect(forecastProgression(done, done.exercises[0]!).recommendation).toMatchObject({
+    kind: 'increase', proposed: { weight: 52.5, reps: [1] },
+  })
+})
+
+it('собственный вес · один подтверждённый повтор при цели один повышает цель до двух', () => {
+  const { baseWeight, unit, weightBasis, weightStep, ...unweighted } = baseline
+  const done = facts(sample({ ...unweighted, kind: 'bodyweight', minReps: 1, maxReps: 8, workSets: 1 }), [1], [baseWeight])
+  delete done.exercises[0]!.sets[0]!.actual!.weight
+  expect(forecastProgression(done, done.exercises[0]!).recommendation).toMatchObject({ kind: 'reps', proposed: { reps: [2] } })
+})
