@@ -292,6 +292,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       {...(fields.value && fields.exercise && !fields.exercise.archived ? { memory: {
         key: editing.key, exerciseId: editing.exerciseId, name: fields.name, prescription: fields.value, templateId,
         date: day, ...(cycleId ? { cycleId } : {}), ...(editing.position ? { positionId: editing.position.id } : {}),
+        ...(editing.position?.role ? { role: editing.position.role } : {}),
         locked: !!editing.position || originalPrescriptions.has(editing.key) || !!positionDrafts[editing.key],
       } } : {})}
       onClose={directPosition ? onClose : () => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm} navigation={compactActions}

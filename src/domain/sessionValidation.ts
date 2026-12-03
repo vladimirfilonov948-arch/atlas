@@ -1,3 +1,4 @@
+import { trainingRoles } from './programPresets'
 import { isDate } from './dates'
 import { parseFlow, parseStages } from './workoutStages'
 import { parsePolicy } from './progression'
@@ -157,6 +158,7 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
     return {
       id: id(entry.id), exerciseId: id(entry.exerciseId), name, primaryMuscles, secondaryMuscles, base, adjusted,
       ...(equipment ? { equipment } : {}),
+      ...(entry.role === undefined ? {} : { role: option(entry.role, trainingRoles, 'Роль упражнения') }),
       ...(entry.beforeGentle === undefined ? {} : {beforeGentle: (() => {
         const saved = record(entry.beforeGentle)
         if (!Array.isArray(saved.removed) || saved.removed.length > 120) throw new Error('Некорректная разгрузка.')

@@ -1,3 +1,4 @@
+import type { TrainingRole } from '../../domain/programPresets'
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
@@ -11,8 +12,8 @@ import type { Exercise, Prescription } from '../../domain/workouts'
 import { ExercisePicker } from '../workouts/ExercisePicker'
 import { PlannedPositionEditor } from '../workouts/PlannedPositionEditor'
 
-export function SessionExercisePicker({ library, close, add, onDirty, session, replacing }: {
-  session: WorkoutSession; replacing: boolean; onDirty: (dirty: boolean) => void; library: Exercise[]; close: () => void; add: (exercise: Exercise, plan?: Prescription, reps?: number[], choice?: MemoryChoice) => void
+export function SessionExercisePicker({ library, close, add, onDirty, session, replacing, role }: {
+  role?: TrainingRole; session: WorkoutSession; replacing: boolean; onDirty: (dirty: boolean) => void; library: Exercise[]; close: () => void; add: (exercise: Exercise, plan?: Prescription, reps?: number[], choice?: MemoryChoice) => void
 }) {
   const [selected, setSelected] = useState<Exercise>()
   const [catalogId, setCatalogId] = useState<string>()
@@ -45,7 +46,7 @@ export function SessionExercisePicker({ library, close, add, onDirty, session, r
   if (selected) return <ExerciseDialog compact title={selected.name}
     scope={replacing ? 'Замена в текущей тренировке' : 'Добавить в текущую тренировку'} onClose={close}>
     <MemoryPanel positions={[{ key: id, name: selected.name, exerciseId: selected.id, prescription: selected.prescription,
-      templateId: session.templateId, destinationId: session.id, date: workoutDate(session), ...(session.week ? { cycleId: session.week.cycleId } : {}) }]}
+      templateId: session.templateId, ...(role ? { role } : {}), destinationId: session.id, date: workoutDate(session), ...(session.week ? { cycleId: session.week.cycleId } : {}) }]}
       apply={(choice, candidate) => apply(selected, candidate.plan, candidate.reps, choice)} />
     <div className="data-actions">
       <button className="data-button" type="button" onClick={() => setManual(true)}>Задать вручную</button>

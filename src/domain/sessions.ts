@@ -1,3 +1,4 @@
+import type { TrainingRole } from './programPresets'
 import { closeFlow, newFlow } from './workoutStages'
 import type { GuidedFlow, WorkoutStages } from './workoutStages'
 import { defaultPolicy, progressionBasis, progressionKey } from './progression'
@@ -57,6 +58,7 @@ export interface SessionExercise {
   id: string
   exerciseId: string
   name: string
+  role?: TrainingRole
   equipment?: NonNullable<Exercise['equipment']>
   primaryMuscles: Exercise['primaryMuscles']
   secondaryMuscles: Exercise['secondaryMuscles']
@@ -159,12 +161,13 @@ export function newSet(plan: Prescription, kind: SetKind, id: string): SessionSe
 }
 
 export function snapshotExercise(
-  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek, reps?: number[],
+  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek, reps?: number[], role?: TrainingRole,
 ): SessionExercise {
   const base = parsePrescription(input)
   const adjusted = adjustPrescription(base, week)
   return {
     id, exerciseId: exercise.id, name: exercise.name,
+    ...(role ? { role } : {}),
     ...(exercise.equipment ? { equipment: exercise.equipment } : {}),
     primaryMuscles: [...exercise.primaryMuscles], secondaryMuscles: [...exercise.secondaryMuscles],
     base, adjusted, skipped: false,
@@ -199,7 +202,7 @@ export function createSession(
     if (!exercise) throw new Error('В шаблоне отсутствует упражнение.')
     const stored = byPosition.get(progressionKey(template.id, item.id))
     const state = stored?.exerciseId === exercise.id && stored.basis === progressionBasis(item.prescription) ? stored : undefined
-    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week, state?.reps)
+    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week, state?.reps, item.role)
     const required = snapshot.sets.filter((set) => set.kind === 'work').map(({ id, target }) => ({ id, target: { ...target } }))
     return {
       ...snapshot, origin: {

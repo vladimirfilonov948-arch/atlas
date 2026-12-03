@@ -1,3 +1,4 @@
+import { trainingRoles } from '../../domain/programPresets'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { atlasRepository } from '../../data/repository'
@@ -15,6 +16,7 @@ export type MemoryPosition = MemoryRequest & { name: string; locked?: boolean }
 export function templateMemoryPositions(templates: WorkoutTemplate[], names: Record<string, string> = {}) {
   return templates.flatMap(template => [...template.items, ...(template.pendingWeights ?? [])].map(item => ({
     key: JSON.stringify([template.id, item.id]), templateId: template.id, positionId: item.id, exerciseId: item.exerciseId,
+    ...(item.role ? { role: item.role } : {}),
     name: names[item.exerciseId] ?? template.name, locked: !('order' in item),
     prescription: 'order' in item ? { ...item.prescription, baseWeight: 0 } : item.prescription,
   })))
@@ -59,7 +61,7 @@ function MemoryRow({ position, name, view, choice, select, apply }: {
     </Field> : <p className="data-description">{view.reason}</p>}
     {candidate && <div className="analytics-next-goal">
       <strong>{proposed} · {candidate.plan.workSets} подх.</strong>
-      <p className="data-description">{candidate.program} · {formatDay(candidate.date)}{candidate.cycle && ' · ' + candidate.cycle}</p>
+      <p className="data-description">{candidate.program} · {formatDay(candidate.date)}{candidate.cycle && ' · ' + candidate.cycle}{candidate.sourceRole && ' · ' + trainingRoles[candidate.sourceRole]}</p>
       <p className="data-description">{candidate.reason}</p>
       {candidate.mode === 'adapt' && (source !== proposed || candidate.sourcePlan.workSets !== candidate.plan.workSets) &&
         <p className="data-description">Источник · {source} · {candidate.sourcePlan.workSets} подх.</p>}
