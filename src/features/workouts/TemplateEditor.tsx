@@ -1,3 +1,5 @@
+import type { MemoryChoice } from '../../domain/memory'
+import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
 import { ExercisePlanMatrix, prescriptionMetrics } from './ExercisePlanMatrix'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -70,6 +72,8 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
     for (const row of [...(initial?.pendingWeights ?? [])].sort((a, b) => a.order - b.order)) positions.splice(row.order, 0, row)
     return positions
   })
+  const [inheritance, setInheritance] = useState<MemoryChoice[]>([])
+  const [requestId] = useState(newRecordId)
   const itemsRef = useRef(items)
   const persisted = useRef(template)
   const lock = useRef(false)
@@ -96,7 +100,7 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
   const available = [...library.values()].filter((exercise) => !exercise.archived && !catalogById.has(exercise.id))
   const customExercise = sourceId ? library.get(sourceId) : undefined
   const preparing = catalogExercise ?? customExercise
-  const dirty = itemsDirty || fieldsDirty || itemDirty || queue.length > 0
+  const dirty = itemsDirty || fieldsDirty || itemDirty || queue.length > 0 || inheritance.length > 0
   useLayoutEffect(() => onEditState(dirty, busy || creatingBusy), [dirty, busy, creatingBusy, onEditState])
   const status = busy ? 'Сохранение' : error || itemError ? 'Ошибка сохранения'
     : dirty ? 'Есть несохранённые изменения' : persisted.current ? 'Сохранено' : undefined
@@ -138,12 +142,13 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
         ...splitPositions(itemsRef.current), stages,
       })
       const previous = persisted.current
-      return saveDraft ? saveDraft(draft) : atlasRepository.saveTemplate(draft, previous?.id, previous)
+      return saveDraft ? saveDraft(draft) : atlasRepository.saveTemplate(draft, previous?.id, previous, inheritance, requestId)
     }, true)
   }
 
   function updateItems(next: TemplatePosition[], close = false) {
     if (lock.current || next === itemsRef.current) return
+    setInheritance([])
     itemsRef.current = next
     setItems(next)
     setItemsDirty(true)
@@ -293,6 +298,11 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
               <button className="data-button workout-add" type="button" disabled={items.length >= 100}
                 onClick={() => setPickerOpen(true)} >Добавить упражнение</button>
               {items.length >= 100 && <p className="data-description">В шаблоне достигнут предел в 100 упражнений.</p>}
+              {!saveDraft && <MemoryPanel positions={templateMemoryPositions([{
+                id: template?.id ?? requestId, name: initial?.name ?? 'Новая программа', category: 'upper', notes: '',
+                warmupSeconds: 0, transitionSeconds: 0, ...splitPositions(items),
+              }], Object.fromEntries(items.map(item => [item.exerciseId, library.get(item.exerciseId)?.name ??
+                catalogById.get(item.exerciseId)?.name ?? 'Упражнение'])))} choices={inheritance} onChange={setInheritance} />}
               {items.length > 0 && <ol className="workout-order">
                 {items.map((item, index) => {
                   const exercise = library.get(item.exerciseId)

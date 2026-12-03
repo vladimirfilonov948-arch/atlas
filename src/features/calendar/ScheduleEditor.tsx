@@ -1,3 +1,5 @@
+import type { MemoryChoice } from '../../domain/memory'
+import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
 import { useRef, useState } from 'react'
 import { atlasRepository } from '../../data/repository'
 import { formatDay, todayDate } from '../../domain/dates'
@@ -22,6 +24,7 @@ export function ScheduleEditor({ cycle, templates, onSaved, initialOpen = false 
   const [manualDays, setManualDays] = useState(cycle.schedule?.weekdays ?? [])
   const [first, setFirst] = useState(cycle.schedule?.first ?? (cycle.start > todayDate() || todayDate() > cycle.end ? cycle.start : todayDate()))
   const [preview, setPreview] = useState<{ settings: CycleSchedule; rows: ReturnType<typeof scheduleSlots> }>()
+  const [inheritance, setInheritance] = useState<MemoryChoice[]>([])
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [error, setError] = useState<string>()
@@ -30,6 +33,13 @@ export function ScheduleEditor({ cycle, templates, onSaved, initialOpen = false 
     ? { first, templates: rotation ? [] : sequence, mode, ...(rotation ? { rotation: 'upper-lower' as const } : {}) } : undefined
   const displayed = automatic ? { settings: automatic, rows: scheduleSlots({ ...cycle, frequency }, automatic, todayDate(), templates) } : preview
   const canSave = rotation || sequence.length > 0
+
+  const firstDates = new Map((displayed?.rows ?? []).filter(row => row.templateId).slice().reverse()
+    .map(row => [row.templateId!, row.date]))
+  const memory = templateMemoryPositions(templates.filter(template => firstDates.has(template.id)), names)
+    .filter(row => !templates.find(template => template.id === row.templateId)?.pendingWeights?.some(item => item.id === row.positionId))
+    .map(row => ({ ...row, date: firstDates.get(row.templateId)!, cycleId: cycle.id, locked: false }))
+  const choices = inheritance.filter(choice => memory.some(row => JSON.stringify(row) === JSON.stringify(choice.request)))
 
   function move(index: number, step: number) {
     const next = [...sequence]
@@ -55,8 +65,9 @@ export function ScheduleEditor({ cycle, templates, onSaved, initialOpen = false 
     setBusy(true)
     setError(undefined)
     try {
-      await atlasRepository.saveSchedule(cycle.id, displayed.settings, frequency)
+      await atlasRepository.saveSchedule(cycle.id, displayed.settings, frequency, choices, choices.length ? cycle : undefined)
       setPreview(undefined)
+      setInheritance([])
       onSaved()
     } catch (cause) { setError(errorMessage(cause)) }
     finally { lock.current = false; setBusy(false) }
@@ -122,5 +133,9 @@ export function ScheduleEditor({ cycle, templates, onSaved, initialOpen = false 
         {error && <p className="storage-error" role="alert">{error}</p>}
       </fieldset>
     </form>
+    {memory.length > 0 && <div className="atlas-form">
+      <p className="data-description">Цели MEMORY применяются к первому занятию каждой программы в этом цикле.</p>
+      <MemoryPanel positions={memory} choices={choices} onChange={setInheritance} />
+    </div>}
   </details>
 }

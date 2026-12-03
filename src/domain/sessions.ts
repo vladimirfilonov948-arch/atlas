@@ -57,6 +57,7 @@ export interface SessionExercise {
   id: string
   exerciseId: string
   name: string
+  equipment?: NonNullable<Exercise['equipment']>
   primaryMuscles: Exercise['primaryMuscles']
   secondaryMuscles: Exercise['secondaryMuscles']
   base: Prescription
@@ -164,6 +165,7 @@ export function snapshotExercise(
   const adjusted = adjustPrescription(base, week)
   return {
     id, exerciseId: exercise.id, name: exercise.name,
+    ...(exercise.equipment ? { equipment: exercise.equipment } : {}),
     primaryMuscles: [...exercise.primaryMuscles], secondaryMuscles: [...exercise.secondaryMuscles],
     base, adjusted, skipped: false,
     sets: [
