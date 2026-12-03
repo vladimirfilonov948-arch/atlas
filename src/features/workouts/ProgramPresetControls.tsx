@@ -60,8 +60,8 @@ export function ProgramPresetControls({ kind, goal, role, fields, onRole, onFiel
 }
 
 type PreviewRow = { item: WorkoutItem | PendingWeight; name: string; selectedMemory: boolean }
-export function ProgramPresetPreview({ goal, rows, apply }: {
-  goal: ProgramGoal; rows: PreviewRow[]; apply: (rows: Map<string, Fields>) => void
+export function ProgramPresetPreview({ goal, rows, apply, edit }: {
+  goal: ProgramGoal; rows: PreviewRow[]; apply: (rows: Map<string, Fields>) => void; edit: (id: string) => void
 }) {
   if (!rows.length) return null
   const proposed = new Map<string, Fields>()
@@ -73,7 +73,11 @@ export function ProgramPresetPreview({ goal, rows, apply }: {
         const count = Object.keys(values).length
         if (count) proposed.set(item.id, values)
         return <li key={item.id}>
-          <div className="program-preset-row-title"><strong>{name}</strong><span>{item.role ? trainingRoles[item.role] : 'Без роли'}</span></div>
+          <div className="program-preset-row-title">
+            <div><strong>{name}</strong><span>{item.role ? trainingRoles[item.role] : 'Без роли'}</span></div>
+            <button type="button" className="data-button" aria-label={'Изменить параметры — ' + name}
+              onClick={() => edit(item.id)}>Изменить</button>
+          </div>
           {count > 0 ? <PresetValues values={values} /> : <p className="data-description">{selectedMemory ? 'Выбрана цель MEMORY'
             : item.role ? 'Сохранены параметры позиции' : 'Выберите роль в параметрах упражнения'}</p>}
           {count > 0 && <p className="data-description">{count === (item.prescription.kind === 'timed' ? 2 : 6)
@@ -81,7 +85,9 @@ export function ProgramPresetPreview({ goal, rows, apply }: {
         </li>
       })}
     </ul>
-    <button className="data-button" type="button" disabled={!proposed.size}
-      onClick={() => apply(proposed)}>Применить пресеты</button>
+    <div className="program-preset-actions">
+      <button className="data-button" type="button" disabled={!proposed.size}
+        onClick={() => apply(proposed)}>Применить пресеты</button>
+    </div>
   </details>
 }

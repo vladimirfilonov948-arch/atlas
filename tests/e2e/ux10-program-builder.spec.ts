@@ -4,6 +4,12 @@ import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
 import { press, template } from '../session-fixtures'
 
+async function expectButtonInset(panel: Locator, name: string) {
+  const box = await panel.boundingBox()
+  const button = await panel.getByRole('button', { name, exact: true }).boundingBox()
+  expect(box && button && box.y + box.height - button.y - button.height).toBeGreaterThanOrEqual(12)
+}
+
 async function addPosition(page: Page, editor: Locator, query: string, name: RegExp, role: string, edit?: (editor: Locator) => Promise<void>) {
   await editor.getByRole('button', { name: 'Добавить упражнение', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Добавить упражнение' })
@@ -35,10 +41,10 @@ test('05 · массовый подбор, ручное поле, сохране
   await expect(bench).toContainText('Отдых 180 с')
   await expect(preview).toContainText('5–8 повт.')
   await expect(preview).toContainText('остальные поля сохранены')
+  await expectButtonInset(preview, 'Применить пресеты')
   await preview.screenshot({ path: info.outputPath('ux10-stage05-bulk-light.png') })
   await editor.getByRole('button', { name: 'Применить пресеты', exact: true }).click()
-  await editor.locator('.workout-order-item').filter({ hasText: 'Жим штанги лёжа' })
-    .getByRole('button', { name: 'Параметры', exact: true }).click()
+  await preview.getByRole('button', { name: 'Изменить параметры — Жим штанги лёжа' }).click()
   const position = page.getByRole('dialog', { name: 'Жим штанги лёжа' })
   await expect(position.getByRole('spinbutton', { name: 'Минимум повторений', exact: true })).toHaveValue('4')
   await expect(position.getByRole('spinbutton', { name: 'Максимум повторений', exact: true })).toHaveValue('5')
@@ -98,7 +104,9 @@ test('05 · сверяет роль MEMORY и применяет только о
     await fields.getByRole('button', { name: 'Подставить пресет' }).click()
     await expect(duration).toHaveValue('37')
     await expect(fields.getByRole('spinbutton', { name: 'Отдых между подходами, с' })).toHaveValue('90')
-    await fields.locator('.workout-item-editor').screenshot({ path: info.outputPath('ux10-stage05-timed-dark.png') })
+    const item = fields.locator('.workout-item-editor')
+    await expectButtonInset(item, 'Добавить в программу')
+    await item.screenshot({ path: info.outputPath('ux10-stage05-timed-dark.png') })
   })
   await addPosition(page, editor, 'гравитрон', /^Подтягивания с противовесом$/, 'accessory', async fields => {
     await expect(fields.getByRole('spinbutton', { name: 'Вес противовеса', exact: true })).toHaveValue('')
@@ -113,6 +121,7 @@ test('05 · сверяет роль MEMORY и применяет только о
   const preview = editor.locator('.program-preset-preview')
   await expect(preview).toContainText('5–8 повт.')
   await expect(preview).toContainText('Сохранены параметры позиции')
+  await expectButtonInset(preview, 'Применить пресеты')
   await preview.screenshot({ path: info.outputPath('ux10-stage05-bulk-dark.png') })
   await editor.getByRole('button', { name: 'Применить пресеты', exact: true }).click()
   const row = editor.locator('.workout-order-item').filter({ hasText: exercise.name })

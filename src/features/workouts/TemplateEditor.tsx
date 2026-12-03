@@ -118,6 +118,8 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
   const available = [...library.values()].filter((exercise) => !exercise.archived && !catalogById.has(exercise.id))
   const customExercise = sourceId ? library.get(sourceId) : undefined
   const preparing = catalogExercise ?? customExercise
+  const preparingPlan = !catalogExercise || customExercise?.prescription.kind === 'timed'
+    ? customExercise?.prescription : undefined
   const dirty = itemsDirty || fieldsDirty || itemDirty || queue.length > 0 || inheritance.length > 0
   useLayoutEffect(() => onEditState(dirty, busy || creatingBusy), [dirty, busy, creatingBusy, onEditState])
   const status = busy ? 'Сохранение' : error || itemError ? 'Ошибка сохранения'
@@ -193,6 +195,11 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
       context ?? (current?.role ? { role: current.role } : {}))
     updateItems(replacing ? itemsRef.current.map((item) => item.id === replacing ? row : item) : [...itemsRef.current, row])
     setReplacing(undefined)
+  }
+
+  function openPosition(id: string) {
+    setItemError(undefined)
+    setEditingId(id)
   }
 
   function closeItem() {
@@ -285,9 +292,10 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
         <form key={sourceId} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={saveCatalogItem}>
           <fieldset disabled={busy}>
             <PrescriptionFields compact optionalWeight initialMethod={method}
-              builder={{ goal, ...(replacingRole ? { role: replacingRole } : {}), fields: catalogExercise && !method ? presetFields : [],
-                onEdit: () => setItemDirty(true) }} {...(catalogExercise ? { source: catalogExercise, fixed: true } :
-              customExercise ? { value: customExercise.prescription } : {})} />
+              builder={{ goal, ...(replacingRole ? { role: replacingRole } : {}), fields: catalogExercise && !method && !preparingPlan ? presetFields : [],
+                onEdit: () => setItemDirty(true) }}
+              {...(catalogExercise ? { source: catalogExercise, fixed: true } : {})}
+              {...(preparingPlan ? { value: preparingPlan } : {})} />
             {itemError && <p className="storage-error" role="alert">{itemError}</p>}
             <div className="data-actions">
               <button className="data-button data-button-accent">Добавить в программу</button>
@@ -329,7 +337,7 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
               {goal && <ProgramPresetPreview goal={goal} rows={items.map(item => ({
                 item, name: library.get(item.exerciseId)?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение',
                 selectedMemory: inheritance.some(choice => choice.request.positionId === item.id),
-              }))} apply={rows => updateItems(items.map(item => {
+              }))} edit={openPosition} apply={rows => updateItems(items.map(item => {
                 const values = rows.get(item.id)
                 return values ? applyPositionPreset(item, values) : item
               }))} />}
@@ -346,7 +354,7 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                       <div>
                         <ExercisePlanMatrix name={`${index + 1}. ${exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}`}
                           editLabel="Параметры" metrics={'order' in item ? prescriptionMetrics({ ...item.prescription, baseWeight: 0 }, true) : prescriptionMetrics(item.prescription)}
-                          onEdit={() => { setItemError(undefined); setEditingId(item.id) }} />
+                          onEdit={() => openPosition(item.id)} />
                         {item.role && <p className="data-description template-position-role">{trainingRoles[item.role]}</p>}
                         {exercise?.archived && <p className="data-description">В архиве</p>}
                       </div>
