@@ -133,13 +133,14 @@ function appliedLoad(load: ProgressionLoad) {
 function checkedGoal(source: Source, row: ProgressionRecord, data: MemoryData) {
   const { session, exercise } = source
   const includeWarmup = !!row.recommendation.proposed.warmupGoals
+  const confirmedDoubleReps = exercise.base.progression === 'double' && row.recommendation.kind === 'reps'
   if (row.status !== 'accepted' || row.needsReview || row.sourceDeleted || !row.applied ||
     session.endedAt !== row.sourceEndedAt || row.sourceId !== row.recommendation.sourceSessionId ||
     row.templateId !== session.templateId || row.positionId !== exercise.origin?.positionId ||
     row.basis !== progressionBasis(exercise.base) || row.generation !== exercise.origin?.generation ||
     row.evidence !== progressionEvidence(exercise, includeWarmup) || !stableBlock(source) ||
     row.applied.workSets !== undefined || includeWarmup || exercise.sets.some(({ id, kind, target, actual }) =>
-      kind === 'work' && (!exercise.origin?.required.some((required) => required.id === id && targetsEqual(required.target, target)) ||
+      kind === 'work' && (!exercise.origin?.required.some((required) => required.id === id && targetsEqual(required.target, target, confirmedDoubleReps)) ||
         actual?.weight !== target.weight))) return
   const latest = data.journal.filter((entry) => entry.templateId === row.templateId && entry.positionId === row.positionId && (!entry.memory || entry.memory.scope === 'template'))
     .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))[0]

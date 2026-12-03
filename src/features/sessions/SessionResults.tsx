@@ -98,6 +98,12 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                   <strong className="result-change" data-trend={trend}>{relative === undefined ? history ? 'Нет данных' : '—' : percent.format(relative)}</strong>
                 </summary>
                 <div className="result-exercise-detail">
+                  {performance.goalsChanged && <dl className="result-comparison">
+                    {performance.relativeChange !== null && <div><dt>К исходному плану</dt>
+                      <dd>{performance.matchedActual}/{performance.matchedPlan} {unit} · {percent.format(performance.relativeChange / 100)}</dd></div>}
+                    {performance.liveRelativeChange !== null && <div><dt>К актуальному плану</dt>
+                      <dd>{performance.liveActual}/{performance.livePlan} {unit} · {percent.format(performance.liveRelativeChange / 100)}</dd></div>}
+                  </dl>}
                   {comparison && <dl className="result-comparison">
                     <div><dt>Показатель</dt><dd>{previous?.local ? (performance.timed ? 'Время при сопоставимой нагрузке' : 'Повторения при сопоставимой нагрузке') :
                       (performance.timed ? 'Время обязательных рабочих подходов' : 'Повторения в обязательных рабочих подходах')}</dd></div>

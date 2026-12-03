@@ -147,13 +147,9 @@ export function applyLoad(original: Prescription, load: ProgressionLoad, policy:
   return { plan: parsePrescription({ ...updated, warmupSets: load.warmupGoals.length, warmupGoals: load.warmupGoals }), reps }
 }
 
-export function targetsEqual(a: SetTarget, b: SetTarget) {
+export function targetsEqual(a: SetTarget, b: SetTarget, ignoreRepGoal = false) {
   return a.weight === b.weight && a.minReps === b.minReps && a.maxReps === b.maxReps &&
-    a.seconds === b.seconds && a.rir === b.rir && a.goalReps === b.goalReps
-}
-
-function withoutRepGoal({ goalReps: _goal, ...target }: SetTarget) {
-  return target
+    a.seconds === b.seconds && a.rir === b.rir && (ignoreRepGoal || a.goalReps === b.goalReps)
 }
 
 export function comparableSessions(a: WorkoutSession, x: SessionExercise, b: WorkoutSession, y: SessionExercise, ignoreRepGoal = false) {
@@ -164,10 +160,7 @@ export function comparableSessions(a: WorkoutSession, x: SessionExercise, b: Wor
     a.week?.type === b.week?.type && x.origin.required.length === y.origin.required.length &&
     x.origin.required.every((set, index) => {
       const other = y.origin?.required[index]
-      return other && targetsEqual(
-        ignoreRepGoal ? withoutRepGoal(set.target) : set.target,
-        ignoreRepGoal ? withoutRepGoal(other.target) : other.target,
-      )
+      return other && targetsEqual(set.target, other.target, ignoreRepGoal)
     })
 }
 
@@ -197,13 +190,19 @@ export function progressionEvidence(exercise: SessionExercise, includeWarmup = f
     [id, targetSignature(target), status, actual?.weight, actual?.reps, actual?.seconds, actual?.technique, actual?.pain])] : [])])
 }
 
+export function initialProgressionLoad(exercise: SessionExercise) {
+  const plan = exercise.base
+  const scheduled = exercise.origin?.required ?? []
+  return baseLoad(plan, plan.kind !== 'timed' && Number.isInteger(plan.workSets) && plan.workSets <= 50 && scheduled.some((set) => set.target.goalReps !== undefined)
+    ? Array.from({ length: plan.workSets }, (_, index) => scheduled[index]?.target.goalReps ?? plan.minReps) : undefined)
+}
+
 export function evaluateProgression(
   session: WorkoutSession, exercise: SessionExercise, policy = exercise.origin?.policy ?? defaultPolicy,
 ): Recommendation {
   const plan = exercise.base
   const scheduled = exercise.origin?.required ?? []
-  const current = baseLoad(plan, plan.kind !== 'timed' && Number.isInteger(plan.workSets) && plan.workSets <= 50 && scheduled.length && scheduled.some((set) => set.target.goalReps !== undefined)
-    ? Array.from({ length: plan.workSets }, (_, index) => scheduled[index]?.target.goalReps ?? plan.minReps) : undefined)
+  const current = initialProgressionLoad(exercise)
 
   function result(kind: RecommendationKind, reason: string, proposed = current, warnings: string[] = []): Recommendation {
     return { kind, current, proposed, reason, warnings, sourceSessionId: session.id, requiresConfirmation: true }

@@ -49,8 +49,8 @@ const scenarios: Scenario[] = [
   {
     title: 'двойная · собственный вес', plan: { ...repsPlan, kind: 'bodyweight', progression: 'double' },
     setGoals: [9, 8], worked: [10, 11], corrected: 9,
-    partial: '10/8 повт.', full: '10/11 повт.', afterCorrection: '10/9 повт.',
-    saved: '10/9 повт.', nextGoals: [10, 9],
+    partial: '11/8 повт.', full: '11/12 повт.', afterCorrection: '11/10 повт.',
+    saved: '11/10 повт.', nextGoals: [11, 10],
   },
   {
     title: 'временная · планка', plan: { workSets: 2, warmupSets: 0, restSeconds: 30, kind: 'timed', progression: 'timed', durationSeconds: 30, durationStep: 5 },

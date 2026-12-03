@@ -234,9 +234,13 @@ export function clearSetResult(set: SessionSet, status: 'pending' | 'skipped', n
 }
 
 export function changeExercisePlan(
-  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string,
+  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string, goalReps?: number,
 ): SessionExercise {
   const adjusted = parsePrescription({ ...plan, workSets: Math.max(1, count) })
+  if (goalReps !== undefined && (adjusted.kind === 'timed' || !Number.isInteger(goalReps) ||
+    goalReps < adjusted.minReps || goalReps > adjusted.maxReps)) {
+    throw new Error('Цель должна входить в диапазон повторений.')
+  }
   const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
   if (count < workDone) throw new Error('Количество рабочих подходов меньше числа уже отмеченных подходов.')
   const pending = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'pending')
@@ -246,9 +250,21 @@ export function changeExercisePlan(
     throw new Error('У удаляемых подходов есть черновики. Уберите их по одному после подтверждения.')
   }
   const keep = new Set(pending.slice(0, remaining).map((set) => set.id))
+  const range = exercise.adjusted
+  const sameRange = adjusted.kind !== 'timed' && range.kind !== 'timed' &&
+    adjusted.minReps === range.minReps && adjusted.maxReps === range.maxReps
+  const updatedTarget = (savedGoal?: number) => {
+    const target = targetFor(adjusted, 'work')
+    if (adjusted.kind === 'timed') return target
+    const reps = goalReps ?? savedGoal
+    if (reps === undefined || (!sameRange && (reps < adjusted.minReps || reps > adjusted.maxReps))) return target
+    return { ...target, goalReps: reps, minReps: Math.min(adjusted.minReps, reps), maxReps: Math.max(adjusted.maxReps, reps) }
+  }
   const sets = exercise.sets.filter((set) => set.kind === 'warmup' || set.status !== 'pending' || keep.has(set.id))
-    .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: targetFor(adjusted, 'work') } : set)
-  for (let index = pending.length; index < remaining; index += 1) sets.push(newSet(adjusted, 'work', nextId()))
+    .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: updatedTarget(set.target.goalReps) } : set)
+  for (let index = pending.length; index < remaining; index += 1) {
+    sets.push({ ...newSet(adjusted, 'work', nextId()), target: updatedTarget() })
+  }
   return { ...exercise, adjusted, sets,
     ...('baseWeight' in adjusted && exercise.workingWeight !== undefined ? { workingWeight: adjusted.baseWeight } : {}) }
 }

@@ -1,6 +1,6 @@
 import { activeWorkWeight } from './sessionChanges'
 import { workoutDate } from './sessions'
-import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, progressionEvidence, revisedWorkSets, targetsEqual } from './progression'
+import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, initialProgressionLoad, progressionEvidence, revisedWorkSets, targetsEqual } from './progression'
 import type { ProgressionLoad, Recommendation } from './progression'
 import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
 import type { WarmupGoal } from './workouts'
@@ -22,25 +22,30 @@ export function exercisePerformance(exercise: SessionExercise, required = exerci
   })
   const completedRows = rows.filter(({ amount }) => amount !== undefined)
   const matched = completedRows.filter(({ baseline, actual }) => sameWeight(baseline.weight, actual?.weight))
-  const liveMatched = completedRows.filter(({ target, actual }) => target && sameWeight(target.weight, actual?.weight))
+  const work = exercise.sets.filter(({ kind }) => kind === 'work')
+  const liveMatched = work.filter(({ status, target, actual }) =>
+    status === 'done' && (timed ? actual?.seconds : actual?.reps) !== undefined && sameWeight(target.weight, actual?.weight))
   const comparable = rows.length > 0 && !exercise.skipped && matched.length === rows.length &&
     rows.every(({ baseline, target }) => target && targetsEqual(baseline, target))
   const plan = rows.reduce((sum, { baseline }) => sum + goalAmount(baseline, timed), 0)
   const actual = completedRows.reduce((sum, row) => sum + row.amount!, 0)
   const matchedPlan = matched.reduce((sum, row) => sum + goalAmount(row.baseline, timed), 0)
   const matchedActual = matched.reduce((sum, row) => sum + row.amount!, 0)
-  const livePlan = liveMatched.reduce((sum, row) => sum + goalAmount(row.target!, timed), 0)
-  const liveActual = liveMatched.reduce((sum, row) => sum + row.amount!, 0)
-  const extras = exercise.sets.filter(({ id, kind }) => kind === 'work' && !rows.some((row) => row.id === id))
+  const livePlan = liveMatched.reduce((sum, row) => sum + goalAmount(row.target, timed), 0)
+  const liveActual = liveMatched.reduce((sum, { actual }) => sum + (timed ? actual!.seconds! : actual!.reps!), 0)
+  const requiredIds = new Set(rows.map(({ id }) => id))
+  const extras = work.filter(({ id }) => !requiredIds.has(id))
+  const goalsChanged = rows.some(({ baseline, target }) =>
+    target && goalAmount(target, timed) !== goalAmount(baseline, timed))
   const recordedExtras = extras.filter(({ status, actual }) => status === 'done' && actual)
   const total = actual + recordedExtras.reduce((sum, { actual }) => sum + ((timed ? actual?.seconds : actual?.reps) ?? 0), 0)
   const recorded = completedRows.length + recordedExtras.length
   const relativeChange = matchedPlan ? (matchedActual - matchedPlan) / matchedPlan * 100 : null
-  const liveTotal = exercise.sets.reduce((sum, set) => sum + (set.kind === 'work' && set.status !== 'skipped' ? goalAmount(set.target, timed) : 0), 0)
-  const remainingPlan = rows.reduce((sum, row) =>
-    sum + (row.status === 'pending' && row.target ? goalAmount(row.target, timed) : 0), 0)
+  const liveRelativeChange = livePlan ? (liveActual - livePlan) / livePlan * 100 : null
+  const liveTotal = work.reduce((sum, set) => sum + (set.status !== 'skipped' ? goalAmount(set.target, timed) : 0), 0)
+  const remainingPlan = work.reduce((sum, set) => sum + (set.status === 'pending' ? goalAmount(set.target, timed) : 0), 0)
   return { rows, extras, plan, actual, total, recorded, liveTotal, relativeChange, completed: completedRows.length, required: rows.length, timed, comparable,
-    matched: matched.length, matchedPlan, matchedActual, liveMatched: liveMatched.length, livePlan, liveActual, remainingPlan,
+    matched: matched.length, matchedPlan, matchedActual, liveMatched: liveMatched.length, livePlan, liveActual, liveRelativeChange, goalsChanged, remainingPlan,
     delta: actual - plan, percent: comparable && plan ? Math.round((actual - plan) / plan * 1000) / 10 : null }
 }
 
@@ -112,7 +117,8 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
     const transfersCount = workSets !== undefined && status !== 'limited' && status !== 'insufficient' && kind !== 'warning'
     const warmupGoals = includeWarmup && status === 'final' && kind !== 'manual' ? nextWarmup(original, proposed) : undefined
     const recommendation: Recommendation = {
-      ...strict, kind: (transfersCount || warmupGoals) && kind === 'hold' ? 'reps' : kind,
+      ...strict, current: workSets === undefined ? strict.current : initialProgressionLoad(original),
+      kind: (transfersCount || warmupGoals) && kind === 'hold' ? 'reps' : kind,
       reason: (early ? `Досрочное завершение. Выполнено ${completedWork.length} из ${work.length} рабочих подходов. ` : '') +
         reason + (transfersCount ? ' Цель переносится только после подтверждения.' : '') +
         (linked || status === 'insufficient' || status === 'limited' ? '' : sourceNotice),
@@ -171,6 +177,15 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
     const target = rows[index]?.target
     return Math.min(base.maxReps, Math.max(base.minReps, target?.goalReps ?? target?.minReps ?? goal))
   }) : undefined
+  const changedGoals = linked && (
+    originalPerformance.goalsChanged || originalPerformance.extras.some(({ target }) => target.goalReps !== undefined)
+  )
+  const updatedDoubleGoals = base.progression === 'double' && changedGoals ? goals.map((originalGoal, index) => {
+    const row = rows[index]
+    const goal = row?.target ? goalAmount(row.target, false) : originalGoal
+    const next = row?.amount !== undefined && row.amount >= goal ? row.amount + 1 : goal
+    return Math.max(base.minReps, Math.min(base.maxReps, next))
+  }) : undefined
   const workingWeight = done[0]?.actual?.weight
   if (weighted && done.some(({ actual }) => actual?.weight === undefined)) {
     return result('insufficient', 'Вес указан не во всех подходах. Проверьте факты и задайте цель вручную.')
@@ -189,13 +204,17 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
     const weight = Math.min(2000, Math.max(0, Math.round((base.baseWeight + rounded * base.weightStep) * 1e9) / 1e9))
     return result(manual ? 'manual' : 'reps', explanation + 'Смешанные веса. Тоннаж обязательных подходов разделён на число повторений. ' +
       'Оценка округлена к более лёгкой нагрузке по настроенному шагу и требует ручного подтверждения.',
-      { ...strict.current, weight, reps: linearGoals ?? goals.map(() => base.minReps) })
+      { ...strict.current, weight, reps: linearGoals ?? updatedDoubleGoals ?? goals.map(() => base.minReps) })
   }
 
   const observed = { ...strict.current, ...(weighted && workingWeight !== undefined ? { weight: workingWeight } : {}) }
   const changedWeight = weighted && !sameWeight(workingWeight, base.baseWeight)
-  const reachesGoal = done.every(({ amount, target }) => amount! >= (base.progression === 'linear'
-    ? Math.max(base.minReps, target?.goalReps ?? target?.minReps ?? base.minReps) : base.maxReps))
+  const reachesGoal = done.every(({ amount, target }) => {
+    const goal = target ? goalAmount(target, false) : base.minReps
+    const threshold = base.progression === 'linear' ? Math.max(base.minReps, goal)
+      : Math.max(base.maxReps, changedGoals ? goal : 0)
+    return amount! >= threshold
+  })
   if (!manual && weighted && workingWeight !== undefined && reachesGoal && (partial || completed === required) && base.weightStep > 0) {
     const raw = workingWeight + (base.kind === 'assisted' ? -base.weightStep : base.weightStep)
     const weight = Math.min(2000, Math.max(0, Math.round(raw * 1e9) / 1e9))
@@ -208,18 +227,18 @@ export function forecastProgression(session: WorkoutSession, original: SessionEx
   }
 
   const advancedStrictReps = !session.flow && samePlan && !changedWeight && strict.kind === 'reps' ? strict.proposed.reps : undefined
-  const reps = linearGoals ?? advancedStrictReps ?? goals.map((goal, index) => {
+  const reps = linearGoals ?? updatedDoubleGoals ?? advancedStrictReps ?? goals.map((goal, index) => {
     const amount = rows[index]?.amount
     return amount === undefined ? goal : Math.min(base.maxReps, Math.max(base.minReps, goal, amount))
   })
   if (manual) return result('manual', explanation + 'Ручной режим. Ориентир рассчитан по подтверждённым подходам.',
     { ...observed, reps })
   const changedReps = reps.some((value, index) => value !== goals[index])
-  if (changedWeight) return result('reps', explanation + 'Цель опирается на фактический рабочий вес. Для переноса требуется ручное подтверждение.',
-    { ...observed, reps })
+  if (changedWeight) return result('reps', explanation + 'Цель опирается на фактический рабочий вес.' +
+    (workSets === undefined ? ' Для переноса требуется ручное подтверждение.' : ''), { ...observed, reps })
   if (changedReps || !linked && goals.length !== strict.current.reps?.length) {
     return result('reps', explanation + 'Цели повторений уточнены по подтверждённым подходам.', { ...observed, reps },
-      samePlan && (!weighted || rows.every(({ baseline }) => sameWeight(baseline.weight, workingWeight))))
+      !changedGoals && samePlan && (!weighted || rows.every(({ baseline }) => sameWeight(baseline.weight, workingWeight))))
   }
   return result('hold', explanation + 'Текущая цель сохраняется по подтверждённым подходам.',
     linked ? strict.current : { ...observed, reps })
