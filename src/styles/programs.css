@@ -400,3 +400,98 @@ button.plan-position-tile { color: var(--accent); }
   padding-block: var(--space-8) max(var(--space-8), env(safe-area-inset-bottom));
   background: var(--panel);
 }
+
+.program-preset-preview,
+.program-preset-options {
+  min-width: 0;
+  display: grid;
+  padding: 8px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+
+.program-preset-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.program-preset-preview > summary,
+.program-preset-options > summary {
+  min-height: 44px;
+  align-content: center;
+}
+
+.program-preset-preview > button,
+.program-preset-options > button {
+  margin-top: 8px;
+}
+
+.program-preset-rows,
+.program-preset-values {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.program-preset-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.program-preset-rows > li {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.program-preset-row-title,
+.program-preset-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.program-preset-row-title {
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.program-preset-row-title > span,
+.program-preset-values {
+  font-size: .875rem;
+}
+
+.program-preset-values > li {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.program-preset-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 0 8px;
+  margin: 8px 0;
+}
+
+.program-preset-checks > label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: .875rem;
+}
+
+.program-preset-checks input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+}
+
+.program-preset-rows .data-description,
+.template-position-role {
+  margin: 0;
+}

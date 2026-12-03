@@ -1,3 +1,4 @@
+import type { ProgramGoal, TrainingRole } from './programPresets'
 import { catalogById, stageReference } from './exerciseCatalog'
 import type { CatalogExercise } from './exerciseCatalog'
 import { calculateNutrition, defaultNutrition } from './nutrition'
@@ -94,38 +95,42 @@ export function parseOnboarding(value: unknown): Onboarding {
 }
 
 type Slot = [string | string[], number, number, number, number?]
-interface ProgramDay { title: string; slots: Slot[]; lower?: boolean }
-interface Program { id: ProgramId; name: string; focus: string; format: string; description: string; min: number; max: number; level: string; days: ProgramDay[] }
-const day = (title: string, slots: Slot[], lower = false): ProgramDay => ({ title, slots, lower })
+interface ProgramDay { title: string; slots: Slot[]; roles: TrainingRole[]; lower?: boolean }
+interface Program { id: ProgramId; goal: ProgramGoal; name: string; focus: string; format: string; description: string; min: number; max: number; level: string; days: ProgramDay[] }
+const main = 'main'
+const accessory = 'accessory'
+const isolation = 'isolation'
+const day = (title: string, slots: Slot[], roles: TrainingRole[], lower = false): ProgramDay =>
+  ({ title, slots, roles, lower })
 const pull = ['pulldown', 'pullup']
 export const programs: Program[] = [
-  { id: 'atlant', name: 'Атлант', focus: 'Фундамент', format: 'Всё тело A/B', description: 'Освоение техники и базовых движений.', min: 2, max: 3, level: 'Начинающий', days: [
-    day('Всё тело А', [['leg-press',3,8,12],['db-bench',3,8,12],['pulldown',3,8,12],['leg-curl',2,10,15],['plank',2,20,40]]),
-    day('Всё тело Б', [['goblet',3,8,12],['seat-row',3,8,12],['db-ohp',3,8,12],['bridge',2,10,15],['crunch',2,10,15]]),
+  { id: 'atlant', goal: 'mixed', name: 'Атлант', focus: 'Фундамент', format: 'Всё тело A/B', description: 'Освоение техники и базовых движений.', min: 2, max: 3, level: 'Начинающий', days: [
+    day('Всё тело А', [['leg-press',3,8,12],['db-bench',3,8,12],['pulldown',3,8,12],['leg-curl',2,10,15],['plank',2,20,40]], [main,main,accessory,isolation,accessory]),
+    day('Всё тело Б', [['goblet',3,8,12],['seat-row',3,8,12],['db-ohp',3,8,12],['bridge',2,10,15],['crunch',2,10,15]], [main,main,accessory,accessory,isolation]),
   ] },
-  { id: 'prometheus', name: 'Прометей', focus: 'Мышечная масса', format: 'Верх / низ A/B', description: 'Чередование верха и низа с умеренным стартовым объёмом.', min: 3, max: 4, level: 'Продолжающий', days: [
-    day('Верх А', [['bench',3,6,10],['pulldown',3,8,12],['seat-row',3,8,12],['lat-raise',2,12,15],['db-curl',2,10,15],['pushdown',2,10,15]]),
-    day('Низ А', [['squat',3,6,10],['rdl',3,8,12],['leg-press',2,8,12],['leg-curl',2,10,15],['calf-stand',2,10,15]], true),
-    day('Верх Б', [['inc-db',3,6,12],[['pullup','pulldown'],3,8,12],['db-row',2,8,12],['db-ohp',2,8,12],['hammer',2,10,15],['oh-triceps',2,10,15]]),
-    day('Низ Б', [['leg-press',3,8,12],['hip-thrust',3,8,12],['split',2,8,12],['leg-curl',2,10,15],['calf-sit',2,10,15]], true),
+  { id: 'prometheus', goal: 'hypertrophy', name: 'Прометей', focus: 'Мышечная масса', format: 'Верх / низ A/B', description: 'Чередование верха и низа с умеренным стартовым объёмом.', min: 3, max: 4, level: 'Продолжающий', days: [
+    day('Верх А', [['bench',3,6,10],['pulldown',3,8,12],['seat-row',3,8,12],['lat-raise',2,12,15],['db-curl',2,10,15],['pushdown',2,10,15]], [main,accessory,accessory,isolation,isolation,isolation]),
+    day('Низ А', [['squat',3,6,10],['rdl',3,8,12],['leg-press',2,8,12],['leg-curl',2,10,15],['calf-stand',2,10,15]], [main,accessory,accessory,isolation,isolation], true),
+    day('Верх Б', [['inc-db',3,6,12],[['pullup','pulldown'],3,8,12],['db-row',2,8,12],['db-ohp',2,8,12],['hammer',2,10,15],['oh-triceps',2,10,15]], [main,main,accessory,accessory,isolation,isolation]),
+    day('Низ Б', [['leg-press',3,8,12],['hip-thrust',3,8,12],['split',2,8,12],['leg-curl',2,10,15],['calf-sit',2,10,15]], [main,accessory,accessory,isolation,isolation], true),
   ] },
-  { id: 'hercules', name: 'Геркулес', focus: 'Сила', format: 'Силовые А/Б/В', description: 'Базовые упражнения с увеличенными паузами между тяжёлыми подходами.', min: 3, max: 3, level: 'Уверенная техника базовых упражнений', days: [
-    day('Силовая А', [['squat',3,3,5,240],['bench',3,3,5,240],['seat-row',3,6,8,150]]),
-    day('Силовая Б', [['deadlift',2,3,5,240],['ohp',3,3,5,240],[pull,3,6,8,150]]),
-    day('Силовая В', [['squat',3,5,6,180],['bench',3,5,6,180],['pulldown',3,8,10,150]]),
+  { id: 'hercules', goal: 'strength', name: 'Геркулес', focus: 'Сила', format: 'Силовые А/Б/В', description: 'Базовые упражнения с увеличенными паузами между тяжёлыми подходами.', min: 3, max: 3, level: 'Уверенная техника базовых упражнений', days: [
+    day('Силовая А', [['squat',3,3,5,240],['bench',3,3,5,240],['seat-row',3,6,8,150]], [main,main,accessory]),
+    day('Силовая Б', [['deadlift',2,3,5,240],['ohp',3,3,5,240],[pull,3,6,8,150]], [main,main,accessory]),
+    day('Силовая В', [['squat',3,5,6,180],['bench',3,5,6,180],['pulldown',3,8,10,150]], [main,main,accessory]),
   ] },
-  { id: 'achilles', name: 'Ахилл', focus: 'Атлетическое телосложение', format: 'Жимы / тяги / ноги', description: 'Раздельные дни для жимов, тяг и ног.', min: 3, max: 6, level: 'Продолжающий или опытный', days: [
-    day('Жимы', [['bench',3,6,10],['inc-db',2,8,12],['db-ohp',2,8,12],['lat-raise',2,10,15],['pushdown',2,10,15]]),
-    day('Тяги', [[pull,3,6,10],['seat-row',2,8,12],['db-row',2,8,12],['rear-fly',2,10,15],['db-curl',2,10,15]]),
-    day('Ноги', [['squat',3,6,10],['rdl',2,8,12],['leg-press',2,8,12],['leg-curl',2,10,15],['calf-stand',2,10,15],['crunch',2,10,15]], true),
+  { id: 'achilles', goal: 'hypertrophy', name: 'Ахилл', focus: 'Атлетическое телосложение', format: 'Жимы / тяги / ноги', description: 'Раздельные дни для жимов, тяг и ног.', min: 3, max: 6, level: 'Продолжающий или опытный', days: [
+    day('Жимы', [['bench',3,6,10],['inc-db',2,8,12],['db-ohp',2,8,12],['lat-raise',2,10,15],['pushdown',2,10,15]], [main,accessory,accessory,isolation,isolation]),
+    day('Тяги', [[pull,3,6,10],['seat-row',2,8,12],['db-row',2,8,12],['rear-fly',2,10,15],['db-curl',2,10,15]], [main,accessory,accessory,isolation,isolation]),
+    day('Ноги', [['squat',3,6,10],['rdl',2,8,12],['leg-press',2,8,12],['leg-curl',2,10,15],['calf-stand',2,10,15],['crunch',2,10,15]], [main,accessory,accessory,isolation,isolation,isolation], true),
   ] },
-  { id: 'spartacus', name: 'Спартак', focus: 'Домашние тренировки', format: 'Всё тело A/B', description: 'Собственный вес с вариантами для гантелей и резинок.', min: 2, max: 3, level: 'Любой', days: [
-    day('Дома А', [[['goblet','air-squat'],2,8,12],['pushup',2,6,12],[['band-row','db-row','pullup'],2,8,12],['bridge',2,10,15],['plank',2,20,40]]),
-    day('Дома Б', [[['lunge','reverse-lunge'],2,8,12],['pushup',2,6,12],[['db-row','band-row','pullup'],2,8,12],['calf-floor',2,10,15],['deadbug',2,8,12]]),
+  { id: 'spartacus', goal: 'mixed', name: 'Спартак', focus: 'Домашние тренировки', format: 'Всё тело A/B', description: 'Собственный вес с вариантами для гантелей и резинок.', min: 2, max: 3, level: 'Любой', days: [
+    day('Дома А', [[['goblet','air-squat'],2,8,12],['pushup',2,6,12],[['band-row','db-row','pullup'],2,8,12],['bridge',2,10,15],['plank',2,20,40]], [main,main,accessory,accessory,accessory]),
+    day('Дома Б', [[['lunge','reverse-lunge'],2,8,12],['pushup',2,6,12],[['db-row','band-row','pullup'],2,8,12],['calf-floor',2,10,15],['deadbug',2,8,12]], [main,main,accessory,isolation,accessory]),
   ] },
-  { id: 'apollo', name: 'Аполлон', focus: 'Форма и выносливость', format: 'Всё тело и кардио', description: 'Базовые упражнения и умеренная аэробная активность.', min: 2, max: 3, level: 'Любой', days: [
-    day('Форма А', [[['leg-press','goblet','air-squat'],2,8,12],[['db-bench','pushup'],2,8,12],[['seat-row','band-row','db-row','pullup'],2,8,12],['plank',2,20,40]]),
-    day('Форма Б', [[['lunge','reverse-lunge'],2,8,12],[['db-ohp','pushup'],2,8,12],[['pulldown','band-row','db-row','pullup'],2,8,12],['bridge',2,10,15]]),
+  { id: 'apollo', goal: 'mixed', name: 'Аполлон', focus: 'Форма и выносливость', format: 'Всё тело и кардио', description: 'Базовые упражнения и умеренная аэробная активность.', min: 2, max: 3, level: 'Любой', days: [
+    day('Форма А', [[['leg-press','goblet','air-squat'],2,8,12],[['db-bench','pushup'],2,8,12],[['seat-row','band-row','db-row','pullup'],2,8,12],['plank',2,20,40]], [main,main,accessory,accessory]),
+    day('Форма Б', [[['lunge','reverse-lunge'],2,8,12],[['db-ohp','pushup'],2,8,12],[['pulldown','band-row','db-row','pullup'],2,8,12],['bridge',2,10,15]], [main,main,accessory,accessory]),
   ] },
 ]
 
@@ -141,7 +146,7 @@ export function prepareProgram(program: Program, answers: StartAnswers) {
   const shorterSplit = program.id === 'achilles' && answers.frequency > 4
   let lacksEquipment = false
   let noPull = false
-  const days = program.days.map(({ title, slots, lower }, index) => {
+  const days = program.days.map(({ title, slots, roles, lower }, index) => {
     const rows = slots.flatMap(([choices, sets, min, max, pause], order) => {
       const found = (typeof choices === 'string' ? [choices] : choices).map(findCatalog)
         .find((entry) => entry && suitable(entry, answers))
@@ -150,7 +155,7 @@ export function prepareProgram(program: Program, answers: StartAnswers) {
         else lacksEquipment = true
         return []
       }
-      return [{ source: found, sets: intro || shorterSplit ? Math.min(2, sets) : sets, min, max, rest: pause ?? rest, order }]
+      return [{ source: found, sets: intro || shorterSplit ? Math.min(2, sets) : sets, min, max, rest: pause ?? rest, order, role: roles[order] }]
     })
     const added = new Set<Accent>()
     const priority = (muscles: Muscle[]) => answers.priorities.find((key) => accentMuscles[key].some((muscle) => muscles.includes(muscle)))
@@ -208,9 +213,9 @@ function makeTemplates(program: ReturnType<typeof prepareProgram>): WorkoutTempl
   return program.days.map((entry) => {
     const items: WorkoutTemplate['items'] = []
     const pendingWeights: NonNullable<WorkoutTemplate['pendingWeights']> = []
-    entry.rows.forEach(({ source, sets, min, max, rest }, index) => {
+    entry.rows.forEach(({ source, sets, min, max, rest, role }, index) => {
       const common = { workSets: sets, warmupSets: 0, restSeconds: rest }
-      const position = { id: `${entry.id}:p${index+1}`, exerciseId: source.id }
+      const position = { id: `${entry.id}:p${index+1}`, exerciseId: source.id, ...(role ? { role } : {}) }
       const reps = { minReps: min, maxReps: max, rir: 3, secondsPerRep: 3, progression: 'double' as const }
       if (source.kind === 'timed') items.push({ ...position, prescription: { ...common, kind: 'timed', durationSeconds: min, progression: 'timed', durationStep: 5 } })
       else if (source.kind === 'bodyweight') items.push({ ...position, prescription: { ...common, ...reps, kind: 'bodyweight' } })
@@ -220,7 +225,7 @@ function makeTemplates(program: ReturnType<typeof prepareProgram>): WorkoutTempl
     })
     const stages = { warmup: [{ id: entry.id + ':warmup', name: 'Суставная разминка', kind: 'timer', amount: 180 }],
       ...(entry.cardio ? { cardio: { name: entry.cardio.name, seconds: 600, reference: entry.cardio } } : {}) }
-    return { id: entry.id, ...parseWorkoutDraft({ name: `${program.name} · ${entry.title}`, category: entry.lower ? 'lower' : 'upper',
+    return { id: entry.id, ...parseWorkoutDraft({ name: `${program.name} · ${entry.title}`, category: entry.lower ? 'lower' : 'upper', goal: program.goal,
       notes: program.noPull ? 'Для полноценной тяговой работы понадобится подходящее оборудование.' : '',
       warmupSeconds: 0, transitionSeconds: 45, stages, items, pendingWeights }) }
   })

@@ -1,3 +1,4 @@
+import type { TrainingRole } from './programPresets'
 import { dayNumber } from './dates'
 import { completionRecommendation } from './guidedProgression'
 import { applyLoad, baseLoad, defaultPolicy, progressionBasis, progressionEvidence, progressionKey, targetsEqual } from './progression'
@@ -11,6 +12,7 @@ export interface MemoryRequest {
   key: string
   exerciseId: string
   prescription: Prescription
+  role?: TrainingRole
   templateId?: string
   positionId?: string
   cycleId?: string
@@ -42,7 +44,7 @@ export function memoryEvidence(session: WorkoutSession, exercise: SessionExercis
   return JSON.stringify([workoutDate(session), session.endedAt, session.gentle, session.carryChanges, session.week,
     exercise.equipment, exercise.base, exercise.adjusted, progressionEvidence(exercise, true),
     exercise.sets.filter(({ kind }) => kind === 'work').map(({ id, target, status, actual }) =>
-      [id, target, status, actual?.weight, actual?.reps, actual?.seconds, actual?.pain, actual?.rir, actual?.technique])])
+      [id, target, status, actual?.weight, actual?.reps, actual?.seconds, actual?.pain, actual?.rir, actual?.technique]), ...(exercise.role ? [exercise.role] : [])])
 }
 
 function calendarDate(session: WorkoutSession, zone: string) {
@@ -119,7 +121,7 @@ function workingContextMatches(source: Source, request: MemoryRequest, target: D
   const { exercise } = source
   const plan = request.prescription
   return !!source.equipment && source.equipment === target.equipment &&
-    exercise.base.workSets === plan.workSets && sameMethod(exercise.base, plan) &&
+    exercise.role === request.role && exercise.base.workSets === plan.workSets && sameMethod(exercise.base, plan) &&
     (!('baseWeight' in exercise.base) || ('baseWeight' in plan && exercise.base.unit === plan.unit &&
       exercise.base.weightBasis === plan.weightBasis && exercise.base.weightStep === plan.weightStep))
 }
@@ -176,7 +178,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
   const history = sources.flatMap(source => {
     const work = facts(source)
     return work.length ? [{ key: sourceKey(source), sessionId: source.session.id, date: source.date, program: source.session.name,
-      cycle: source.session.week?.cycleName, plan: source.exercise.base, equipment: source.equipment, sets: work }] : []
+      cycle: source.session.week?.cycleName, plan: source.exercise.base, equipment: source.equipment, role: source.exercise.role, sets: work }] : []
   })
   const review = records.filter(row => !accepted.some(({ row: valid }) => valid.id === row.id))
   const unverified = data.journal.filter(row => row.exerciseId === request.exerciseId &&
@@ -195,8 +197,8 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
 
   const compatible = (source: Source) => source.exercise.base.kind === request.prescription.kind &&
     (!source.equipment || !destination.equipment || source.equipment === destination.equipment)
-  const rank = ({ session, exercise }: Source) => Number(session.templateId === request.templateId &&
-    exercise.origin?.positionId === request.positionId)
+  const rank = ({ session, exercise }: Source) => Number(exercise.role === request.role) * 2 +
+    Number(session.templateId === request.templateId && exercise.origin?.positionId === request.positionId)
   const reference = request.date ?? today
   const acceptedCandidates = accepted.filter(({ source }) => source.date <= reference && compatible(source))
     .sort((a, b) => rank(b.source) - rank(a.source) || b.source.date.localeCompare(a.source.date) ||
@@ -212,7 +214,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
   }
   const choices = [...distinct.values()]
   if (!choices.length) {
-    for (const source of sources) {
+    for (const source of [...sources].sort((a, b) => rank(b) - rank(a))) {
       if (!compatible(source) || source.date > reference) continue
       const goal = stableBlock(source)
       const fit = goal && fitLoad(source.exercise.base, request.prescription, goal, false)
@@ -222,7 +224,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
   const candidates = choices.map(({ source, goal, id, accepted, fit }) => {
     const latest = accepted ? sources.find(other => other.date <= reference && other.date >= source.date &&
       other.session.templateId === source.session.templateId && other.exercise.origin?.positionId === source.exercise.origin?.positionId &&
-      other.equipment === source.equipment && sameMethod(other.exercise.base, source.exercise.base) &&
+      other.exercise.role === source.exercise.role && other.equipment === source.equipment && sameMethod(other.exercise.base, source.exercise.base) &&
       other.exercise.base.workSets === source.exercise.base.workSets &&
       stableBlock(other) && appliedLoad(baseLoad(other.exercise.base)) === appliedLoad(baseLoad(fit.plan)))
       : undefined
@@ -235,12 +237,13 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
     const reason = exact ? 'Проверенная цель и совпадающие параметры.' : choices.length > 1 ? 'Есть несколько действующих целей.'
       : age > 180 ? 'С последнего сопоставимого выполнения прошло больше 180 дней.'
       : needsEquipmentCheck ? 'Проверьте, что оборудование и вариант упражнения совпадают.'
+      : source.exercise.role !== request.role ? 'Роль в исходной позиции отличается или не указана.'
       : !accepted ? 'Нагрузка взята из выполненных рабочих подходов.' : 'Параметры позиции отличаются.'
     return { id, mode, reason, needsEquipmentCheck, date: source.date, program: source.session.name, cycle: source.session.week?.cycleName,
-      sourcePlan: source.exercise.base, sourceLoad: goal, plan: fit.plan, reps: fit.reps, sessionId: source.session.id,
+      sourceRole: source.exercise.role, sourcePlan: source.exercise.base, sourceLoad: goal, plan: fit.plan, reps: fit.reps, sessionId: source.session.id,
       sessionExerciseId: source.exercise.id, evidence: memoryEvidence(source.session, source.exercise),
       signature: JSON.stringify([id, mode, request.key, request.exerciseId, request.prescription, request.templateId,
-        request.positionId, request.cycleId, request.destinationId, request.date, destination.equipment, source.session.revision, latest?.session.id, latest?.session.revision,
+        request.positionId, request.cycleId, request.destinationId, request.date, request.role, destination.equipment, source.session.revision, latest?.session.id, latest?.session.revision,
         memoryEvidence(source.session, source.exercise), fit.plan, fit.reps]) }
   })
   return {

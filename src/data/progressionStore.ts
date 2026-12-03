@@ -1,3 +1,4 @@
+import { protectTargetFields } from '../domain/programPresets'
 import { memoryEvidence } from '../domain/memory'
 import { workoutDate } from '../domain/sessions'
 import { comparablePerformance, completionRecommendation, forecastProgression } from '../domain/guidedProgression'
@@ -258,7 +259,7 @@ export class ProgressionStore {
       } catch (cause) {
         throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
       }
-      const updated = { ...item, prescription: applied.plan }
+      const updated = { ...item, ...protectTargetFields(item, !!applied.reps || applied.plan.workSets !== item.prescription.workSets), prescription: applied.plan }
       await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === item.id ? updated : entry) })
       const generation = await this.setState(template.id, updated, policy, applied.reps)
       const acceptedLoad = {
@@ -347,7 +348,7 @@ export class ProgressionStore {
     } catch (cause) {
       throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
     }
-    const updated = { ...item, prescription: applied.plan }
+    const updated = { ...item, ...protectTargetFields(item, !!applied.reps || applied.plan.workSets !== item.prescription.workSets), prescription: applied.plan }
     await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === positionId ? updated : entry) })
     await this.setState(templateId, updated, nextPolicy, reset ? undefined : applied.reps)
     await this.markPosition(templateId, positionId)

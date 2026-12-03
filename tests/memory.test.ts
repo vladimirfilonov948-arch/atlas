@@ -21,7 +21,7 @@ const exercise: Exercise = { ...press, equipment: 'barbell', prescription }
 const program: WorkoutTemplate = { ...template, items: [{ id: 'memory-position', exerciseId: exercise.id, prescription }] }
 const request = (target: WorkoutTemplate = program): MemoryRequest => ({
   key: target.items[0]!.id, positionId: target.items[0]!.id, templateId: target.id,
-  exerciseId: target.items[0]!.exerciseId, prescription: target.items[0]!.prescription,
+  exerciseId: target.items[0]!.exerciseId, prescription: target.items[0]!.prescription, ...(target.items[0]!.role ? { role: target.items[0]!.role } : {}),
 })
 
 async function fixture(db: AtlasDatabase, age = 3, legacy = false, source = exercise, base = program, reps = 12) {
@@ -80,6 +80,33 @@ describe('MEMORY', () => {
       await repo.setExerciseArchived(exercise.id, true)
       expect((await repo.getExerciseMemory([request()]))[0]!.view.candidates).toEqual([])
       expect((await repo.getExerciseMemory([request()]))[0]!.view.history).toHaveLength(1)
+    } finally { await db.delete() }
+  })
+
+  it('учитывает роль в цели и снимке и сохраняет достижения при смене роли', async () => {
+    const db = new AtlasDatabase('memory-position-role')
+    try {
+      const base = { ...program, goal: 'strength' as const, items: [{ ...program.items[0]!, role: 'main' as const,
+        presetFields: ['restSeconds', 'maxReps'] as ['restSeconds', 'maxReps'] }] }
+      const { repo, completed } = await fixture(db, 3, false, exercise, base)
+      await repo.decideProgression([{ id: (await repo.getProgression(completed))[0]!.record!.id, action: 'accept' }])
+      const [same, different, legacy] = await repo.getExerciseMemory([request(base),
+        { ...request(base), role: 'accessory' },
+        request()])
+      expect(same!.view.candidates[0]).toMatchObject({ mode: 'continue', sourceRole: 'main' })
+      for (const result of [different, legacy]) {
+        expect(result!.view.candidates[0]).toMatchObject({ mode: 'adapt', sourceRole: 'main' })
+        expect(result!.view.history).toEqual(same!.view.history)
+      }
+
+      const selected = await choose(repo, request(base))
+      const current = (await db.templates.get(base.id))!
+      expect(current.items[0]?.presetFields).toEqual(['restSeconds'])
+      const edited = await repo.saveTemplate({ ...current, items: current.items.map(item => ({ ...item, role: 'accessory' })) }, current.id, current)
+      expect(edited.items[0]?.prescription).toEqual(current.items[0]?.prescription)
+      expect((await db.progressionStates.toArray())[0]?.reps).toEqual([8, 8])
+      expect((await repo.getSession(completed.id))?.exercises[0]?.role).toBe('main')
+      await expect(repo.saveTemplate(edited, edited.id, edited, [selected])).rejects.toThrow('Позиция MEMORY изменилась')
     } finally { await db.delete() }
   })
 
@@ -195,7 +222,7 @@ describe('MEMORY', () => {
       const source = { ...exercise, id: pending.exerciseId, prescription: sourcePlan }
       const base = { ...program, items: [{ ...program.items[0]!, exerciseId: source.id, prescription: sourcePlan }] }
       const { repo, completed } = await fixture(db, 3, true, source, base, 12)
-      const starter = { key: pending.id, templateId: target.id, positionId: pending.id, exerciseId: source.id, prescription: { ...pending.prescription, baseWeight: 0 } }
+      const starter = { key: pending.id, ...(pending.role ? { role: pending.role } : {}), templateId: target.id, positionId: pending.id, exerciseId: source.id, prescription: { ...pending.prescription, baseWeight: 0 } }
       const starterChoice = await choose(repo, starter, false)
       await repo.applyStarter('hercules', { ...answers, basicSkill: true }, true, false, [starterChoice])
       const stored = await db.templates.get(target.id)

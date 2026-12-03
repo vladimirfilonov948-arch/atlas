@@ -1,3 +1,4 @@
+import { protectTargetFields } from '../domain/programPresets'
 import { MemoryStore } from './memoryStore'
 import type { MemoryChoice, MemoryRequest } from '../domain/memory'
 import { layoutSections, parseCardLayout, parseCardLayouts } from '../domain/cardLayouts'
@@ -538,11 +539,11 @@ export class AtlasRepository {
         const items = [...current.items]
         const pending = [...current.pendingWeights].sort((a, b) => a.order - b.order)
         let dropped = 0
-        for (const { id, exerciseId, order, prescription } of pending) {
-          if (discard.has(id)) { dropped++; continue }
-          const weight = weights.get(id)
+        for (const { order, prescription, ...position } of pending) {
+          if (discard.has(position.id)) { dropped++; continue }
+          const weight = weights.get(position.id)
           if (weight === undefined) throw new WorkoutRepositoryError('Заполните вес или уберите позицию.')
-          items.splice(order - dropped, 0, { id, exerciseId, prescription: parsePrescription({ ...prescription, baseWeight: weight }) })
+          items.splice(order - dropped, 0, { ...position, prescription: parsePrescription({ ...prescription, baseWeight: weight }) })
         }
         const { pendingWeights: _pending, ...base } = current
         return this.persistTemplate(parseWorkoutDraft({ ...base, items }), current)
@@ -853,10 +854,11 @@ export class AtlasRepository {
       const index = ordered.findIndex(item => item.id === id && item.exerciseId === request.exerciseId)
       const position = ordered[index]
       const original = position && ('order' in position ? { ...position.prescription, baseWeight: 0 } : position.prescription)
-      if (!position || (!('order' in position) && !replace) || JSON.stringify(parsePrescription(request.prescription)) !== JSON.stringify(original && parsePrescription(original))) {
+      if (!position || position.role !== request.role || (!('order' in position) && !replace) || JSON.stringify(parsePrescription(request.prescription)) !== JSON.stringify(original && parsePrescription(original))) {
         throw new WorkoutRepositoryError('Позиция MEMORY изменилась. Откройте предпросмотр заново.')
       }
-      const updated = { id, exerciseId: request.exerciseId, prescription: parsePrescription(candidate.plan) }
+      const updated = { id, exerciseId: request.exerciseId, ...(position.role ? { role: position.role } : {}),
+        ...protectTargetFields(position, !!candidate.reps), prescription: parsePrescription(candidate.plan) }
       if (!await this.db.exercises.get(request.exerciseId)) {
         const catalog = plannedCatalogExercise(request.exerciseId, updated.prescription)
         if (!catalog) throw new WorkoutRepositoryError('Упражнение больше недоступно.')
@@ -878,7 +880,7 @@ export class AtlasRepository {
       const positionId = request.positionId ?? request.key
       const position = template.items.find(item => item.id === positionId && item.exerciseId === request.exerciseId)
       const state = await this.db.progressionStates.get(progressionKey(template.id, positionId))
-      if (!position || JSON.stringify(position.prescription) !== JSON.stringify(parsePrescription(candidate.plan)) ||
+      if (!position || position.role !== request.role || JSON.stringify(position.prescription) !== JSON.stringify(parsePrescription(candidate.plan)) ||
         JSON.stringify(state?.reps) !== JSON.stringify(candidate.reps)) {
         throw new WorkoutRepositoryError('Цель существующей программы изменилась.')
       }
@@ -1019,7 +1021,7 @@ export class AtlasRepository {
           const overrides = [...(plan.overrides?.prescriptions ?? [])]
           for (const { request, candidate } of entries) {
             const item = template.items.find(row => row.id === request.positionId && row.exerciseId === request.exerciseId)
-            if (!item || JSON.stringify(item.prescription) !== JSON.stringify(request.prescription) ||
+            if (!item || item.role !== request.role || JSON.stringify(item.prescription) !== JSON.stringify(request.prescription) ||
               (plan.positions && !plan.positions.includes(item.id)) || plan.trialWeights?.positions.some(row => row.id === item.id)) {
               throw new WorkoutRepositoryError('Позиция цикла уже изменена.')
             }
@@ -1088,7 +1090,7 @@ export class AtlasRepository {
           const override = plan.overrides?.prescriptions?.find(row => row.key === request.key && row.exerciseId === request.exerciseId)
           const target = composition.find(row => row.key === request.key && row.exerciseId === request.exerciseId)
           const locked = target?.position || previous?.overrides?.prescriptions?.some(row => row.key === request.key)
-          if (!target || target.position?.id !== request.positionId || (locked && !replace) || plan.date !== request.date || plan.templateId !== request.templateId || plan.cycleId !== request.cycleId || !override ||
+          if (!target || target.position?.id !== request.positionId || target.position?.role !== request.role || (locked && !replace) || plan.date !== request.date || plan.templateId !== request.templateId || plan.cycleId !== request.cycleId || !override ||
             JSON.stringify(override.value) !== JSON.stringify(parsePrescription(candidate.plan)) || JSON.stringify(override.reps) !== JSON.stringify(candidate.reps)) {
             throw new WorkoutRepositoryError('Цель или назначение MEMORY изменилось.')
           }
@@ -1216,7 +1218,7 @@ export class AtlasRepository {
       const reps = override === prescription ? entry?.reps : undefined
       const countOnly = position && entry?.carryWorkSets && !reps && prescription.workSets !== baseline.workSets &&
         JSON.stringify({ ...prescription, workSets: baseline.workSets }) === JSON.stringify(baseline)
-      return [{ item: { id, exerciseId, prescription }, exercise, position, baseline, reps, countOnly, local: !position || prescription !== baseline }]
+      return [{ item: { id, exerciseId, prescription, ...(position?.role ? { role: position.role } : {}) }, exercise, position, baseline, reps, countOnly, local: !position || prescription !== baseline }]
     })
     const stages = plannedStages(template, plan?.overrides)
     const phases = presentPhases(stages, !!resolved.length)
@@ -1351,7 +1353,7 @@ export class AtlasRepository {
         for (const { request, candidate } of await this.memory.verify(inheritance)) {
           const exercise = session.exercises.find(item => item.id === request.key && item.exerciseId === request.exerciseId)
           const plannedReps = exercise?.sets.filter(set => set.kind === 'work').map(set => set.target.goalReps)
-          if (saved.endedAt !== null || session.endedAt !== null || !exercise || exercise.origin ||
+          if (saved.endedAt !== null || session.endedAt !== null || !exercise || exercise.role !== request.role || exercise.origin ||
             saved.exercises.some(item => item.id === exercise.id) || request.destinationId !== session.id ||
             request.templateId !== session.templateId || request.cycleId !== session.week?.cycleId ||
             request.date !== workoutDate(session) || JSON.stringify(exercise.base) !== JSON.stringify(parsePrescription(candidate.plan)) ||

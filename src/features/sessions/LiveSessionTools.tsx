@@ -60,9 +60,10 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
     if (!exercise) return
     change((latest) => {
       if (latest.exercises.length >= 100 || latest.flow?.setRun) return latest
-      const item = snapshotExercise(exercise, plan ?? exercise.prescription, inheritance?.request.key ?? newRecordId(), newRecordId, latest.week, reps)
       const position = replace && current ? latest.exercises.findIndex(({ id }) => id === current.id) : -1
       const previous = position < 0 ? undefined : latest.exercises[position]
+      const item = snapshotExercise(exercise, plan ?? exercise.prescription, inheritance?.request.key ?? newRecordId(),
+        newRecordId, latest.week, reps, previous?.role)
       const exercises = [...latest.exercises]
       if (previous) {
         const finished = finishExerciseNow(latest, previous.id, Date.now()).exercises[position]!
@@ -198,6 +199,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       </fieldset>
     </details>
     {picker && <SessionExercisePicker library={library} session={session} replacing={picker === 'replace'}
+      {...(picker === 'replace' && current?.role ? { role: current.role } : {})}
       onDirty={onPickerDirty} close={() => setPicker(undefined)}
       add={(exercise, plan, reps, inheritance) => add(picker === 'replace', exercise, plan, reps, inheritance)} />}
     <ConfirmDialog open={compositionAction !== undefined} title={compositionAction === 'replace' ? 'Заменить упражнение?' : 'Убрать упражнение?'}
