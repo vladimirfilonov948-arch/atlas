@@ -41,6 +41,7 @@ test('05 · массовый подбор, ручное поле, сохране
   await expect(bench).toContainText('Отдых 180 с')
   await expect(preview).toContainText('5–8 повт.')
   await expect(preview).toContainText('остальные поля сохранены')
+  await preview.evaluate(panel => panel.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expectButtonInset(preview, 'Применить пресеты')
   await preview.screenshot({ path: info.outputPath('ux10-stage05-bulk-light.png') })
   await editor.getByRole('button', { name: 'Применить пресеты', exact: true }).click()
