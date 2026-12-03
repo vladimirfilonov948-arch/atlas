@@ -40,7 +40,10 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const context = status === 'interim' ? 'Условно' :
     !next ? 'Нужны данные' : proposed && !canAutoApply ? 'К подтверждению' : recommendation.kind === 'hold' ? 'Без изменений' : undefined
   const adjustedCount = performance.required !== originalPerformance.required
-  const change = performance.relativeChange
+  const goalsChanged = originalPerformance.goalsChanged
+  const change = goalsChanged ? performance.liveRelativeChange : performance.relativeChange
+  const comparedActual = goalsChanged ? liveActual : matchedActual
+  const comparedPlan = goalsChanged ? livePlan : matchedPlan
   const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown
 
   return <section className="guide-forecast" aria-label="Прогноз следующей цели">
@@ -64,12 +67,16 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     </div>
     <div className="guide-forecast-change" data-trend={change === null || change === 0 ? 'neutral' : change > 0 ? 'up' : 'down'}>
       <div>
-        <span>{early ? 'К плану выполненных подходов' : adjustedCount ? 'К изменённому плану' : matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
-        <p>{change === null ? 'Разная нагрузка или мало данных' : `${decimal.format(matchedActual)}/${decimal.format(matchedPlan)} ${unit}`}</p>
+        <span>{early ? 'К плану выполненных подходов' : goalsChanged ? 'К актуальному плану' : adjustedCount ? 'К изменённому плану' : matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
+        <p>{change === null ? 'Разная нагрузка или мало данных' : `${decimal.format(comparedActual)}/${decimal.format(comparedPlan)} ${unit}`}</p>
       </div>
       <strong><ChangeIcon size={20} aria-hidden="true" />{change === null ? '—' : `${signed.format(change)}%`}</strong>
     </div>
-    {adjustedCount && <p className="data-description atlas-center">Исходный план · {decimal.format(originalPerformance.matchedActual)}/{decimal.format(originalPerformance.plan)} {unit} · {originalPerformance.required} подх.</p>}
+    {goalsChanged
+      ? <p className="data-description atlas-center">Исходный план · {originalPerformance.relativeChange === null
+        ? 'Разная нагрузка или мало данных'
+        : `${originalPerformance.matchedActual}/${originalPerformance.matchedPlan} ${unit} · ${signed.format(originalPerformance.relativeChange)}%`}</p>
+      : adjustedCount && <p className="data-description atlas-center">Исходный план · {decimal.format(originalPerformance.matchedActual)}/{decimal.format(originalPerformance.plan)} {unit} · {originalPerformance.required} подх.</p>}
     <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>
       {factActions}
       <p>Исходный план · {originalPerformance.plan} {unit}</p>
@@ -78,7 +85,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       {tonnage !== undefined && <p>Тоннаж · <strong>{volumeLabel(exercise, tonnage)}</strong></p>}
       <details>
         <summary>Сравнение по подходам</summary>
-        {liveMatched > 0 && <p>Актуальный план · {liveActual}/{livePlan} {unit} по {liveMatched} сопоставимым подходам.</p>}
+        {!goalsChanged && liveMatched > 0 && <p>Актуальный план · {liveActual}/{livePlan} {unit} по {liveMatched} сопоставимым подходам.</p>}
         {tonnage !== undefined && <p>Тоннаж — сумма веса × повторы подтверждённых рабочих подходов.</p>}
         <ol>
           {originalPerformance.rows.map((row, index) => <li key={row.id}>

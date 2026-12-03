@@ -5,7 +5,7 @@ import { activeWorkWeight } from '../../domain/sessionChanges'
 import { changeExercisePlan } from '../../domain/sessions'
 import type { SessionExercise } from '../../domain/sessions'
 import { number } from '../../domain/validation'
-import { Field, errorMessage, formNumber } from '../formFields'
+import { Field, errorMessage, formNumber, formText } from '../formFields'
 import { weightLabel } from './sessionLabels'
 
 export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
@@ -23,7 +23,8 @@ export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
         ? { ...plan, restSeconds, durationSeconds: formNumber(data, 'seconds') }
         : { ...plan, restSeconds, minReps: formNumber(data, 'min'), maxReps: formNumber(data, 'max'),
           rir: formNumber(data, 'rir'), ...('baseWeight' in plan ? { baseWeight: formNumber(data, 'weight') } : {}) }
-      onSave(changeExercisePlan(exercise, next, count, newRecordId))
+      const goal = formText(data, 'goal').trim()
+      onSave(changeExercisePlan(exercise, next, count, newRecordId, goal ? formNumber(data, 'goal') : undefined))
     } catch (cause) {
       setError(errorMessage(cause))
     }
@@ -42,6 +43,9 @@ export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
         </Field> : <>
           <Field label="Минимум повторений"><input type="number" name="min" min={1} max={1000} required defaultValue={plan.minReps} /></Field>
           <Field label="Максимум повторений"><input type="number" name="max" min={1} max={1000} required defaultValue={plan.maxReps} /></Field>
+          <Field label="Цель оставшихся подходов, повт.">
+            <input type="number" name="goal" min={1} max={1000} />
+          </Field>
           <Field label="Целевой RIR"><input type="number" name="rir" min={0} max={10} required defaultValue={plan.rir} /></Field>
         </>}
       </div>
