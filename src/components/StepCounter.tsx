@@ -35,7 +35,8 @@ export function StepCounter({label,value,minus,plus,note,disabled=false,unit='',
     setDraft(undefined)
   }
 
-  return <div className="step-counter">
+  const readOnly = exactOnly && !exact
+  return <div className="step-counter" role={readOnly ? 'group' : undefined} aria-label={readOnly ? label : undefined}>
     <span><strong>{label}</strong>{note && <small>{note}</small>}</span>
     {!exactOnly && <span className="sr-only" aria-live="polite">{label}: {spokenValue}</span>}
     {draft!==undefined && exact ? <form className="counter-editor" onSubmit={event=>{
@@ -53,7 +54,7 @@ export function StepCounter({label,value,minus,plus,note,disabled=false,unit='',
       {!exactOnly && <button type="button" className="data-button" aria-label={'Уменьшить: '+label} disabled={disabled || !minus} onClick={minus}>−</button>}
       {exact ? <button type="button" ref={trigger} className={exactOnly ? "data-button" : "counter-value"}
         aria-label={`Изменить: ${label} · ${spokenValue}`} disabled={disabled}
-        onClick={()=>setDraft(value===undefined?'':String(value))}>{display} {unit}</button> : <b aria-hidden="true">{display} {unit}</b>}
+        onClick={()=>setDraft(value===undefined?'':String(value))}>{display} {unit}</button> : <b aria-hidden={!readOnly}>{display} {unit}</b>}
       {!exactOnly && <button type="button" className="data-button" aria-label={'Добавить: '+label} disabled={disabled || !plus} onClick={plus}>+</button>}
     </div>}
     {children}

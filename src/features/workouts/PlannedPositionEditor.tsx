@@ -7,10 +7,12 @@ import { MemoryPanel } from '../memory/MemoryPanel'
 import type { MemoryPosition } from '../memory/MemoryPanel'
 import type { CatalogExercise } from '../../domain/exerciseCatalog'
 import type { Prescription } from '../../domain/workouts'
-import { errorMessage } from '../formFields'
+import { Field, errorMessage, formText } from '../formFields'
+import { readRepGoals } from '../progression/LoadFields'
 import { PrescriptionFields, readPrescription } from './PrescriptionFields'
 
-export function PlannedPositionEditor({ name, value, source, memory, onApply, onClose, onEditState, formRef, navigation = false }: {
+export function PlannedPositionEditor({ name, value, source, memory, onApply, onClose, onEditState, formRef, navigation = false, repGoals }: {
+  repGoals?: { initial?: number[] | undefined };
   name: string; value?: Prescription; source?: CatalogExercise; memory?: MemoryPosition
   onApply: (value: Prescription, reps?: number[], inheritance?: MemoryChoice) => void | Promise<void>; onClose: () => void
   navigation?: boolean; onEditState?: (dirty: boolean, busy: boolean) => void; formRef?: RefObject<HTMLFormElement | null>
@@ -24,23 +26,38 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
   useLayoutEffect(() => onEditState?.(dirty, busy), [onEditState, dirty, busy])
   useLayoutEffect(() => () => onEditState?.(false, false), [onEditState])
   const close = () => { if (!busy) { if (dirty) setDiscard(true); else onClose() } }
-  async function apply(read: () => Prescription, reps?: number[], inheritance?: MemoryChoice) {
+  async function apply(read: () => { plan: Prescription; reps?: number[] | undefined }, inheritance?: MemoryChoice) {
     if (busy) return
     setError(undefined)
     setBusy(true)
-    try { await onApply(read(), reps, inheritance) }
+    try {
+      const { plan, reps } = read()
+      await onApply(plan, reps, inheritance)
+    }
     catch (cause) { setError(errorMessage(cause)) }
     finally { setBusy(false) }
   }
   return <ExerciseDialog title={name} scope="Параметры позиции в этом занятии" onClose={close}>
     {memory && <MemoryPanel positions={[memory]} apply={(choice, candidate) =>
-      void apply(() => candidate.plan, candidate.reps, choice)} />}
+      void apply(() => ({ plan: candidate.plan, reps: candidate.reps }), choice)} />}
     <form className="atlas-form position-prescription" ref={form} onInput={() => setDirty(true)} onChange={() => setDirty(true)} onSubmit={(event) => {
       event.preventDefault()
       const input = new FormData(event.currentTarget)
-      void apply(() => readPrescription(input))
+      void apply(() => {
+        const plan = readPrescription(input)
+        const text = formText(input, 'plannedReps').trim()
+        if (!repGoals || plan.kind === 'timed' || !text) return { plan }
+        const reps = readRepGoals(text, plan.workSets)
+        if (reps.length !== plan.workSets || reps.some(value => value < plan.minReps || value > plan.maxReps)) {
+          throw new Error('Укажите цель в пределах диапазона для каждого рабочего подхода.')
+        }
+        return { plan, reps }
+      })
     }}>
-      <PrescriptionFields compact fixed {...(value ? { value } : source ? { source } : {})} />
+      <PrescriptionFields compact fixed repsReadOnly={!repGoals} {...(value ? { value } : source ? { source } : {})} />
+      {repGoals && (value?.kind ?? source?.kind) !== 'timed' && <Field label="Цели повторений по подходам">
+        <input name="plannedReps" inputMode="text" maxLength={250} defaultValue={repGoals.initial?.join('/')} />
+      </Field>}
       {error && <p className="storage-error" role="alert">{error}</p>}
       <div className="data-actions" data-position-navigation={navigation || undefined}>
         <button className="data-button data-button-accent" disabled={busy}

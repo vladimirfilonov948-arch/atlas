@@ -192,7 +192,7 @@ test('U10 · своё упражнение от создания до повто
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + name }).click()
   await expect(position).toBeVisible()
-  const nextReps = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+  const nextReps = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
   await expect(weight).toContainText('22 кг')
   await expect(nextReps).toHaveText('10 повт.')
   const activeUrl = page.url()
@@ -318,7 +318,7 @@ test('U10 · встроенное упражнение из каталога д�
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + builtin.name }).click()
   await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('22,5 кг')
-  await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('8 повт.')
+  await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('8 повт.')
 })
 
 test('U10 · матрица цели для времени, собственного веса и противовеса', async ({ page }, info) => {

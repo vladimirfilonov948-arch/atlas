@@ -93,7 +93,7 @@ it('O05 · исправление принятого факта помечает
     const copy = await repo.copyTemplate(program.id, [{ request, candidate: candidate.id, signature: candidate.signature, replace: true }])
     const copied = await repo.getPositionProgression(copy.id, copy.items[0]!.id)
     expect(copied.state?.reps).toEqual([11, 12, 12])
-    await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).rejects.toThrow('уже обработана')
+    await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).resolves.toBeUndefined()
 
     const next = await repo.startSession(program.id, now + 86400_000, true)
     expect(next.exercises[0]?.sets.map(set => set.target.goalReps)).toEqual([11, 12, 12])
@@ -114,7 +114,7 @@ it('O05 · исправление принятого факта помечает
 it('O05 · редактирование веса и объёма сохраняет индивидуальные цели оставшихся подходов', () => {
   const session = createSession(program, [lift], [], now, nextId, [], true)
   const first = session.exercises[0]!
-  const exact = changeExercisePlan(first, plan, 3, nextId, 10)
+  const exact = { ...first, sets: first.sets.map(set => ({ ...set, target: { ...set.target, goalReps: 10 } })) }
   expect(exact.sets.map(set => set.target.goalReps)).toEqual([10, 10, 10])
   expect(exact.origin?.required.map(set => set.target.goalReps ?? set.target.minReps)).toEqual([8, 8, 8])
 

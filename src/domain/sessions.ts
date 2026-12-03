@@ -234,13 +234,9 @@ export function clearSetResult(set: SessionSet, status: 'pending' | 'skipped', n
 }
 
 export function changeExercisePlan(
-  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string, goalReps?: number,
+  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string,
 ): SessionExercise {
   const adjusted = parsePrescription({ ...plan, workSets: Math.max(1, count) })
-  if (goalReps !== undefined && (adjusted.kind === 'timed' || !Number.isInteger(goalReps) ||
-    goalReps < adjusted.minReps || goalReps > adjusted.maxReps)) {
-    throw new Error('Цель должна входить в диапазон повторений.')
-  }
   const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
   if (count < workDone) throw new Error('Количество рабочих подходов меньше числа уже отмеченных подходов.')
   const pending = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'pending')
@@ -256,9 +252,8 @@ export function changeExercisePlan(
   const updatedTarget = (savedGoal?: number) => {
     const target = targetFor(adjusted, 'work')
     if (adjusted.kind === 'timed') return target
-    const reps = goalReps ?? savedGoal
-    if (reps === undefined || (!sameRange && (reps < adjusted.minReps || reps > adjusted.maxReps))) return target
-    return { ...target, goalReps: reps, minReps: Math.min(adjusted.minReps, reps), maxReps: Math.max(adjusted.maxReps, reps) }
+    if (savedGoal === undefined || (!sameRange && (savedGoal < adjusted.minReps || savedGoal > adjusted.maxReps))) return target
+    return { ...target, goalReps: savedGoal, minReps: Math.min(adjusted.minReps, savedGoal), maxReps: Math.max(adjusted.maxReps, savedGoal) }
   }
   const sets = exercise.sets.filter((set) => set.kind === 'warmup' || set.status !== 'pending' || keep.has(set.id))
     .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: updatedTarget(set.target.goalReps) } : set)

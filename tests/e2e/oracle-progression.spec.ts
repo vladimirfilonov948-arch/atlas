@@ -60,7 +60,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(goalPanel).toContainText('9 кг')
         await expect(goalPanel).toContainText('3 подх. × 12 повт.')
         await expect(guide.locator('.guide-exercise-heading')).not.toContainText('повт.')
-        await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('12 повт.')
+        await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('12 повт.')
         await expect(guide.getByText('Упражнение завершено', { exact: true })).toHaveCount(0)
         if (count === 2) {
           await context.setOffline(true)
@@ -168,7 +168,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(next.locator('.atlas-plan-preview')).toContainText('9 кг на гантель')
     await next.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
     await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('9 кг')
-    await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toContainText('12 повт.')
+    await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toContainText('12 повт.')
   })
 }
 

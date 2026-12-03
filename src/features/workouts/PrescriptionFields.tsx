@@ -27,9 +27,9 @@ export function readPrescription(data: FormData, blankWeight = false) {
   })
 }
 
-function NumberField({ name, label, min, max, value, step = 1, required = true }: {
+function NumberField({ name, label, min, max, value, step = 1, required = true, readOnly = false }: {
   name: string; label: string; min: number; max: number; value: number | undefined
-  step?: number | 'any'; required?: boolean
+  step?: number | 'any'; required?: boolean; readOnly?: boolean
 }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -44,12 +44,13 @@ function NumberField({ name, label, min, max, value, step = 1, required = true }
   }
   return <div className="prescription-row"><label htmlFor={id}>{label}</label><div className="numeric-field">
     {adjustable && <button type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button>}
-    <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required}/>
+    <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required} readOnly={readOnly}/>
     {adjustable && <button type="button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>}
   </div></div>
 }
 
-export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder }: {
+export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder, repsReadOnly = false }: {
+  repsReadOnly?: boolean;
   builder?: { goal: ProgramGoal | ''; role?: TrainingRole; fields: PresetField[]; onEdit: () => void };
   optionalWeight?: boolean; weightUnset?: boolean; initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
 }) {
@@ -141,7 +142,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
         onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>
       {method && <><p>{methods[method].reps} повт. · {methods[method].sets} подх. · отдых {methods[method].rest} · RIR {methods[method].rir}</p>
-        <button type="button" className="data-button" onClick={event => {
+        <button type="button" className="data-button" disabled={repsReadOnly} onClick={event => {
           const form = event.currentTarget.form
           if (!form) return
           const preset = methods[method]
@@ -182,8 +183,8 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       <NumberField name="restSeconds" label="Отдых между подходами, с" min={0} max={3600} value={value?.restSeconds ?? (initialMethod ? methods[initialMethod].restSeconds : 90)} />
       {timed ? <NumberField name="durationSeconds" label="Длительность подхода, с" min={1} max={3600}
         value={duration?.durationSeconds ?? (builder ? undefined : 30)} /> : <>
-        <NumberField name="minReps" label="Минимум повторений" min={1} max={1000} value={repetitions?.minReps ?? (initialMethod ? methods[initialMethod].minReps : 8)} />
-        <NumberField name="maxReps" label="Максимум повторений" min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
+        <NumberField name="minReps" label="Минимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.minReps ?? (initialMethod ? methods[initialMethod].minReps : 8)} />
+        <NumberField name="maxReps" label="Максимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
       </>}
     </div>
     {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>

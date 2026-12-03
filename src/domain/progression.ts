@@ -63,6 +63,7 @@ export interface ProgressionRecord {
   sourceExerciseId: string
   sourceEndedAt: number
   sourceStartedAt: number
+  modelVersion?: number
   evidence: string
   basis: string
   generation?: string

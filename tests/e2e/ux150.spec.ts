@@ -56,14 +56,17 @@ for (const theme of ['dark', 'light'] as const) {
     await page.goto('/')
     const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
     await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
-    await guide.getByRole('button', { name: /Изменить: Цель по повторениям/ }).click()
-    const exact = guide.locator('.counter-editor')
-    const outcome = await measure(page, exact, info, 'goal-editor')
-    if (!baseline) {
-      expect(outcome.children[0]!.height).toBeGreaterThanOrEqual(43.99)
-      await expect(exact.locator('input')).toHaveCSS('text-align', 'center')
+    if (baseline) {
+      await guide.getByRole('button', { name: /Изменить: Цель по повторениям/ }).click()
+      const exact = guide.locator('.counter-editor')
+      await measure(page, exact, info, 'goal-editor')
+      await exact.getByRole('button', { name: 'Отмена' }).click()
+    } else {
+      const target = guide.getByRole('group', { name: 'Цель по повторениям' })
+      await expect(target.locator('b')).toBeVisible()
+      await expect(target.getByRole('button')).toHaveCount(0)
+      await measure(page, target, info, 'goal-preview')
     }
-    await exact.getByRole('button', { name: 'Отмена' }).click()
     const help = page.locator('.training-help')
     const heading = help.getByText('Как выполнять', { exact: true })
     await heading.press('Enter')

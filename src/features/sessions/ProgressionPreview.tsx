@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronDown, Minus, TrendingDown, TrendingUp } from 'lucide-react'
 import { forecastProgression } from '../../domain/guidedProgression'
-import { exerciseVolume } from '../../domain/sessions'
 import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { weightUnits } from '../../domain/workouts'
 import { loadLabel } from '../progression/LoadFields'
@@ -19,14 +18,14 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const [detail, setDetail] = useState<'fact' | 'next'>()
   const factId = useId()
   const nextId = useId()
-  const { recommendation, performance, originalPerformance, early, status, mixedCalculation, canAutoApply } = forecastProgression(session, exercise)
+  const { recommendation, performance, originalPerformance, early, status, mixedCalculation, canAutoApply, analysis } = forecastProgression(session, exercise)
   const { timed, completed, required, matched, matchedPlan, matchedActual, remainingPlan, liveMatched, livePlan, liveActual, recorded, total } = performance
   if (!recorded) return factActions ? <details className="guide-fields">
     <summary>Записанные подходы</summary>{factActions}
   </details> : null
 
   const unit = timed ? 'с' : 'повт.'
-  const tonnage = exerciseVolume(exercise)
+  const tonnage = analysis.volume
   const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
   const next = proposed || recommendation.kind === 'hold' ? recommendation.proposed : undefined
   const count = next?.workSets ?? next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
@@ -41,9 +40,11 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     !next ? 'Нужны данные' : proposed && !canAutoApply ? 'К подтверждению' : recommendation.kind === 'hold' ? 'Без изменений' : undefined
   const adjustedCount = performance.required !== originalPerformance.required
   const goalsChanged = originalPerformance.goalsChanged
-  const change = goalsChanged ? performance.liveRelativeChange : performance.relativeChange
-  const comparedActual = goalsChanged ? liveActual : matchedActual
-  const comparedPlan = goalsChanged ? livePlan : matchedPlan
+  const compared = goalsChanged ? analysis.comparisons.currentPlan : analysis.comparisons.initialPlan
+  const full = !compared && !!mixedCalculation && completed === required ? analysis.comparisons.fullCurrentPlan : undefined
+  const change = full?.percent ?? (goalsChanged ? performance.liveRelativeChange : performance.relativeChange)
+  const comparedActual = full?.actual ?? (goalsChanged ? liveActual : matchedActual)
+  const comparedPlan = full?.reference ?? (goalsChanged ? livePlan : matchedPlan)
   const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown
 
   return <section className="guide-forecast" aria-label="Прогноз следующей цели">
@@ -67,7 +68,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
     </div>
     <div className="guide-forecast-change" data-trend={change === null || change === 0 ? 'neutral' : change > 0 ? 'up' : 'down'}>
       <div>
-        <span>{early ? 'К плану выполненных подходов' : goalsChanged ? 'К актуальному плану' : adjustedCount ? 'К изменённому плану' : matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
+        <span>{full ? 'Факт к полному актуальному плану' : early ? 'К плану выполненных подходов' : goalsChanged ? 'К актуальному плану' : adjustedCount ? 'К изменённому плану' : matched < completed && matched > 0 ? 'Сопоставимые подходы' : matched < required && matched > 0 ? 'К плану этих подходов' : 'К исходному плану'}</span>
         <p>{change === null ? 'Разная нагрузка или мало данных' : `${decimal.format(comparedActual)}/${decimal.format(comparedPlan)} ${unit}`}</p>
       </div>
       <strong><ChangeIcon size={20} aria-hidden="true" />{change === null ? '—' : `${signed.format(change)}%`}</strong>
@@ -76,7 +77,12 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       ? <p className="data-description atlas-center">Исходный план · {originalPerformance.relativeChange === null
         ? 'Разная нагрузка или мало данных'
         : `${originalPerformance.matchedActual}/${originalPerformance.matchedPlan} ${unit} · ${signed.format(originalPerformance.relativeChange)}%`}</p>
-      : adjustedCount && <p className="data-description atlas-center">Исходный план · {decimal.format(originalPerformance.matchedActual)}/{decimal.format(originalPerformance.plan)} {unit} · {originalPerformance.required} подх.</p>}
+      : adjustedCount && (originalPerformance.relativeChange !== null
+        ? <p className="data-description atlas-center">Исходный план · {decimal.format(originalPerformance.matchedActual)}/{decimal.format(originalPerformance.plan)} {unit} · {originalPerformance.required} подх.</p>
+        : analysis.comparisons.fullOriginalPlan && <p className="data-description atlas-center">
+          Факт к полному исходному плану · {analysis.comparisons.fullOriginalPlan.actual}/{analysis.comparisons.fullOriginalPlan.reference} {unit} ·{' '}
+          {analysis.comparisons.fullOriginalPlan.actualSets}/{analysis.comparisons.fullOriginalPlan.referenceSets} подх.
+        </p>)}
     <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>
       {factActions}
       <p>Исходный план · {originalPerformance.plan} {unit}</p>
@@ -86,6 +92,8 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       <details>
         <summary>Сравнение по подходам</summary>
         {!goalsChanged && liveMatched > 0 && <p>Актуальный план · {liveActual}/{livePlan} {unit} по {liveMatched} сопоставимым подходам.</p>}
+        {!full && analysis.comparisons.fullCurrentPlan && liveMatched < recorded &&
+          <p>Факт к полному актуальному плану · {analysis.comparisons.fullCurrentPlan.actual}/{analysis.comparisons.fullCurrentPlan.reference} {unit} · {signed.format(analysis.comparisons.fullCurrentPlan.percent)}%</p>}
         {tonnage !== undefined && <p>Тоннаж — сумма веса × повторы подтверждённых рабочих подходов.</p>}
         <ol>
           {originalPerformance.rows.map((row, index) => <li key={row.id}>
@@ -107,7 +115,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       {next && <p>{loadLabel(next, exercise.base)}</p>}
       {next?.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={next.warmupGoals} suggested />}
       <p>{recommendation.reason}</p>
-      {mixedCalculation && <p>{volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
+      {mixedCalculation && <p>Средний вес · {volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
     </div>
   </section>
 }

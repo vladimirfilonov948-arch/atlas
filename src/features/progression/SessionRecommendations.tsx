@@ -83,7 +83,10 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
 
   function propose(decisions: ProgressionDecision[]) {
     setError(undefined)
-    setPending(decisions)
+    setPending(decisions.map(decision => {
+      const expected = data?.find(entry => entry.record?.id === decision.id)?.decisionToken
+      return expected ? { ...decision, expected } : decision
+    }))
   }
 
   return <section className="progression-panel" aria-labelledby={compact ? 'session-goals-title' : 'progression-recommendations'}>
@@ -113,7 +116,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const performance = exercisePerformance(exercise, exercise.finishedEarly || recommendation.proposed.workSets !== undefined ? work : undefined)
       const prior = previous?.previous
       const actual = previous?.current ?? performance.total
-      const difference = prior === undefined ? undefined : actual - prior
+      const difference = previous?.delta
       const unit = performance.timed ? 'с' : 'повт.'
       const planned = entry.planned
       const splitPlannedLoad = compact && planned?.load.weight !== undefined && !!planned.load.reps?.length
@@ -146,7 +149,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           <div><span>{performance.comparable ? 'Эта тренировка' : 'Подтверждено'}</span>
             <strong>{performance.completed ? `${insightNumber.format(actual)} ${unit}` : '—'}</strong></div>
           {difference !== undefined && <span className="progression-delta" data-improved={difference > 0}>
-            {signedNumber.format(difference)} {unit}{prior ? ` · ${signedNumber.format(difference / prior * 100)}%` : ''}
+            {signedNumber.format(difference)} {unit}{previous?.percent !== undefined ? ` · ${signedNumber.format(previous.percent)}%` : ''}
           </span>}
         </div>
         {exercise.finishedEarly && facts.length > 0 && facts.length < work.length &&
@@ -253,7 +256,16 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
     <ConfirmDialog open={pending !== undefined} title="Подтвердить изменения нагрузки?" confirmLabel="Подтвердить"
       busy={busy} danger={false} error={error} onCancel={() => { setPending(undefined); setError(undefined) }}
       onConfirm={() => { if (pending) void perform(() => atlasRepository.decideProgression(pending), 'Изменения сохранены.') }}>
-      <p>Будут обновлены выбранные позиции шаблона. Сохранённые тренировки останутся прежними.</p>
+      <p>Будут обновлены выбранные позиции шаблона.</p>
+      {pending?.map(decision => {
+        const entry = data?.find(item => item.record?.id === decision.id)
+        const exercise = session.exercises.find(item => item.id === entry?.exerciseId)
+        if (!entry || !exercise) return null
+        const { current, proposed } = entry.recommendation
+        const next = decision.override ?? proposed
+        const count = proposed.workSets ?? exercise.base.workSets
+        return <p key={decision.id}>{exercise.name} · {loadLabel(current, exercise.base)} · {exercise.base.workSets} подх. → {loadLabel(next, exercise.base)} · {count} подх.</p>
+      })}
     </ConfirmDialog>
   </section>
 }

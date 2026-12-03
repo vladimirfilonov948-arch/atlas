@@ -180,8 +180,8 @@ test('U08: на отдыхе цель остаётся вверху, преды�
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
   const top = guide.locator('.guide-exercise-top')
-  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
-  if (!baseline) await expect(top.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+  const goal = baseline ? guide.getByRole('button', { name: 'Изменить: Цель по повторениям' }) : guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
+  if (!baseline) await expect(top.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
   await guide.getByRole('button', { name: 'Начать подход' }).click()
   await guide.getByRole('button', { name: 'Закончить подход' }).click()
   await guide.getByRole('button', { name: '8 повторений', exact: true }).click()
@@ -196,7 +196,7 @@ test('U08: на отдыхе цель остаётся вверху, преды�
     await page.setViewportSize({ width, height: 900 })
     await measure(guide.locator('.guide-content'), '.step-counter .data-button, .skip-rest, .previous-set', info, 'rest')
     if (!baseline) {
-      await expect(top.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+      await expect(top.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
       const [primary, secondary, target, timer] = await Promise.all([skip.boundingBox(),
         rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox(), goal.boundingBox(),
         guide.locator('.guide-content > .guide-hero').boundingBox()])
@@ -207,13 +207,18 @@ test('U08: на отдыхе цель остаётся вверху, преды�
       expect(Math.abs(secondary!.x - primary!.x - primary!.width - 8)).toBeLessThanOrEqual(1)
     }
   }
-  await goal.click()
-  const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
-  await expect(input).toBeFocused()
-  await input.fill('9')
-  await input.press('Enter')
-  await expect(goal).toContainText('9 повт.')
-  await expect(goal).toBeFocused()
+  if (baseline) {
+    await goal.click()
+    const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
+    await expect(input).toBeFocused()
+    await input.fill('9')
+    await input.press('Enter')
+    await expect(goal).toContainText('9 повт.')
+    await expect(goal).toBeFocused()
+  } else {
+    await expect(goal).toHaveText('8 повт.')
+    await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveCount(0)
+  }
   await previous.click()
   const correction = guide.getByRole('region', { name: 'Исправление подхода' })
   await expect(correction).toBeVisible()

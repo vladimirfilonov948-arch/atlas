@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { createSession } from '../../src/domain/sessions'
 import { createBackup } from '../../src/data/backup'
 import { press, template } from '../session-fixtures'
 
@@ -13,20 +14,26 @@ const prescription = {
 const exercise = { ...press, name: 'Жим ногами', equipment: 'barbell' as const, prescription }
 const program = { ...template, items: [{ id: 'oracle-o04-position', exerciseId: exercise.id, prescription }] }
 
-async function startWorkout(page: Page) {
+async function startWorkout(page: Page, existingGoals: number[]) {
   await page.setViewportSize({ width: 390, height: 900 })
-  await page.clock.setFixedTime(new Date(today + 'T12:00:00'))
+  const at = Date.parse(today + 'T12:00:00')
+  await page.clock.setFixedTime(at)
+  let id = 0
+  const historical = createSession(program, [exercise], [], at, () => 'stage06-legacy-' + ++id, [], true, today)
+  historical.exercises[0]!.sets.forEach((set, index) => {
+    const goalReps = existingGoals[index]
+    if (goalReps !== undefined) set.target = { ...set.target, goalReps }
+  })
   await page.goto('/settings')
   await page.getByLabel('Файл резервной копии').setInputFiles({
     name: 'oracle-o04.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(createBackup({
-      settings: {}, exercises: [exercise], templates: [program],
+      settings: {}, exercises: [exercise], templates: [program], sessions: [historical],
       planned: [{ id: 'oracle-o04-next', templateId: program.id, date: tomorrow, manual: true, source: 'manual', status: 'planned' }],
     }))),
   })
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
-  await page.goto('/workouts')
-  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  await page.goto('/workouts/session/' + historical.id)
   return page.getByRole('region', { name: 'Тренировочный ассистент' })
 }
 
@@ -40,17 +47,10 @@ async function confirmSet(guide: Locator, reps: number) {
 
 test('O04/O05 · изменённый план, исправление, подтверждение и следующее занятие', async ({ page }, info) => {
   test.setTimeout(75_000)
-  const guide = await startWorkout(page)
-  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+  const guide = await startWorkout(page, [10, 10, 10])
+  const goal = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
   const forecast = guide.getByRole('region', { name: 'Прогноз следующей цели' })
   const next = forecast.getByRole('button', { name: /^Следующая цель/ })
-  const setGoal = async (reps: number) => {
-    await goal.click()
-    const field = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
-    await field.fill(String(reps))
-    await field.press('Enter')
-    await expect(goal).toHaveText(reps + ' повт.')
-  }
   const proposed = async (reps: string) => {
     await next.click()
     const panelId = await next.getAttribute('aria-controls')
@@ -58,19 +58,15 @@ test('O04/O05 · изменённый план, исправление, подт
     await next.click()
   }
 
-  await expect(goal).toHaveText('8 повт.')
+  await expect(goal).toHaveText('10 повт.')
   await guide.getByRole('button', { name: 'Изменить план · Жим ногами' }).click()
   const editor = page.getByRole('dialog', { name: 'Жим ногами', exact: true })
   await expect(editor.getByLabel('Минимум повторений')).toHaveValue('8')
   await expect(editor.getByLabel('Максимум повторений')).toHaveValue('12')
-  await editor.getByLabel('Цель оставшихся подходов, повт.').fill('10')
+  await expect(editor.getByLabel('Цель оставшихся подходов, повт.')).not.toBeEditable()
   await editor.getByRole('button', { name: 'Сохранить план упражнения' }).click()
   for (const [index, reps] of [10, 11, 12].entries()) {
     await expect(goal).toHaveText('10 повт.')
-    if (index === 1) {
-      await setGoal(11)
-      await setGoal(10)
-    }
     await confirmSet(guide, reps)
     if (index < 2) await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
   }
@@ -133,12 +129,8 @@ test('O04/O05 · изменённый план, исправление, подт
 
 test('O05 · правка веса и четырёх подходов сохраняет точную цель первого подхода', async ({ page }, info) => {
   test.setTimeout(75_000)
-  const guide = await startWorkout(page)
-  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
-  await goal.click()
-  const exact = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
-  await exact.fill('11')
-  await exact.press('Enter')
+  const guide = await startWorkout(page, [11])
+  const goal = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
   await expect(goal).toHaveText('11 повт.')
   await guide.getByRole('button', { name: 'Изменить план · Жим ногами' }).click()
   const editor = page.getByRole('dialog', { name: 'Жим ногами', exact: true })

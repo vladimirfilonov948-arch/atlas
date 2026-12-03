@@ -1,6 +1,6 @@
 import type { TrainingRole } from './programPresets'
 import { dayNumber } from './dates'
-import { completionRecommendation } from './guidedProgression'
+import { forecastProgression, oracleModelVersion } from './guidedProgression'
 import { applyLoad, baseLoad, defaultPolicy, progressionBasis, progressionEvidence, progressionKey, targetsEqual } from './progression'
 import { parsePrescription } from './workouts'
 import { workoutDate } from './sessions'
@@ -117,11 +117,11 @@ function fitLoad(source: Prescription, target: Prescription, load: ProgressionLo
   }
 }
 
-function workingContextMatches(source: Source, request: MemoryRequest, target: Destination) {
+function workingContextMatches(source: Source, request: MemoryRequest, target: Destination, count: number) {
   const { exercise } = source
   const plan = request.prescription
   return !!source.equipment && source.equipment === target.equipment &&
-    exercise.role === request.role && exercise.base.workSets === plan.workSets && sameMethod(exercise.base, plan) &&
+    exercise.role === request.role && count === plan.workSets && sameMethod(exercise.base, plan) &&
     (!('baseWeight' in exercise.base) || ('baseWeight' in plan && exercise.base.unit === plan.unit &&
       exercise.base.weightBasis === plan.weightBasis && exercise.base.weightStep === plan.weightStep))
 }
@@ -139,24 +139,30 @@ function checkedGoal(source: Source, row: ProgressionRecord, data: MemoryData) {
     row.templateId !== session.templateId || row.positionId !== exercise.origin?.positionId ||
     row.basis !== progressionBasis(exercise.base) || row.generation !== exercise.origin?.generation ||
     row.evidence !== progressionEvidence(exercise, includeWarmup) || !stableBlock(source) ||
-    row.applied.workSets !== undefined || includeWarmup || exercise.sets.some(({ id, kind, target, actual }) =>
-      kind === 'work' && (!exercise.origin?.required.some((required) => required.id === id && targetsEqual(required.target, target, confirmedDoubleReps)) ||
-        actual?.weight !== target.weight))) return
+    includeWarmup) return
+  const forecast = forecastProgression(session, exercise)
+  const revisedCount = row.applied.workSets
+  const verifiedBlock = row.modelVersion === oracleModelVersion && forecast.status === 'final' &&
+    (forecast.analysis.load.pattern === 'uniform' || forecast.analysis.load.pattern === 'unweighted')
+  if (!verifiedBlock && (revisedCount !== undefined || exercise.sets.some(({ id, kind, target, actual }) =>
+    kind === 'work' && (!exercise.origin?.required.some((required) => required.id === id && targetsEqual(required.target, target, confirmedDoubleReps)) ||
+      actual?.weight !== target.weight)))) return
   const latest = data.journal.filter((entry) => entry.templateId === row.templateId && entry.positionId === row.positionId && (!entry.memory || entry.memory.scope === 'template'))
     .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))[0]
   const item = data.templates.find(({ id }) => id === row.templateId)?.items.find(({ id }) => id === row.positionId)
   const state = data.states.find(({ id }) => id === progressionKey(row.templateId, row.positionId))
   if (!item || item.exerciseId !== exercise.exerciseId || (state && (state.exerciseId !== exercise.exerciseId ||
     state.basis !== progressionBasis(item.prescription))) || (row.auto && row.auto !== state?.generation)) return
-  const rec = completionRecommendation(session, exercise)
+  const rec = forecast.recommendation
   if (rec.kind !== 'hold' && rec.kind !== 'increase' && rec.kind !== 'reps') return
   const proposed = rec.kind === 'hold' ? rec.current : rec.proposed
-  if (proposed.workSets !== undefined || appliedLoad(row.applied) !== appliedLoad(proposed) ||
+  if (proposed.workSets !== revisedCount || (revisedCount !== undefined && revisedCount !== item.prescription.workSets) ||
+    appliedLoad(row.applied) !== appliedLoad(proposed) ||
     appliedLoad(row.applied) !== appliedLoad(baseLoad(item.prescription, state?.reps))) return
   if (rec.kind === 'hold') {
     if (state?.generation !== row.generation) return
   } else if (!state || state.generation === row.generation || !latest || latest.sessionId !== session.id ||
-    latest.source !== 'recommendation' || appliedLoad(latest.after) !== appliedLoad(row.applied)) return
+    latest.source !== 'recommendation' || latest.after.workSets !== revisedCount || appliedLoad(latest.after) !== appliedLoad(row.applied)) return
   return row.applied
 }
 
@@ -223,16 +229,17 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
     }
   }
   const candidates = choices.map(({ source, goal, id, accepted, fit }) => {
+    const sourceCount = goal.workSets ?? source.exercise.base.workSets
     const latest = accepted ? sources.find(other => other.date <= reference && other.date >= source.date &&
       other.session.templateId === source.session.templateId && other.exercise.origin?.positionId === source.exercise.origin?.positionId &&
       other.exercise.role === source.exercise.role && other.equipment === source.equipment && sameMethod(other.exercise.base, source.exercise.base) &&
-      other.exercise.base.workSets === source.exercise.base.workSets &&
+      other.exercise.base.workSets === sourceCount &&
       stableBlock(other) && appliedLoad(baseLoad(other.exercise.base)) === appliedLoad(baseLoad(fit.plan)))
       : undefined
     const age = dayNumber(reference) - dayNumber(latest?.date ?? source.date)
     const needsEquipmentCheck = !source.equipment || !destination.equipment ||
       source.equipment === 'machine' || source.equipment === 'cable'
-    const exact = accepted && !needsEquipmentCheck && choices.length === 1 && age <= 180 && workingContextMatches(source, request, destination) &&
+    const exact = accepted && !needsEquipmentCheck && choices.length === 1 && age <= 180 && workingContextMatches(source, request, destination, sourceCount) &&
       !!fitLoad(source.exercise.base, request.prescription, goal, true)
     const mode: MemoryMode = exact ? 'continue' : 'adapt'
     const reason = exact ? 'Проверенная цель и совпадающие параметры.' : choices.length > 1 ? 'Есть несколько действующих целей.'

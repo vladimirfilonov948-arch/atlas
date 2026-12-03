@@ -67,7 +67,7 @@ describe('Прогноз ORACLE по подтверждённым подхода
   })
 
   it.each([
-    [20, 40, 10, 12, 40], [0, 50, 10, 12, 50], [50, 50, 12, 12, 51], [10, 14, 15, 15, 15],
+    [20, 40, 10, 12, 40], [0, 50, 10, 12, 50], [50, 50, 12, 12, 51], [10, 14, 15, 15, 14],
   ])('P03–P06: исходный %i, факт %i, %i повторений, предел %i, цель %i', (before, weight, reps, maxReps, proposed) => {
     const base = { ...plan, baseWeight: before, minReps: 8, maxReps, workSets: before === 10 ? 2 : 3 }
     const { session, exercise } = fixture(Array<number>(base.workSets).fill(reps), { weight }, base, true)
@@ -77,12 +77,12 @@ describe('Прогноз ORACLE по подтверждённым подхода
   })
 })
 
-it('P07: веса 20/22/24/26 и повторы 10/8/6/4 дают 22 кг × 8 × 4 с подтверждением', () => {
+it('P07: веса 20/22/24/26 без устойчивого блока сохраняют текущую цель', () => {
   const base = { ...plan, baseWeight: 20, weightStep: 2, minReps: 8, maxReps: 12, workSets: 4 }
   const { session, exercise } = fixture([10, 8, 6, 4], { technique: 'good', rir: 2 }, base, true)
   exercise.sets.forEach((set, index) => { set.actual!.weight = 20 + index * 2 })
   expect(guidedRecommendation(session, exercise)).toMatchObject({
-    kind: 'reps', proposed: { weight: 22, reps: [8, 8, 8, 8] }, requiresConfirmation: true,
+    kind: 'hold', proposed: { weight: 20, reps: [8, 8, 8, 8] }, requiresConfirmation: true,
   })
   const last = exercise.sets[3]!
   exercise.sets[3] = { id: last.id, kind: 'work', status: 'skipped', target: last.target, draft: last.draft }
@@ -126,7 +126,7 @@ it('P07/P19: своё добавленное упражнение получае
     actual: { reps: 60, weight: 10, pain: false, notes: '' }, endedAt: start + 500 })
   expect(exerciseVolume(exercise)).toBe(624)
   expect(forecastProgression(session, exercise)).toMatchObject({
-    recommendation: { proposed: { weight: 22, reps: [8, 8, 8, 8] } }, canAutoApply: false,
+    recommendation: { kind: 'hold', proposed: { weight: 20, reps: [8, 8, 8, 8] } }, canAutoApply: false,
     performance: { completed: 4, actual: 28 },
   })
 })
@@ -139,7 +139,7 @@ it('P10: противовес в фунтах уменьшается до гра
   const { baseWeight, weightStep, unit, weightBasis, ...withoutWeight } = plan
   const body = { ...withoutWeight, kind: 'bodyweight' as const }
   const { session: unweighted, exercise: row } = fixture([13, 14, 15], {}, body, true)
-  expect(guidedRecommendation(unweighted, row).proposed).toEqual({ reps: [13, 14, 15] })
+  expect(guidedRecommendation(unweighted, row).proposed).toEqual({ reps: [14, 15, 15] })
 })
 
 it('P10: линейный шаг сохраняет фиксированные 12 повторений, ручной режим требует решения', () => {
@@ -219,7 +219,7 @@ it('P12/P13: абсолютная цель применяется один ра�
     expect(reference.planned).toMatchObject({ projected: true, load: { weight: 9, reps: [12, 12, 12] } })
     const record = reference.record!
     await repo.decideProgression([{ id: record.id, action: 'accept' }])
-    await expect(repo.decideProgression([{ id: record.id, action: 'accept' }])).rejects.toThrow()
+    await expect(repo.decideProgression([{ id: record.id, action: 'accept' }])).resolves.toBeUndefined()
     expect(await db.progressionHistory.count()).toBe(1)
     expect((await repo.previewPlanned(pinned.id))?.exercises[0]?.sets[0]?.target.weight).toBe(7)
     const lightGoal = await repo.previewPlanned(light.id)

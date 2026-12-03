@@ -288,6 +288,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       }}><PrescriptionFields compact fixed source={source} /></form>
     })}
     {editing && fields && (fields.value || fields.source) && <PlannedPositionEditor key={editing.key} name={fields.name}
+      repGoals={{ initial: positionDrafts[editing.key]?.reps ?? originalPrescriptions.get(editing.key)?.reps }}
       {...(fields.value ? { value: fields.value } : fields.source ? { source: fields.source } : {})}
       {...(fields.value && fields.exercise && !fields.exercise.archived ? { memory: {
         key: editing.key, exerciseId: editing.exerciseId, name: fields.name, prescription: fields.value, templateId,
