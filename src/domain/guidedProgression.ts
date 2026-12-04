@@ -324,7 +324,8 @@ export function plannedExerciseGoal(exercise: SessionExercise) {
 export function comparableWorkingFacts(current: SessionExercise, previous: SessionExercise) {
   const left = current.base
   const right = previous.base
-  if (current.exerciseId !== previous.exerciseId || left.kind !== right.kind || current.skipped || previous.skipped) return false
+  if (current.exerciseId !== previous.exerciseId || current.equipment !== previous.equipment ||
+    left.kind !== right.kind || current.skipped || previous.skipped) return false
   if ('baseWeight' in left && (!('baseWeight' in right) || left.unit !== right.unit || left.weightBasis !== right.weightBasis)) return false
   const work = current.sets.filter(({ kind }) => kind === 'work')
   const prior = previous.sets.filter(({ kind }) => kind === 'work')

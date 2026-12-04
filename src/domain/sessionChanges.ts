@@ -1,4 +1,4 @@
-import { clearSetResult, newSet, remainingRest, sessionDuration, updateExercise } from './sessions'
+import { clearSetResult, maxSessionSets, newSet, remainingRest, sessionDuration, updateExercise } from './sessions'
 import type { SessionExercise, SessionSet, SetKind, WorkoutSession } from './sessions'
 import { cardioTime, phaseOrder, presentPhases } from './workoutStages'
 import type { Phase } from './workoutStages'
@@ -31,9 +31,21 @@ export function withWorkCount(exercise: SessionExercise, sets: SessionSet[]) {
   }
 }
 
+function countWithGentleReserve(exercise: SessionExercise) {
+  return exercise.sets.length + (exercise.beforeGentle?.removed.length ?? 0)
+}
+
+export function canAddSessionSet(exercise: SessionExercise) {
+  return countWithGentleReserve(exercise) < maxSessionSets
+}
+
+export function canRestoreGentle(session: WorkoutSession) {
+  return session.exercises.every(exercise => countWithGentleReserve(exercise) <= maxSessionSets)
+}
+
 export function addSessionSet(session: WorkoutSession, exerciseId: string, kind: SetKind, id: string) {
   return updateExercise(session, exerciseId, (entry) => {
-    if (entry.sets.length >= 120) return entry
+    if (!canAddSessionSet(entry)) return entry
     const weight = activeWorkWeight(entry)
     const set = newSet(entry.adjusted, kind, id)
     if (kind === 'work' && weight !== undefined) set.target.weight = weight
@@ -166,7 +178,7 @@ export function removableSet(session: WorkoutSession, set: SessionSet) {
 }
 
 export function restoreGentle(session: WorkoutSession): WorkoutSession {
-  if (!session.gentle || !session.exercises.some(e => e.beforeGentle)) return session
+  if (!session.gentle || !session.exercises.some(e => e.beforeGentle) || !canRestoreGentle(session)) return session
   const {gentle, ...normal} = session
   return {...normal, exercises: session.exercises.map(exercise => {
     const {beforeGentle, ...current} = exercise
@@ -178,8 +190,9 @@ export function restoreGentle(session: WorkoutSession): WorkoutSession {
       byId.delete(original.id)
       return [removableSet(session,live) ? {...live,target:original.target} : live]
     })
-    return {...current, ...(beforeGentle.weight !== undefined ? {workingWeight:beforeGentle.weight} : {}),
-      sets:[...sets,...byId.values()], adjusted:{...current.adjusted,restSeconds:beforeGentle.rest}}
+    const restored = { ...current, ...(beforeGentle.weight !== undefined ? { workingWeight: beforeGentle.weight } : {}),
+      adjusted: { ...current.adjusted, restSeconds: beforeGentle.rest } }
+    return withWorkCount(restored, [...sets, ...byId.values()])
   })}
 }
 

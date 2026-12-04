@@ -1,3 +1,9 @@
+# Этап 09 · Chaos Test
+
+База `develop` — `3f10ab6a90cdc238b95497a716423f19155ea249` с принятым [PR №30 этапа 08](https://github.com/vladimirfilonov948-arch/atlas/pull/30). Исправлены четыре воспроизводимые регрессии щадящей нагрузки, текущего плана и сравнения по оборудованию. Массовый набор вынесен в `npm run test:chaos`. [Отчёт, сценарии и доказательства](CHAOS_AUDIT.md) · [ATLAS Studio](https://github.com/vladimirfilonov948-arch/atlas-studio/blob/main/tasks/09-chaos.md)
+
+Архивные O01, O03, O04, D04 и физический iPhone остаются открытыми. Слияние, выпуск и независимая приёмка этапа 10 выполняются отдельно.
+
 # Этап 08 · UX и специализация разделов
 
 База `develop` на `980019582ca8366f7b7c3c158d14afd53dd5f7ed` содержит принятый PR №29. [Карточка этапа в ATLAS Studio](https://github.com/vladimirfilonov948-arch/atlas-studio/blob/main/tasks/08-ux.md)
