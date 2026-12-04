@@ -1,9 +1,10 @@
+import { forecastProgression } from '../src/domain/guidedProgression'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseBackup } from '../src/data/backup'
 import { AtlasDatabase } from '../src/data/database'
 import { AtlasRepository } from '../src/data/repository'
-import { comparableSessions, defaultPolicy, evaluateProgression, progressionBasis } from '../src/domain/progression'
+import { comparableSessions, defaultPolicy, progressionBasis } from '../src/domain/progression'
 import type { ProgressionPolicy } from '../src/domain/progression'
 import { createSession, finishSession, newSet } from '../src/domain/sessions'
 import type { SessionExercise, SetActual, WorkoutSession } from '../src/domain/sessions'
@@ -46,14 +47,16 @@ function finish(
   }) }, session.startedAt + 2000)
 }
 
-function single(prescription: Prescription = pressPlan, type?: 'heavy' | 'medium' | 'light') {
+function single(prescription: Prescription = pressPlan, type?: 'heavy' | 'medium' | 'light', unscaledMedium = false) {
   const item = { id: 'position-A', exerciseId: press.id, prescription }
-  const cycles = type ? [{ ...cyclePlan, id: 'cycle', sequence: [type], overrides: {} }] : []
+  const factors = unscaledMedium ? { ...cyclePlan.factors, medium: { weightFactor: 1, setFactor: 1, rir: 2 } } : cyclePlan.factors
+  const cycles = type ? [{ ...cyclePlan, id: 'cycle', sequence: [type], overrides: {}, factors }] : []
   return createSession({ ...template, items: [item] }, [press], cycles, now, id)
 }
 
 function evaluate(session: WorkoutSession, policy?: ProgressionPolicy) {
-  return evaluateProgression(session, first(session), policy)
+  const exercise = first(session)
+  return forecastProgression(session, policy && exercise.origin ? { ...exercise, origin: { ...exercise.origin, policy } } : exercise).recommendation
 }
 
 describe('Чистый движок прогрессии', () => {
@@ -74,12 +77,11 @@ describe('Чистый движок прогрессии', () => {
     ['низкий RIR', { rir: 1 }, 'warning'],
     ['плохая техника', { technique: 'poor' }, 'warning'],
     ['боль', { pain: true }, 'warning'],
-    ['низкая фактическая нагрузка', { weight: 79.5 }, 'insufficient'],
   ] as const)('блокирует повышение: %s', (_label, patch, kind) => {
     expect(evaluate(finish(single(), undefined, [patch]))).toMatchObject({ kind, proposed: { weight: 80 } })
   })
 
-  it('блокирует повышение при отсутствии оценки техники или RIR', () => {
+  it('рассчитывает шаг без оценок и блокирует только автоприменение', () => {
     const session = finish(single())
     for (const field of ['technique', 'rir'] as const) {
       const exercise = first(session)
@@ -88,7 +90,7 @@ describe('Чистый движок прогрессии', () => {
         const { [field]: _missing, ...actual } = set.actual
         return { ...set, actual }
       })
-      expect(evaluateProgression(session, { ...exercise, sets }).kind).toBe('insufficient')
+      expect(forecastProgression(session, { ...exercise, sets })).toMatchObject({ recommendation: { kind: 'increase' }, canAutoApply: false })
     }
   })
 
@@ -97,37 +99,37 @@ describe('Чистый движок прогрессии', () => {
     const exercise = first(partial)
     const extra = { ...newSet(exercise.adjusted, 'work', id()), status: 'done' as const,
       actual: { ...good, weight: 80 }, endedAt: now + 1000 }
-    expect(evaluateProgression(partial, { ...exercise, sets: [...exercise.sets, extra] }).kind).toBe('insufficient')
+    expect(forecastProgression(partial, { ...exercise, sets: [...exercise.sets, extra] }).recommendation).toMatchObject({ kind: 'reps', proposed: { weight: 80, reps: [12, 12, 8, 12], workSets: 4 } })
     const session = finish(single())
     const full = first(session)
-    expect(evaluateProgression(session, { ...full, sets: [...full.sets, { ...extra,
-      actual: { ...extra.actual, pain: true } }] }).kind).toBe('warning')
-    expect(evaluateProgression(session, { ...full, sets: full.sets.map((entry) => entry.kind === 'warmup'
-      ? { ...entry, status: 'done', actual: { ...good, pain: true } } : entry) }).kind).toBe('increase')
+    expect(forecastProgression(session, { ...full, sets: [...full.sets, { ...extra,
+      actual: { ...extra.actual, pain: true } }] }).recommendation.kind).toBe('warning')
+    expect(forecastProgression(session, { ...full, sets: full.sets.map((entry) => entry.kind === 'warmup'
+      ? { ...entry, status: 'done', actual: { ...good, pain: true } } : entry) }).recommendation.kind).toBe('increase')
   })
 
-  it('пропуск или удаление обязательного подхода и изменённый план блокируют оценку', () => {
+  it('удаление сохраняет фактический объём, изменение цели не стирает достигнутые повторения', () => {
     const session = finish(single())
     const exercise = first(session)
     const id = exercise.origin?.required[0]?.id
-    expect(evaluateProgression(session, { ...exercise, sets: exercise.sets.filter((entry) => entry.id !== id) }).kind)
-      .toBe('insufficient')
-    expect(evaluateProgression(session, { ...exercise, sets: exercise.sets.map((entry) =>
-      entry.id === id ? { ...entry, target: { ...entry.target, weight: 60 } } : entry) }).kind).toBe('insufficient')
+    expect(forecastProgression(session, { ...exercise, sets: exercise.sets.filter((entry) => entry.id !== id) }).recommendation.kind)
+      .toBe('reps')
+    expect(forecastProgression(session, { ...exercise, sets: exercise.sets.map((entry) =>
+      entry.id === id ? { ...entry, target: { ...entry.target, weight: 60 } } : entry) }).recommendation.kind).toBe('increase')
   })
 
   it('линейная прогрессия добавляет шаг на нижней цели, а ухудшение сохраняет базу', () => {
     const linear = { ...pressPlan, progression: 'linear' as const }
     expect(evaluate(finish(single(linear), [8, 8, 8])).proposed.weight).toBe(81.25)
-    expect(evaluate(finish(single(linear), [7, 8, 8]))).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
+    expect(evaluate(finish(single(linear), [7, 8, 8]))).toMatchObject({ kind: 'reps', proposed: { workGoals: [{ weight: 78.75, reps: 8 }, { weight: 80, reps: 8 }, { weight: 80, reps: 8 }] } })
   })
 
   it('временной шаг ограничен максимумом и требует достижения планового времени', () => {
     const session = single(plank.prescription)
     const tight = { ...defaultPolicy, minSeconds: 20, maxSeconds: 32 }
     expect(evaluate(finish(session, undefined, [], 30), tight)).toMatchObject({ kind: 'increase', proposed: { seconds: 32 } })
-    expect(evaluate(finish(session, undefined, [], 28), tight).kind).toBe('hold')
-    expect(evaluate(finish(session), { ...tight, minSeconds: 31 }).kind).toBe('insufficient')
+    expect(evaluate(finish(session, undefined, [], 28), tight)).toMatchObject({ kind: 'reps', proposed: { seconds: 28 } })
+    expect(evaluate(finish(session), { ...tight, minSeconds: 31 }).proposed.seconds).toBe(32)
   })
 
   it('ручной режим не повышает базу, а собственный вес повышает только цель повторений', () => {
@@ -135,24 +137,24 @@ describe('Чистый движок прогрессии', () => {
     const bodyweight = { ...pressPlan, kind: 'bodyweight' } satisfies Prescription
     expect(evaluate(finish(single(bodyweight), [8, 9, 10]))).toMatchObject({ kind: 'reps', proposed: { reps: [9, 10, 11] } })
     expect(evaluate(finish(single(bodyweight))).proposed).not.toHaveProperty('weight')
-    expect(evaluate(finish(single(), [5, 6, 7]))).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
+    expect(evaluate(finish(single(), [5, 6, 7]))).toMatchObject({ kind: 'reps', proposed: { weight: 78.75, reps: [8, 8, 8] } })
   })
 
   it('увеличивает дополнительный вес и уменьшает противовес до нуля', () => {
     expect(evaluate(finish(single({ ...pressPlan, kind: 'weighted', baseWeight: 5.5 }))).proposed.weight).toBe(6.75)
     expect(evaluate(finish(single({ ...pressPlan, kind: 'assisted', baseWeight: 12.5 }))).proposed.weight).toBe(11.25)
     expect(evaluate(finish(single({ ...pressPlan, kind: 'assisted', baseWeight: 0.5 }))).proposed.weight).toBe(0)
-    expect(evaluate(finish(single({ ...pressPlan, kind: 'assisted', baseWeight: 0 }))).kind).toBe('hold')
+    expect(evaluate(finish(single({ ...pressPlan, kind: 'assisted', baseWeight: 0 }))).kind).toBe('reps')
   })
 
   it('лёгкая неделя сохраняет базовый вес, средняя требует включения и сопоставимой нагрузки', () => {
-    expect(evaluate(finish(single(pressPlan, 'light')))).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
-    const medium = finish(single(pressPlan, 'medium'), undefined, [{ rir: 3 }, { rir: 3 }, { rir: 3 }])
+    expect(evaluate(finish(single(pressPlan, 'light'), undefined, [{ rir: 3 }, { rir: 3 }, { rir: 3 }]))).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
+    const medium = finish(single(pressPlan, 'medium', true), undefined, [{ rir: 3 }, { rir: 3 }, { rir: 3 }])
     const opted = { ...defaultPolicy, allowMedium: true }
     expect(evaluate(medium).kind).toBe('hold')
     expect(evaluate(medium, opted).kind).toBe('increase')
     const deload = finish(single(pressPlan, 'medium'), undefined, [{ rir: 3, weight: 72 }, { rir: 3 }, { rir: 3 }])
-    expect(evaluate(deload, opted).kind).toBe('insufficient')
+    expect(evaluate(deload, opted)).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
   })
 
   it('сопоставляет позиции, единицы, диапазон, число подходов, нагрузку, режим и неделю', () => {
@@ -176,7 +178,7 @@ describe('Чистый движок прогрессии', () => {
   it('отвергает некорректный вес или шаг', () => {
     const session = finish(single())
     const exercise: SessionExercise = { ...first(session), base: { ...pressPlan, weightStep: 0 } }
-    expect(evaluateProgression(session, exercise).kind).toBe('insufficient')
+    expect(forecastProgression(session, exercise).recommendation.kind).toBe('insufficient')
   })
 })
 
@@ -328,7 +330,7 @@ describe('Прогрессия в IndexedDB', () => {
     const row = await read(session)
     await repo.decideProgression([{ id: row.id, action: 'accept' }])
     const backup = parseBackup(JSON.stringify(await repo.exportBackup()))
-    expect(backup.version).toBe(5)
+    expect(backup.version).toBe(16)
     await repo.clearUserData()
     await repo.importBackup(backup)
     expect((await repo.getPositionProgression(source.id, 'position-A')).state).toEqual(backup.data.progressionStates?.[0])

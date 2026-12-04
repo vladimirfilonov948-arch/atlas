@@ -22,13 +22,22 @@ type BackupCycle = TrainingCycle & { weeks: TrainingWeek[] }
 
 export interface AtlasBackup {
   format: typeof backupFormat
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16
   exportedAt: string
   data: Omit<AtlasData, 'cycles'> & { cycles?: BackupCycle[] }
 }
 
 function hasStageReference(stages: import('../domain/workoutStages').WorkoutStages | undefined) {
   return !!(stages?.cardio?.reference || stages?.warmup.some((row) => row.reference) || stages?.cooldown?.some((row) => row.reference))
+}
+
+function hasWorkGoals(data: AtlasData) {
+  return data.exercises?.some(row => row.prescription.workGoals) ||
+    data.templates?.some(row => row.items.some(item => item.prescription.workGoals)) ||
+    data.sessions?.some(row => row.exercises.some(item => item.base.workGoals || item.adjusted.workGoals)) ||
+    data.planned?.some(row => row.overrides?.prescriptions?.some(item => item.value.workGoals)) ||
+    data.progressionRecords?.some(row => row.recommendation.current.workGoals || row.recommendation.proposed.workGoals || row.applied?.workGoals) ||
+    data.progressionHistory?.some(row => row.before.workGoals || row.after.workGoals)
 }
 
 export function createBackup(data: AtlasData): AtlasBackup {
@@ -50,7 +59,7 @@ export function createBackup(data: AtlasData): AtlasBackup {
   const answers = rest.onboarding?.answers
   return {
     format: backupFormat,
-    version: planned?.some((row) => row.overrides) ? 15 : data.settings.cardLayouts ? 14 : saved?.some(c => c.weekMode === 'start') || rest.caloriesLog?.some(e => e.kcal === undefined || e.protein !== undefined || e.fat !== undefined || e.carbs !== undefined)
+    version: hasWorkGoals(data) ? 16 : planned?.some((row) => row.overrides) ? 15 : data.settings.cardLayouts ? 14 : saved?.some(c => c.weekMode === 'start') || rest.caloriesLog?.some(e => e.kcal === undefined || e.protein !== undefined || e.fat !== undefined || e.carbs !== undefined)
       || exercises?.some(e => 'method' in e.prescription || 'tempo' in e.prescription)
       || templates?.some(t => t.defaultMethod || t.pendingWeights?.some(i => i.prescription.method || i.prescription.tempo) || t.items.some(i => 'method' in i.prescription || 'tempo' in i.prescription))
       || sessions?.some(s => s.exercises.some(e => e.beforeGentle || 'method' in e.base || 'tempo' in e.base)) ? 13 : usesNewPanels || answers?.secondaryGoal || answers?.scheduleMode || answers?.energyDirection ||
@@ -89,7 +98,7 @@ export function validateBackup(value: unknown): AtlasBackup {
     throw new AtlasDataError('Этот файл не является резервной копией АТЛАСА.')
   }
   const { version } = value
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11 && version !== 12 && version !== 13 && version !== 14 && version !== 15) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11 && version !== 12 && version !== 13 && version !== 14 && version !== 15 && version !== 16) {
     throw new AtlasDataError('Версия формата резервной копии не поддерживается.')
   }
 
@@ -255,6 +264,7 @@ export function validateBackup(value: unknown): AtlasBackup {
     try { validated.libraryPreferences = parseLibraryPreferences(data.libraryPreferences) }
     catch (cause) { throw new AtlasDataError('В копии некорректные сценарии или настройки главного экрана.', { cause }) }
   }
+  if (version < 16 && hasWorkGoals(validated)) throw invalidContent()
   return { format: backupFormat, version, exportedAt, data: validated }
 }
 

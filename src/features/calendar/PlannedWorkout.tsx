@@ -149,7 +149,8 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
         const carryWorkSets = position && baseline && value.workSets !== baseline.workSets &&
           (edit || (original?.exerciseId === exerciseId && original.carryWorkSets))
         prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}),
-          ...(carryWorkSets ? { carryWorkSets: true as const } : {}) })
+          ...(carryWorkSets ? { carryWorkSets: true as const } : {}),
+          ...(!edit && original?.exerciseId === exerciseId && original.oracle ? { oracle: original.oracle } : {}) })
       }
     }
     if (prescriptions.length) overrides.prescriptions = prescriptions

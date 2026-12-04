@@ -50,7 +50,7 @@ describe('ORACLE · отдельная цель разминки', () => {
     expect(next.exercises[0]!.sets.slice(0, 2).map(set => set.target)).toMatchObject([
       { weight: 5, goalReps: 10 }, { weight: 7, goalReps: 10 },
     ])
-    expect(progressionBasis(plan)).toBe(progressionBasis({ ...weighted, baseWeight: 9 }))
+    expect(progressionBasis(plan)).toBe(progressionBasis({ ...weighted, baseWeight: 9, workGoals: [{ weight: 9, reps: 12 }, { weight: 9, reps: 12 }, { weight: 9, reps: 12 }] }))
   })
 
   it('для собственного веса добавляет повторение только в последнем подходе', () => {

@@ -1,5 +1,6 @@
 import { clearSetResult, maxSessionSets, newSet, remainingRest, sessionDuration, updateExercise } from './sessions'
 import type { SessionExercise, SessionSet, SetKind, WorkoutSession } from './sessions'
+import { goalFromTarget } from './workProgression'
 import { cardioTime, phaseOrder, presentPhases } from './workoutStages'
 import type { Phase } from './workoutStages'
 
@@ -13,21 +14,25 @@ export function draftWeight(raw: string) {
 }
 
 export function withWorkingWeight(exercise: SessionExercise, weight: number): SessionExercise {
-  if (!('baseWeight' in exercise.adjusted) || weight === activeWorkWeight(exercise)) return exercise
+  if (!('baseWeight' in exercise.adjusted) || !exercise.adjusted.workGoals && weight === activeWorkWeight(exercise)) return exercise
   return { ...exercise, workingWeight: weight, sets: exercise.sets.map((set) =>
     set.kind === 'work' && set.status === 'pending' && !set.draft.onlyThisSet ? { ...set, target: { ...set.target, weight } } : set) }
 }
 
 export function followSetWeight(exercise: SessionExercise, set: SessionSet, weight?: number) {
-  return set.status === 'pending' && set.kind === 'work' && !set.draft.onlyThisSet && weight !== undefined
+  const single = set.draft.onlyThisSet ?? !!exercise.adjusted.workGoals
+  return set.status === 'pending' && set.kind === 'work' && !single && weight !== undefined
     ? withWorkingWeight(exercise, weight) : exercise
 }
 
 export function withWorkCount(exercise: SessionExercise, sets: SessionSet[]) {
-  const workSets = sets.filter(({ kind }) => kind === 'work').length
+  const work = sets.filter(({ kind }) => kind === 'work')
+  const workSets = work.length
   return {
     ...exercise, sets,
-    adjusted: workSets >= 1 && workSets <= 50 ? { ...exercise.adjusted, workSets } : exercise.adjusted,
+    adjusted: workSets >= 1 && workSets <= 50 ? { ...exercise.adjusted, workSets, ...(exercise.adjusted.workGoals ? {
+      workGoals: work.map(set => goalFromTarget(exercise.adjusted, set.target)),
+    } : {}) } : exercise.adjusted,
   }
 }
 
@@ -46,7 +51,7 @@ export function canRestoreGentle(session: WorkoutSession) {
 export function addSessionSet(session: WorkoutSession, exerciseId: string, kind: SetKind, id: string) {
   return updateExercise(session, exerciseId, (entry) => {
     if (!canAddSessionSet(entry)) return entry
-    const weight = activeWorkWeight(entry)
+    const weight = entry.adjusted.workGoals ? entry.sets.filter(row => row.kind === 'work').at(-1)?.target.weight ?? activeWorkWeight(entry) : activeWorkWeight(entry)
     const set = newSet(entry.adjusted, kind, id)
     if (kind === 'work' && weight !== undefined) set.target.weight = weight
     const index = kind === 'warmup' && !session.flow?.setRun ? entry.sets.findIndex((row) => row.status === 'pending' && row.kind === 'work') : -1
@@ -88,13 +93,19 @@ export function gentleLoad(session: WorkoutSession, options: GentleLoad): Workou
   return { ...session, gentle: true, exercises: session.exercises.map((exercise) => {
     const weight = activeWorkWeight(exercise)
     const ratio = 1 - options.percent / 100
-    const adjusted = weight === undefined ? exercise : withWorkingWeight(exercise, Math.min(2000,
-      Math.round((exercise.adjusted.kind === 'assisted' ? weight / ratio : weight * ratio) * 1000) / 1000))
+    const scaleWeight = (value: number) => Math.min(2000,
+      Math.round((exercise.adjusted.kind === 'assisted' ? value / ratio : value * ratio) * 1000) / 1000)
+    const adjusted = exercise.adjusted.workGoals ? { ...exercise, sets: exercise.sets.map(set =>
+      set.kind === 'work' && set.status === 'pending' && set.target.weight !== undefined &&
+      set.id !== session.flow?.setRun?.id && !Object.values(set.draft).some(Boolean)
+        ? { ...set, target: { ...set.target, weight: scaleWeight(set.target.weight) } } : set) }
+      : weight === undefined ? exercise : withWorkingWeight(exercise, scaleWeight(weight))
     const pending = adjusted.sets.filter((set) => set.kind === 'work' && set.status === 'pending' &&
       set.id !== session.flow?.setRun?.id && !Object.values(set.draft).some(Boolean))
     const remove = new Set(pending.slice(Math.max(1, pending.length - options.sets)).map((set) => set.id))
-    return { ...adjusted, beforeGentle:{sets:exercise.sets, rest:exercise.adjusted.restSeconds, removed:[...remove], ...(weight === undefined ? {} : {weight})}, sets: adjusted.sets.filter((set) => !remove.has(set.id)), adjusted: {
-      ...adjusted.adjusted, restSeconds: Math.min(3600, adjusted.adjusted.restSeconds + options.rest),
+    const remaining = withWorkCount(adjusted, adjusted.sets.filter(set => !remove.has(set.id)))
+    return { ...remaining, beforeGentle:{sets:exercise.sets, rest:exercise.adjusted.restSeconds, removed:[...remove], ...(weight === undefined ? {} : {weight})}, adjusted: {
+      ...remaining.adjusted, restSeconds: Math.min(3600, remaining.adjusted.restSeconds + options.rest),
     } }
   }) }
 }
@@ -152,25 +163,6 @@ export function remainingTraining(session: WorkoutSession, now: number) {
     .filter((set) => set.status !== 'pending').length
   const progress = resolved + work + warmup ? Math.round(resolved / (resolved + work + warmup) * 100) : 0
   return { exercises: exercises.length, work, warmup, seconds, progress }
-}
-
-export function reviewedWeights(session: WorkoutSession) {
-  if (session.gentle || session.carryChanges === false || session.week?.type === 'light') return []
-  return session.exercises.flatMap((exercise) => {
-    const positionId = exercise.origin?.positionId
-    if (!positionId || exercise.skipped || !('baseWeight' in exercise.base) || exercise.workingWeight === undefined) return []
-    const base = exercise.base
-    const sets = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
-    if (sets.some((set) => set.actual!.pain || set.actual!.technique === 'poor' || set.actual!.technique === 'fair')) return []
-    const trials = sets.filter((set) => (set.actual!.reps ?? 0) >= base.minReps &&
-      (set.actual!.rir === undefined || set.actual!.rir >= base.rir)).map((set) => set.actual!.weight!).filter(Number.isFinite)
-    const similar = trials.filter((weight) => Math.abs(weight - exercise.workingWeight!) < 1e-8)
-    if (similar.length < 2) return []
-    const weight = exercise.workingWeight!
-    const change = base.kind === 'assisted' ? base.baseWeight - weight : weight - base.baseWeight
-    if (change <= 0 || change > base.weightStep + 1e-8) return []
-    return [{ positionId, weight, exercise }]
-  })
 }
 
 export function removableSet(session: WorkoutSession, set: SessionSet) {

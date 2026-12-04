@@ -468,6 +468,18 @@
 }
 .guide-forecast-detail[hidden] { display: none; }
 .guide-forecast-detail summary { min-height: 44px; align-content: center; cursor: pointer; }
+.guide-forecast-detail > .goal-sets:has(+ .warmup-details) {
+  margin-block-end: calc(-1 * var(--space-8));
+}
+.guide-forecast-detail > .warmup-details { padding: 0; }
+.guide-forecast-detail > .warmup-details > summary {
+  min-height: var(--control-height);
+  padding-inline: var(--space-8);
+  font-size: var(--text-body);
+}
+.guide-forecast-detail .warmup-details-heading { line-height: 18px; }
+.guide-forecast-detail .warmup-details-heading > small { font-size: .6875rem; }
+.guide-forecast-detail > .warmup-details > ol { padding: 0 var(--space-8) var(--space-8); }
 .guide-forecast-detail p { margin: 0; font-size: .81rem; }
 .guide-forecast-detail ol { display: grid; gap: var(--space-8); }
 .guide-forecast-detail li { display: grid; gap: var(--space-4); }

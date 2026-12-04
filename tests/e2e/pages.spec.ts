@@ -320,7 +320,8 @@ if (publishedDist) for (const mode of ['черновик', 'ручное обн�
       const after = await readDatabase(upgraded)
       expect(after).toEqual(before)
       await upgraded.goto(host.url + 'settings')
-      await expect(upgraded.getByText('1.6.0', { exact: true })).toBeVisible()
+      const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+      await expect(upgraded.getByText(version, { exact: true })).toBeVisible()
       await upgraded.goto(host.url + 'workouts/session/' + history.id)
       await expect(upgraded.getByRole('heading', { name: 'Тренировка завершена', exact: true })).toBeVisible()
       await info.attach('Сверка обновления', { contentType: 'application/json', body: JSON.stringify({

@@ -123,11 +123,17 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const splitPlannedLoad = compact && planned?.load.weight !== undefined && !!planned.load.reps?.length
       const stored = 'target' in entry ? entry.target : undefined
       const goal = suggested || localEstimate || manualEstimate ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
-      const goalPlan = goal.workSets === undefined ? exercise.base : { ...exercise.base, workSets: goal.workSets }
-      const sameWeight = goal.weight === recommendation.current.weight && goal.unit === recommendation.current.unit &&
+      const goalPlan = { ...exercise.base, workSets: goal.workSets ?? goal.workGoals?.length ?? exercise.base.workSets,
+        ...(goal.workGoals ? { workGoals: goal.workGoals } : {}) }
+      const sameWeight = (goal.workGoals && recommendation.current.workGoals
+        ? goal.workGoals.length === recommendation.current.workGoals.length && goal.workGoals.every((item, index) =>
+          item.weight === recommendation.current.workGoals?.[index]?.weight)
+        : !goal.workGoals?.some(row => row.weight !== undefined && row.weight !== recommendation.current.weight) &&
+          goal.weight === recommendation.current.weight) && goal.unit === recommendation.current.unit &&
         goal.weightBasis === recommendation.current.weightBasis
       const targetTotal = prior !== undefined && !previous?.local && sameWeight && performance.comparable
-        ? performance.timed && goal.seconds !== undefined ? goal.seconds * (goal.workSets ?? exercise.base.workSets)
+        ? performance.timed ? goal.workGoals ? goal.workGoals.reduce((sum, item) => sum + (item.seconds ?? 0), 0) :
+          goal.seconds === undefined ? undefined : goal.seconds * (goal.workSets ?? exercise.base.workSets)
           : goal.reps?.reduce((sum, value) => sum + value, 0) : undefined
       const load = loadLabel({ ...goal, reps: [] })
       const path = row && `/workouts/progression/${encodeURIComponent(row.templateId)}/${encodeURIComponent(row.positionId)}`
@@ -158,18 +164,21 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {performance.completed > 0 && <SetTrend previous={prior} current={actual} target={targetTotal} />}
       </>
       const hasLocalGoal = 'localGoal' in entry && entry.localGoal
-      const goalFields = hasLocalGoal ? <GoalSetTable goal={goal} plan={exercise.base} /> : <>
+      const individual = hasLocalGoal || goal.workGoals && (exercise.base.kind === 'timed' ? goal.seconds === undefined
+        : 'baseWeight' in exercise.base && goal.weight === undefined)
+      const goalFields = <>
+        {individual && <GoalSetTable goal={goal} plan={exercise.base} />}
         <div className={compact ? 'session-line progression-target' : 'session-line'}>
-          <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
-            <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>
+          {!individual && <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
+            <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>}
           {ready ? <button className="data-button" type="button" aria-expanded={editing === id} disabled={busy}
             onClick={() => { setEditing(editing === id ? undefined : id); setError(undefined) }}><Pencil size={14} /> Изменить вручную</button>
             : path && stored && <Link className="data-button" to={path}><Pencil size={14} /> Изменить цель</Link>}
         </div>
-        {goal.reps && <ol className="progression-set-goals">
+        {!individual && goal.reps && <ol className="progression-set-goals">
           {goal.reps.map((value, index) => <li key={index}><span>Подход {index + 1}</span><strong>{value}</strong></li>)}
         </ol>}
-        {goal.seconds !== undefined && <p className="data-description">{goal.workSets ?? exercise.base.workSets} подх. по {goal.seconds} с</p>}
+        {!individual && goal.seconds !== undefined && <p className="data-description">{goal.workSets ?? exercise.base.workSets} подх. по {goal.seconds} с</p>}
       </>
       const warmup = goal.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={goal.warmupGoals}
         suggested={suggested || localEstimate} quiet={compact} />
@@ -223,15 +232,15 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           {recommendation.warnings.map(warning => <li key={warning}>{warning}</li>)}
         </ul>}
         {id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
-          {suggested && <button className="data-button data-button-accent" type="button" disabled={busy}
-            onClick={() => propose([{ id, action: 'accept' }])}>Принять</button>}
+          {(suggested || manualEstimate) && <button className="data-button data-button-accent" type="button" disabled={busy}
+            onClick={() => propose([{ id, action: 'accept' }])}>{manualEstimate ? 'Перенести факт' : 'Принять'}</button>}
           {suggested && <label className="progression-check"><input type="checkbox" checked={selected.includes(id)} disabled={busy}
               onChange={(event) => setSelected(event.currentTarget.checked ? [...selected, id] : selected.filter((item) => item !== id))} />
               Выбрать для общего подтверждения
             </label>}
           {row?.status === 'review' && available && <button className="data-button" type="button" disabled={busy}
             onClick={() => void perform(() => atlasRepository.reviewProgression(id), 'Рекомендация пересчитана.')}>Пересчитать</button>}
-          {(suggested || row?.status === 'review') && <button className="data-button" type="button" disabled={busy}
+          {(suggested || manualEstimate || row?.status === 'review') && <button className="data-button" type="button" disabled={busy}
             onClick={() => void perform(() => atlasRepository.decideProgression([{ id, action: 'reject' }]), 'Рекомендация отклонена.')}>Отклонить</button>}
         </div>}
         {!compact && manualEditor}

@@ -24,7 +24,7 @@ const request = (target: WorkoutTemplate = program): MemoryRequest => ({
   exerciseId: target.items[0]!.exerciseId, prescription: target.items[0]!.prescription, ...(target.items[0]!.role ? { role: target.items[0]!.role } : {}),
 })
 
-async function fixture(db: AtlasDatabase, age = 3, legacy = false, source = exercise, base = program, reps = 12) {
+async function fixture(db: AtlasDatabase, age = 3, legacy = false, source = exercise, base = program, reps = 12, weights: number[] = []) {
   const repo = new AtlasRepository(db)
   const date = shift(-age)
   const now = new Date(date + 'T09:00:00').getTime()
@@ -34,10 +34,10 @@ async function fixture(db: AtlasDatabase, age = 3, legacy = false, source = exer
   const row = active.exercises[0]!
   if (legacy) delete row.equipment
   const set = row.sets.filter(item => item.kind === 'work')
-  for (const entry of set) {
+  for (const [index, entry] of set.entries()) {
     entry.status = 'done'
     entry.endedAt = now + 500
-    entry.actual = { reps, weight: 20, pain: false, notes: '', technique: 'good', rir: 3 }
+    entry.actual = { reps, weight: weights[index] ?? 20, pain: false, notes: '', technique: 'good', rir: 3 }
   }
   await db.exercises.put(source)
   await db.templates.put(base)
@@ -61,8 +61,8 @@ describe('MEMORY', () => {
       const [entry] = await repo.getProgression(completed)
       await repo.decideProgression([{ id: entry!.record!.id, action: 'accept' }])
       const [younger, fresh, old] = await repo.getExerciseMemory([{ ...request(), date: shift(-1) }, request(), { ...request(), date: shift(1) }])
-      expect(younger!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22 }, reps: [8, 8] }])
-      expect(fresh!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22 }, reps: [8, 8] }])
+      expect(younger!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22, workGoals: [{ weight: 22, reps: 8 }, { weight: 22, reps: 8 }] } }])
+      expect(fresh!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22, workGoals: [{ weight: 22, reps: 8 }, { weight: 22, reps: 8 }] } }])
       expect(old!.view.candidates).toMatchObject([{ mode: 'adapt' }])
       expect(old!.view.history).toEqual(fresh!.view.history)
       const impossible = { ...request(), prescription: { ...prescription, kind: 'assisted' as const } }
@@ -105,7 +105,7 @@ describe('MEMORY', () => {
       expect(current.items[0]?.presetFields).toEqual(['restSeconds'])
       const edited = await repo.saveTemplate({ ...current, items: current.items.map(item => ({ ...item, role: 'accessory' })) }, current.id, current)
       expect(edited.items[0]?.prescription).toEqual(current.items[0]?.prescription)
-      expect((await db.progressionStates.toArray())[0]?.reps).toEqual([8, 8])
+      expect(edited.items[0]?.prescription.workGoals?.map(goal => goal.reps)).toEqual([8, 8])
       expect((await repo.getSession(completed.id))?.exercises[0]?.role).toBe('main')
       await expect(repo.saveTemplate(edited, edited.id, edited, [selected])).rejects.toThrow('Позиция MEMORY изменилась')
     } finally { await db.delete() }
@@ -161,7 +161,7 @@ describe('MEMORY', () => {
     const db = new AtlasDatabase('memory-templates')
     const restored = new AtlasDatabase('memory-restored')
     try {
-      const { repo, completed } = await fixture(db, 270, true, exercise, program, 11)
+      const { repo, completed } = await fixture(db, 270, true, exercise, program, 11, [20, 24])
       const row = { ...program, id: 'new-program', items: [{ ...program.items[0]!, id: 'fresh' }] }
       const choice = await choose(repo, request(row))
       const { replace: _replace, ...locked } = choice
@@ -170,6 +170,9 @@ describe('MEMORY', () => {
       expect(await repo.saveTemplate(row, undefined, undefined, [choice], 'new-program')).toEqual(saved)
       const copyChoice = await choose(repo, request())
       const copy = await repo.copyTemplate(program.id, [copyChoice], program, 'copied')
+      const expected = [{ weight: 20, reps: 11 }, { weight: 24, reps: 11 }]
+      expect(saved.items[0]?.prescription.workGoals).toEqual(expected)
+      expect(copy.items[0]?.prescription.workGoals).toEqual(expected)
       expect(copy.items[0]!.id).not.toBe(program.items[0]!.id)
       expect(copy.items[0]!.exerciseId).toBe(exercise.id)
       expect(await db.progressionHistory.filter(row => !!row.memory).count()).toBe(2)
@@ -185,7 +188,7 @@ describe('MEMORY', () => {
   it('масштабирует цель нового цикла один раз и сохраняет локальную цель в занятии', async () => {
     const db = new AtlasDatabase('memory-calendar')
     try {
-      const { repo } = await fixture(db, 6, true, exercise, program, 10)
+      const { repo } = await fixture(db, 6, true, exercise, program, 10, [20, 24])
       const cycle = { ...cyclePlan, id: 'memory-cycle', start: shift(1), end: shift(29), weekMode: 'start' as const,
         sequence: ['medium' as const], overrides: {} }
       await db.cycles.put(cycle)
@@ -197,7 +200,9 @@ describe('MEMORY', () => {
       await repo.saveSchedule(cycle.id, settings, cycle.frequency, [choice], cycle)
       const slot = await db.planned.filter(row => row.date === date).first()
       const preview = await repo.previewPlanned(slot!.id)
-      expect(preview!.exercises[0]!.sets[0]!.target).toMatchObject({ weight: 18, goalReps: 10 })
+      expect(preview!.exercises[0]!.sets.map(set => set.target)).toMatchObject([
+        { weight: 18, goalReps: 10 }, { weight: 21.6, goalReps: 10 },
+      ])
       expect((await db.templates.get(program.id))!.items[0]!.prescription).toEqual(prescription)
       expect(await db.progressionHistory.filter(row => !!row.memory).count()).toBe(1)
       const position = { ...request(), key: plannedPositionKey(program.items[0]!.id), date: today }
@@ -208,7 +213,9 @@ describe('MEMORY', () => {
       ] } }
       const saved = await repo.savePlanned(input, undefined, { inheritance: [manual], requestId: 'memory-planned' })
       expect(await repo.savePlanned(input, undefined, { inheritance: [manual], requestId: 'memory-planned' })).toEqual(saved)
-      expect((await repo.previewPlanned(saved.id))?.exercises[0]?.sets[0]?.target).toMatchObject({ weight: 20, goalReps: 10 })
+      expect((await repo.previewPlanned(saved.id))?.exercises[0]?.sets.map(set => set.target)).toMatchObject([
+        { weight: 20, goalReps: 10 }, { weight: 24, goalReps: 10 },
+      ])
     } finally { await db.delete() }
   })
 
@@ -222,12 +229,12 @@ describe('MEMORY', () => {
       const sourcePlan = { ...pending.prescription, baseWeight: 20 }
       const source = { ...exercise, id: pending.exerciseId, prescription: sourcePlan }
       const base = { ...program, items: [{ ...program.items[0]!, exerciseId: source.id, prescription: sourcePlan }] }
-      const { repo, completed } = await fixture(db, 3, true, source, base, 12)
+      const { repo, completed } = await fixture(db, 3, true, source, base, 12, [20, 24])
       const starter = { key: pending.id, ...(pending.role ? { role: pending.role } : {}), templateId: target.id, positionId: pending.id, exerciseId: source.id, prescription: { ...pending.prescription, baseWeight: 0 } }
       const starterChoice = await choose(repo, starter, false)
       await repo.applyStarter('hercules', { ...answers, basicSkill: true }, true, false, [starterChoice])
       const stored = await db.templates.get(target.id)
-      expect(baseLoad(stored!.items.find(row => row.id === pending.id)!.prescription).weight).toBe(20)
+      expect(baseLoad(stored!.items.find(row => row.id === pending.id)!.prescription).workGoals?.slice(0, 2).map(goal => goal.weight)).toEqual([20, 24])
       const active = await repo.startSession(base.id, Date.now(), true)
       const to = { key: 'included', exerciseId: source.id, prescription: sourcePlan, templateId: active.templateId, destinationId: active.id, date: today }
       const choice = await choose(repo, to)
@@ -235,6 +242,7 @@ describe('MEMORY', () => {
       const included = snapshotExercise(source, candidate.plan, to.key, () => crypto.randomUUID(), active.week, candidate.reps)
       await repo.saveSession({ ...active, exercises: [...active.exercises, included] }, active.revision, [choice])
       expect((await repo.getActiveSession())?.exercises.at(-1)?.id).toBe(to.key)
+      expect((await repo.getActiveSession())?.exercises.at(-1)?.sets.filter(set => set.kind === 'work').slice(0, 2).map(set => set.target.weight)).toEqual([20, 24])
       expect(await repo.getSession(completed.id)).toEqual(completed)
     } finally { await db.delete() }
   })

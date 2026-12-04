@@ -1,6 +1,6 @@
 import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
 import { parsePrescription, weightBases, weightUnits } from './workouts'
-import type { Prescription, WarmupGoal } from './workouts'
+import type { Prescription, WarmupGoal, WorkGoal } from './workouts'
 import { number, record } from './validation'
 
 export interface ProgressionPolicy {
@@ -13,6 +13,7 @@ export interface ProgressionPolicy {
 export const defaultPolicy: ProgressionPolicy = { allowMedium: false, minSeconds: 1, maxSeconds: 3600 }
 
 export interface ProgressionLoad {
+  workGoals?: WorkGoal[]
   warmupGoals?: WarmupGoal[]
   workSets?: number
   weight?: number
@@ -101,20 +102,32 @@ export function progressionKey(templateId: string, positionId: string) {
   return JSON.stringify([templateId, positionId])
 }
 
-export function progressionBasis(plan: Prescription) {
+export function progressionBasis(plan: Prescription, includeMatrix = true) {
   return JSON.stringify([
     plan.kind, plan.progression, plan.workSets,
     ...('minReps' in plan ? [plan.minReps, plan.maxReps, plan.rir] : [plan.durationSeconds, plan.durationStep]),
     ...('baseWeight' in plan ? [plan.unit, plan.weightBasis, plan.baseWeight, plan.weightStep] : []),
+    ...(includeMatrix && plan.workGoals ? [plan.workGoals.map(({ weight, reps, seconds }) => [weight, reps, seconds])] : []),
   ])
 }
 
 export function baseLoad(plan: Prescription, reps?: number[]): ProgressionLoad {
+  if (plan.workGoals) return loadFromWorkGoals(plan, plan.workGoals)
   if (plan.kind === 'timed') return Number.isFinite(plan.durationSeconds) ? { seconds: plan.durationSeconds } : {}
   const count = Number.isInteger(plan.workSets) && plan.workSets > 0 && plan.workSets <= 50 ? plan.workSets : 0
   return {
     ...('baseWeight' in plan && Number.isFinite(plan.baseWeight) ? { weight: plan.baseWeight, unit: plan.unit, weightBasis: plan.weightBasis } : {}),
     ...(count && Number.isFinite(plan.minReps) ? { reps: reps ? [...reps] : Array.from({ length: count }, () => plan.minReps) } : {}),
+  }
+}
+
+export function loadFromWorkGoals(plan: Prescription, workGoals: WorkGoal[]): ProgressionLoad {
+  const first = workGoals[0]
+  const unit = 'baseWeight' in plan ? { unit: plan.unit, weightBasis: plan.weightBasis } : {}
+  return { ...unit, workGoals,
+    ...(first?.weight !== undefined && workGoals.every(goal => goal.weight === first.weight) ? { weight: first.weight } : {}),
+    ...(first?.seconds !== undefined && workGoals.every(goal => goal.seconds === first.seconds) ? { seconds: first.seconds } : {}),
+    ...(first?.reps !== undefined ? { reps: workGoals.flatMap(goal => goal.reps === undefined ? [] : [goal.reps]) } : {}),
   }
 }
 
@@ -128,9 +141,31 @@ export function parsePolicy(value: unknown): ProgressionPolicy {
     ...(input.autoWeight !== undefined ? { autoWeight: input.autoWeight } : {}) }
 }
 
-export function applyLoad(original: Prescription, load: ProgressionLoad, policy: ProgressionPolicy) {
-  const plan = load.workSets === undefined ? original : {
-    ...original, workSets: number(load.workSets, 'Рабочие подходы', 1, 50, true),
+export function applyLoad(original: Prescription, load: ProgressionLoad, policy: ProgressionPolicy): { plan: Prescription; reps?: number[] | undefined } {
+  if (load.workGoals) {
+    const workSets = number(load.workSets ?? original.workSets, 'Рабочие подходы', 1, 50, true)
+    if ('baseWeight' in original && ((load.unit !== undefined && load.unit !== original.unit) ||
+      (load.weightBasis !== undefined && load.weightBasis !== original.weightBasis))) throw new Error('Способ учёта веса изменился.')
+    const workGoals = load.workGoals
+    const first = workGoals[0]
+    const plan = parsePrescription({ ...original, workSets, workGoals,
+      ...(original.kind === 'timed' ? { durationSeconds: first?.seconds } :
+        'baseWeight' in original ? { baseWeight: first?.weight } : {}),
+      ...(load.warmupGoals ? { warmupSets: load.warmupGoals.length, warmupGoals: load.warmupGoals } : {}),
+    })
+    for (const goal of workGoals) {
+      if (plan.kind === 'timed') number(goal.seconds, 'Длительность', policy.minSeconds, policy.maxSeconds, true)
+      else number(goal.reps, 'Цель повторений', plan.minReps, plan.maxReps, true)
+    }
+    const weights = workGoals.flatMap(goal => goal.weight === undefined ? [] : [goal.weight])
+    if (load.warmupGoals && weights.length && load.warmupGoals.some(goal => goal.weight !== undefined && goal.weight >= Math.min(...weights))) {
+      throw new Error('Разминочный вес должен быть меньше рабочего.')
+    }
+    return { plan, reps: undefined }
+  }
+  const { workGoals: _matrix, ...legacy } = original
+  const plan = load.workSets === undefined ? legacy : {
+    ...legacy, workSets: number(load.workSets, 'Рабочие подходы', 1, 50, true),
   }
   if (plan.kind === 'timed') {
     return { plan: { ...plan, durationSeconds: number(load.seconds, 'Длительность', policy.minSeconds, policy.maxSeconds, true) } }
@@ -154,10 +189,11 @@ export function targetsEqual(a: SetTarget, b: SetTarget, ignoreRepGoal = false) 
 }
 
 export function comparableSessions(a: WorkoutSession, x: SessionExercise, b: WorkoutSession, y: SessionExercise, ignoreRepGoal = false) {
+  const basis = (plan: Prescription) => progressionBasis(plan, !ignoreRepGoal)
   return a.templateId === b.templateId && x.exerciseId === y.exerciseId &&
     !!x.origin && x.origin.positionId === y.origin?.positionId &&
-    progressionBasis(x.base) === progressionBasis(y.base) &&
-    progressionBasis(x.adjusted) === progressionBasis(y.adjusted) &&
+    basis(x.base) === basis(y.base) &&
+    basis(x.adjusted) === basis(y.adjusted) &&
     a.week?.type === b.week?.type && x.origin.required.length === y.origin.required.length &&
     x.origin.required.every((set, index) => {
       const other = y.origin?.required[index]
@@ -177,10 +213,11 @@ export function revisedWorkSets(exercise: SessionExercise) {
 }
 
 // Drafts and notes do not affect a confirmed result. A deliberate count change includes the current plan in its evidence.
-export function progressionEvidence(exercise: SessionExercise, includeWarmup = false) {
+export function progressionEvidence(exercise: SessionExercise, includeWarmup = false, allWorkRows = false) {
   const pain = exercise.sets.some((set) => set.kind === 'work' && set.status === 'done' && set.actual?.pain)
   const count = revisedWorkSets(exercise)
-  const required = count === undefined && !exercise.finishedEarly ? exercise.origin?.required : exercise.sets.filter(({ kind }) => kind === 'work')
+  const required = !allWorkRows && count === undefined && !exercise.finishedEarly
+    ? exercise.origin?.required : exercise.sets.filter(({ kind }) => kind === 'work')
   return JSON.stringify([exercise.skipped, pain, required?.map(({ id, target }) => {
     const set = exercise.sets.find((item) => item.id === id)
     const value = set?.actual
@@ -196,96 +233,4 @@ export function initialProgressionLoad(exercise: SessionExercise) {
   const scheduled = exercise.origin?.required ?? []
   return baseLoad(plan, plan.kind !== 'timed' && Number.isInteger(plan.workSets) && plan.workSets <= 50 && scheduled.some((set) => set.target.goalReps !== undefined)
     ? Array.from({ length: plan.workSets }, (_, index) => scheduled[index]?.target.goalReps ?? plan.minReps) : undefined)
-}
-
-export function evaluateProgression(
-  session: WorkoutSession, exercise: SessionExercise, policy = exercise.origin?.policy ?? defaultPolicy,
-): Recommendation {
-  const plan = exercise.base
-  const scheduled = exercise.origin?.required ?? []
-  const current = initialProgressionLoad(exercise)
-
-  function result(kind: RecommendationKind, reason: string, proposed = current, warnings: string[] = []): Recommendation {
-    return { kind, current, proposed, reason, warnings, sourceSessionId: session.id, requiresConfirmation: true }
-  }
-
-  try {
-    parsePrescription(plan)
-    parsePolicy(policy)
-  } catch {
-    return result('insufficient', 'Некорректные параметры базовой нагрузки.')
-  }
-  if (exercise.sets.some((set) => set.kind === 'work' && set.status === 'done' && set.actual?.pain)) {
-    return result('warning', 'В рабочем подходе отмечена боль или дискомфорт.', current, ['Повышение нагрузки заблокировано.'])
-  }
-  if (plan.progression === 'manual') return result('manual', 'Ручной режим. Здесь показаны подтверждённые результаты.')
-  if (!exercise.origin || !scheduled.length || session.endedAt === null) {
-    return result('insufficient', 'Нет снимка позиции шаблона и обязательных подходов.')
-  }
-  if (session.week?.type === 'light') return result('hold', 'Лёгкая неделя. Базовая нагрузка сохраняется.')
-  if (session.week?.type === 'medium' && !policy.allowMedium) return result('hold', 'Средняя неделя отключена для оценки в этой позиции.')
-  if (exercise.skipped || scheduled.length < plan.workSets) return result('insufficient', 'Плановых рабочих подходов меньше базового количества или упражнение пропущено.')
-
-  const required = scheduled.map(({ id, target }) => ({ entry: exercise.sets.find((set) => set.id === id), target }))
-  if (required.some(({ entry }) => !entry || entry.kind !== 'work' || entry.status !== 'done' || !entry.actual)) {
-    return result('insufficient', 'Часть обязательных рабочих подходов пропущена или осталась без подтверждения.')
-  }
-  if (required.some(({ entry, target }) => !entry || !targetsEqual(entry.target, target))) {
-    return result('insufficient', 'План обязательных подходов изменился во время тренировки.')
-  }
-  if (required.some(({ entry }) => entry?.actual?.technique === 'poor')) return result('warning', 'Техника хотя бы в одном обязательном подходе отмечена как плохая.')
-  if (required.some(({ entry, target }) => !entry?.actual?.technique ||
-    (plan.kind === 'timed' ? !Number.isFinite(entry.actual.seconds) :
-      !Number.isFinite(entry.actual.reps) || !Number.isFinite(entry.actual.rir) || target.rir === undefined) ||
-    ('baseWeight' in plan && !Number.isFinite(entry.actual.weight)))) {
-    return result('insufficient', 'Для оценки не хватает фактических значений, RIR или оценки техники.')
-  }
-  if (required.some(({ entry, target }) => (entry?.actual?.rir ?? Infinity) < (target.rir ?? 0))) {
-    return result('warning', 'В обязательном подходе фактический RIR ниже планового.')
-  }
-
-  if (plan.kind === 'timed') {
-    const step = plan.durationStep
-    if (!step || !Number.isFinite(step) || step <= 0 || plan.durationSeconds < policy.minSeconds || plan.durationSeconds > policy.maxSeconds) {
-      return result('insufficient', 'Некорректный шаг или границы длительности.')
-    }
-    if (required.some(({ entry, target }) => (entry?.actual?.seconds ?? 0) < Math.max(plan.durationSeconds, target.seconds ?? 0))) {
-      return result('hold', 'Не все обязательные подходы достигли плановой длительности.')
-    }
-    const seconds = Math.min(policy.maxSeconds, plan.durationSeconds + step)
-    return seconds > plan.durationSeconds ? result('increase', 'Все обязательные подходы достигли цели по времени.', { seconds })
-      : result('hold', 'Достигнут максимум длительности.')
-  }
-
-  if ('baseWeight' in plan && required.some(({ entry, target }) => {
-    const weight = entry?.actual?.weight ?? NaN
-    return plan.kind === 'assisted'
-      ? weight > Math.min(plan.baseWeight, target.weight ?? plan.baseWeight) + 1e-8
-      : weight + 1e-8 < Math.max(plan.baseWeight, target.weight ?? plan.baseWeight)
-  })) return result('insufficient', 'Фактическая нагрузка обязательных подходов ниже сопоставимого базового плана.')
-
-  const upper = required.every(({ entry }) => (entry?.actual?.reps ?? 0) >= plan.maxReps)
-  const linearMet = required.every(({ entry, target }) => (entry?.actual?.reps ?? 0) >= (target.goalReps ?? target.minReps ?? plan.minReps))
-  const canIncrease = plan.progression === 'linear' ? linearMet : upper
-  if ('baseWeight' in plan && canIncrease) {
-    if (!Number.isFinite(plan.weightStep) || plan.weightStep <= 0 || !Number.isFinite(plan.baseWeight) ||
-      plan.baseWeight < 0 || plan.baseWeight > 2000) return result('insufficient', 'Некорректный вес или шаг изменения.')
-    const raw = plan.baseWeight + (plan.kind === 'assisted' ? -plan.weightStep : plan.weightStep)
-    const weight = Math.min(2000, Math.max(0, Math.round(raw * 1e9) / 1e9))
-    if (weight === plan.baseWeight) return result('hold', 'Достигнута граница рабочего веса или противовеса.')
-    return result('increase', plan.progression === 'double'
-      ? 'Все обязательные подходы достигли верхней границы.' : 'Все обязательные подходы достигли плановых целей.',
-    { ...current, weight, reps: Array.from({ length: plan.workSets }, () => plan.minReps) })
-  }
-  if (plan.progression === 'linear' && 'baseWeight' in plan) return result('hold', 'План повторений выполнен не во всех обязательных подходах.')
-
-  const reps = (current.reps ?? []).map((goal, index) => {
-    const actual = required[index]?.entry?.actual?.reps ?? 0
-    if (actual < goal) return goal
-    return Math.min(plan.maxReps, Math.max(goal, actual + (actual < plan.maxReps ? 1 : 0)))
-  })
-  if (reps.some((goal, index) => goal !== current.reps?.[index])) {
-    return result('reps', 'Сохраняем нагрузку и предлагаем посильную цель повторений по каждому подходу.', { ...current, reps })
-  }
-  return result('hold', upper ? 'Достигнута верхняя граница повторений.' : 'Сохраняем текущую цель до следующего сопоставимого результата.')
 }

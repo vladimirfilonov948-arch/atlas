@@ -205,7 +205,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     change((latest) => updateExercise(latest, current.id, (entry) => {
       const source = entry.sets.find((row) => row.id === set.id)
       if (!source || source.status !== 'pending') return entry
-      const next = weight !== undefined && source.kind === 'work' && !source.draft.onlyThisSet
+      const single = source.draft.onlyThisSet ?? !!entry.adjusted.workGoals
+      const next = weight !== undefined && source.kind === 'work' && !single
         ? withWorkingWeight(entry, weight) : entry
       return { ...next, sets: next.sets.map((row) => row.id === set.id ? { ...row, draft: { ...row.draft, weight: raw } } : row) }
     }))
@@ -380,7 +381,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       setInspect(undefined)
       setCorrection(undefined)
       setCounts(false)
-      setWeightEditor({id:set.id,raw:setWeight ?? '',single:!!set.draft.onlyThisSet})
+      setWeightEditor({ id: set.id, raw: setWeight ?? '', single: set.draft.onlyThisSet ?? !!current.adjusted.workGoals })
     })
     const weightField = weighted && editor && <form className="weight-editor" onSubmit={event=>{
       event.preventDefault()

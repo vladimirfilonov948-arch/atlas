@@ -2,9 +2,10 @@ import { comparableKey, exerciseHistory, personalRecords } from './analytics'
 import type { ExerciseResult } from './analytics'
 import { comparablePerformance, forecastProgression } from './guidedProgression'
 import { workoutDate } from './sessions'
+import type { ProgressionLoad } from './progression'
 import type { SessionExercise, WorkoutSession } from './sessions'
 import type { PlannedWorkout } from './schedule'
-import type { Exercise } from './workouts'
+import type { Exercise, Prescription } from './workouts'
 
 export type CycleMembership = { id?: string; conflict?: boolean }
 
@@ -79,6 +80,18 @@ export function passportValue(fact: ExerciseResult, metric: PassportMetric) {
   if (metric === 'time') return fact.exercise.base.kind === 'timed' ? fact.seconds : undefined
   if (metric === 'volume') return fact.sets.every(set => set.weight !== undefined && set.reps !== undefined) ? fact.volume : undefined
   return fact.exercise.base.kind !== 'timed' && fact.sets.every(set => set.reps !== undefined) ? fact.reps : undefined
+}
+
+export function passportGoalValue(goal: ProgressionLoad, plan: Prescription, metric: PassportMetric) {
+  if (metric === 'weight') {
+    const weights = goal.workGoals?.flatMap(row => row.weight === undefined ? [] : [row.weight])
+    return weights?.length ? (plan.kind === 'assisted' ? Math.min(...weights) : Math.max(...weights)) : goal.weight
+  }
+  if (metric === 'time') {
+    const times = goal.workGoals?.flatMap(row => row.seconds === undefined ? [] : [row.seconds])
+    return times?.length ? Math.max(...times) : goal.seconds
+  }
+  if (metric === 'reps' && goal.reps?.length) return goal.reps.reduce((sum, reps) => sum + reps, 0)
 }
 
 export function passportComparison(current: PassportRow, previous: PassportRow) {

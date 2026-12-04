@@ -6,8 +6,10 @@ import type { ProgressionOrigin, ProgressionState } from './progression'
 import { todayDate } from './dates'
 import { weekOnDate, weekTypes } from './training'
 import type { LoadFactors, TrainingCycle, WeekType } from './training'
-import { parsePrescription } from './workouts'
-import type { Exercise, Prescription, WorkoutTemplate } from './workouts'
+import { parsePrescription, withWorkSetCount } from './workouts'
+import type { Exercise, Prescription, WorkGoal, WorkoutTemplate } from './workouts'
+import { goalFromTarget } from './workProgression'
+import { number } from './validation'
 
 export const maxSessionSets = 120
 
@@ -149,24 +151,28 @@ export function adjustPrescription(input: Prescription, week?: SessionWeek): Pre
   if (!week) return base
   const { weightFactor, setFactor, rir } = week.factors
   const workSets = Math.min(50, Math.max(1, Math.round(base.workSets * setFactor)))
-  if (base.kind === 'timed') return { ...base, workSets }
-  if (base.kind === 'bodyweight') return { ...base, workSets, rir }
+  const adjusted = withWorkSetCount(base, workSets)
+  if (!('baseWeight' in adjusted)) return adjusted.kind === 'timed' ? adjusted : { ...adjusted, rir }
   // A larger counterweight reduces effort, so the scaling is inverse.
-  const weight = base.kind === 'assisted' ? base.baseWeight / weightFactor : base.baseWeight * weightFactor
-  return { ...base, workSets, rir, baseWeight: Math.min(2000, Math.round(weight * 1000) / 1000) }
+  const scaleWeight = (weight: number) => Math.min(2000, Math.round(
+    (adjusted.kind === 'assisted' ? weight / weightFactor : weight * weightFactor) * 1000) / 1000)
+  return { ...adjusted, rir, baseWeight: scaleWeight(adjusted.baseWeight), ...(adjusted.workGoals ? {
+    workGoals: adjusted.workGoals.map(goal => goal.weight === undefined ? goal : { ...goal, weight: scaleWeight(goal.weight) }),
+  } : {}) }
 }
 
-function targetFor(plan: Prescription, kind: SetKind): SetTarget {
-  if (plan.kind === 'timed') return { seconds: kind === 'warmup' ? plan.warmupSetSeconds ?? plan.durationSeconds : plan.durationSeconds }
+function targetFor(plan: Prescription, kind: SetKind, goal?: WorkGoal): SetTarget {
+  if (plan.kind === 'timed') return { seconds: kind === 'warmup' ? plan.warmupSetSeconds ?? plan.durationSeconds : goal?.seconds ?? plan.durationSeconds }
   if (kind === 'warmup' && plan.warmupSetSeconds !== undefined) return { seconds: plan.warmupSetSeconds }
   return {
-    ...('baseWeight' in plan && kind === 'work' ? { weight: plan.baseWeight } : {}),
+    ...('baseWeight' in plan && kind === 'work' ? { weight: goal?.weight ?? plan.baseWeight } : {}),
     minReps: plan.minReps, maxReps: plan.maxReps, ...(kind === 'work' ? { rir: plan.rir } : {}),
+    ...(kind === 'work' && goal?.reps !== undefined ? { goalReps: goal.reps } : {}),
   }
 }
 
-export function newSet(plan: Prescription, kind: SetKind, id: string): SessionSet {
-  return { id, kind, status: 'pending', target: targetFor(plan, kind), draft: { ...emptySetDraft } }
+export function newSet(plan: Prescription, kind: SetKind, id: string, workIndex?: number): SessionSet {
+  return { id, kind, status: 'pending', target: targetFor(plan, kind, workIndex === undefined ? undefined : plan.workGoals?.[workIndex]), draft: { ...emptySetDraft } }
 }
 
 export function snapshotExercise(
@@ -185,15 +191,17 @@ export function snapshotExercise(
         const set = newSet(adjusted, 'warmup', nextId())
         const goal = adjusted.warmupGoals?.[index]
         if (!goal || set.target.seconds !== undefined) return set
-        const weight = 'baseWeight' in adjusted && goal.weight !== undefined && goal.weight < adjusted.baseWeight
+        const workingMinimum = 'baseWeight' in adjusted ? Math.min(adjusted.baseWeight,
+          ...(adjusted.workGoals?.flatMap(row => row.weight === undefined ? [] : [row.weight]) ?? [])) : undefined
+        const weight = workingMinimum !== undefined && goal.weight !== undefined && goal.weight < workingMinimum
           ? goal.weight : undefined
         return { ...set, target: { minReps: goal.reps, maxReps: goal.reps, goalReps: goal.reps,
           ...(weight === undefined ? {} : { weight }) } }
       }),
       ...Array.from({ length: adjusted.workSets }, (_, index) => {
-        const set = newSet(adjusted, 'work', nextId())
+        const set = newSet(adjusted, 'work', nextId(), index)
         const goalReps = reps?.[index]
-        return goalReps === undefined ? set : { ...set, target: { ...set.target, goalReps } }
+        return goalReps === undefined || adjusted.workGoals ? set : { ...set, target: { ...set.target, goalReps } }
       }),
     ],
   }
@@ -245,7 +253,7 @@ export function clearSetResult(set: SessionSet, status: 'pending' | 'skipped', n
 export function changeExercisePlan(
   exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string,
 ): SessionExercise {
-  const adjusted = parsePrescription({ ...plan, workSets: Math.max(1, count) })
+  let adjusted = parsePrescription(withWorkSetCount(plan, Math.max(1, count)))
   const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
   if (count < workDone) throw new Error('Количество рабочих подходов меньше числа уже отмеченных подходов.')
   const warmupCount = exercise.sets.filter((set) => set.kind === 'warmup').length
@@ -262,19 +270,35 @@ export function changeExercisePlan(
   const range = exercise.adjusted
   const sameRange = adjusted.kind !== 'timed' && range.kind !== 'timed' &&
     adjusted.minReps === range.minReps && adjusted.maxReps === range.maxReps
-  const updatedTarget = (savedGoal?: number) => {
-    const target = targetFor(adjusted, 'work')
-    if (adjusted.kind === 'timed') return target
+  const weight = 'baseWeight' in plan && 'baseWeight' in range && plan.baseWeight !== (exercise.workingWeight ?? range.baseWeight)
+    ? number(plan.baseWeight, 'Плановый вес', 0, 2000) : undefined
+  const seconds = plan.kind === 'timed' && range.kind === 'timed' && plan.durationSeconds !== range.durationSeconds
+    ? number(plan.durationSeconds, 'Длительность подхода', 1, 3600, true) : undefined
+  const updatedTarget = (index: number, saved?: SetTarget) => {
+    const target = targetFor(adjusted, 'work', adjusted.workGoals?.[index])
+    if (adjusted.kind === 'timed') return { seconds: seconds ?? saved?.seconds ?? target.seconds! }
+    if (weight !== undefined) target.weight = weight
+    else if (adjusted.workGoals && saved?.weight !== undefined) target.weight = saved.weight
+    const savedGoal = saved?.goalReps
     if (savedGoal === undefined || (!sameRange && (savedGoal < adjusted.minReps || savedGoal > adjusted.maxReps))) return target
     return { ...target, goalReps: savedGoal, minReps: Math.min(adjusted.minReps, savedGoal), maxReps: Math.max(adjusted.maxReps, savedGoal) }
   }
+  let workIndex = 0
   const sets = exercise.sets.filter((set) => set.kind === 'warmup' || set.status !== 'pending' || keep.has(set.id))
-    .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: updatedTarget(set.target.goalReps) } : set)
+    .map((set) => {
+      if (set.kind !== 'work') return set
+      const index = workIndex++
+      return set.status === 'pending' ? { ...set, target: updatedTarget(index, set.target) } : set
+    })
   for (let index = pending.length; index < remaining; index += 1) {
-    sets.push({ ...newSet(adjusted, 'work', nextId()), target: updatedTarget() })
+    sets.push({ ...newSet(adjusted, 'work', nextId()), target: updatedTarget(workIndex++) })
+  }
+  if (adjusted.workGoals && count > 0) {
+    const workGoals = sets.filter(set => set.kind === 'work').map(set => goalFromTarget(adjusted, set.target))
+    adjusted = parsePrescription({ ...adjusted, workGoals })
   }
   return { ...exercise, adjusted, sets,
-    ...('baseWeight' in adjusted && exercise.workingWeight !== undefined ? { workingWeight: adjusted.baseWeight } : {}) }
+    ...(weight !== undefined ? { workingWeight: weight } : {}) }
 }
 
 export function removeExercise(session: WorkoutSession, id: string): WorkoutSession {
