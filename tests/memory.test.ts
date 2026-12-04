@@ -61,8 +61,8 @@ describe('MEMORY', () => {
       const [entry] = await repo.getProgression(completed)
       await repo.decideProgression([{ id: entry!.record!.id, action: 'accept' }])
       const [younger, fresh, old] = await repo.getExerciseMemory([{ ...request(), date: shift(-1) }, request(), { ...request(), date: shift(1) }])
-      expect(younger!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22 }, reps: [8, 8] }])
-      expect(fresh!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22 }, reps: [8, 8] }])
+      expect(younger!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22, workGoals: [{ weight: 22, reps: 8 }, { weight: 22, reps: 8 }] } }])
+      expect(fresh!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22, workGoals: [{ weight: 22, reps: 8 }, { weight: 22, reps: 8 }] } }])
       expect(old!.view.candidates).toMatchObject([{ mode: 'adapt' }])
       expect(old!.view.history).toEqual(fresh!.view.history)
       const impossible = { ...request(), prescription: { ...prescription, kind: 'assisted' as const } }
@@ -105,7 +105,7 @@ describe('MEMORY', () => {
       expect(current.items[0]?.presetFields).toEqual(['restSeconds'])
       const edited = await repo.saveTemplate({ ...current, items: current.items.map(item => ({ ...item, role: 'accessory' })) }, current.id, current)
       expect(edited.items[0]?.prescription).toEqual(current.items[0]?.prescription)
-      expect((await db.progressionStates.toArray())[0]?.reps).toEqual([8, 8])
+      expect(edited.items[0]?.prescription.workGoals?.map(goal => goal.reps)).toEqual([8, 8])
       expect((await repo.getSession(completed.id))?.exercises[0]?.role).toBe('main')
       await expect(repo.saveTemplate(edited, edited.id, edited, [selected])).rejects.toThrow('Позиция MEMORY изменилась')
     } finally { await db.delete() }

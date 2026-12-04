@@ -5,15 +5,15 @@ import type { FormEvent } from 'react'
 import { methods, methodNames, readTempo } from '../../domain/trainingMethods'
 import type { Method } from '../../domain/trainingMethods'
 import { useId, useRef, useState } from 'react'
-import { loadKinds, parsePrescription, progressionModes, weightBases, weightUnits } from '../../domain/workouts'
-import type { LoadKind, Prescription } from '../../domain/workouts'
+import { defaultWorkGoal, loadKinds, parsePrescription, parseWorkGoals, progressionModes, weightBases, weightUnits } from '../../domain/workouts'
+import type { LoadKind, Prescription, WorkGoal } from '../../domain/workouts'
 import { Choices, Field, formNumber, formText } from '../formFields'
 
 export function readPrescription(data: FormData, blankWeight = false) {
   const warmupSets = formNumber(data, 'warmupSets')
   const previousWarmup = formText(data, 'warmupGoals')
   const warmupGoals = previousWarmup ? JSON.parse(previousWarmup) as unknown[] : undefined
-  return parsePrescription({
+  const plan = parsePrescription({
     method:data.get('method') || undefined, tempo:data.get('tempo') || undefined,
     kind: formText(data, 'kind'), progression: formText(data, 'progression'),
     workSets: formNumber(data, 'workSets'), warmupSets,
@@ -25,6 +25,31 @@ export function readPrescription(data: FormData, blankWeight = false) {
     rir: formNumber(data, 'rir'), unit: formText(data, 'unit'), weightBasis: formText(data, 'weightBasis'),
     baseWeight: blankWeight && !formText(data, 'baseWeight') ? 0 : formNumber(data, 'baseWeight'), weightStep: formNumber(data, 'weightStep'),
   })
+  const previous = formText(data, 'previousWorkGoals')
+  const original = previous ? parseWorkGoals(JSON.parse(previous)) : []
+  function values(name: string, key: 'reps' | 'weight' | 'seconds') {
+    const raw = formText(data, name).trim()
+    if (!raw || raw === original.map(goal => goal[key]).join('/')) return undefined
+    const tokens = raw.split(/[\s/]+/)
+    if (tokens.length !== 1 && tokens.length !== plan.workSets ||
+      tokens.some(token => !/^\d+(?:[.,]\d+)?$/.test(token))) {
+      throw new Error('В целях подходов укажите одно число или отдельное значение для каждого подхода.')
+    }
+    return tokens.map(token => Number(token.replace(',', '.')))
+  }
+  const reps = values('workGoalReps', 'reps')
+  const weights = values('workGoalWeights', 'weight')
+  const seconds = values('workGoalSeconds', 'seconds')
+  if (!original.length && !reps && !weights && !seconds) return plan
+  const fallback = defaultWorkGoal(plan)
+  const workGoals = Array.from({ length: plan.workSets }, (_, index): WorkGoal => {
+    const row = original[index]
+    if (plan.kind === 'timed') return { seconds: seconds?.[index] ?? seconds?.[0] ?? row?.seconds ?? fallback.seconds! }
+    const goal = reps?.[index] ?? reps?.[0] ?? Math.max(plan.minReps, Math.min(plan.maxReps, row?.reps ?? plan.minReps))
+    if (goal < plan.minReps || goal > plan.maxReps) throw new Error('Цели подходов должны быть в диапазоне повторений.')
+    return { reps: goal, ...('baseWeight' in plan ? { weight: weights?.[index] ?? weights?.[0] ?? row?.weight ?? plan.baseWeight } : {}) }
+  })
+  return parsePrescription({ ...plan, workGoals })
 }
 
 function NumberField({ name, label, min, max, value, step = 1, required = true, readOnly = false }: {
@@ -79,6 +104,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
   const effectiveBasis = assisted ? 'total' : basis
   const unchanged = weight?.unit === unit && weight.weightBasis === effectiveBasis
   const context = `${kind}:${unit}:${effectiveBasis}`
+  const individual = value?.kind === kind && (!weighted || unchanged) ? value.workGoals : undefined
   function markManual(event: FormEvent) {
     if (!builder || !(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return
     const name = event.target.name
@@ -187,6 +213,20 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
         <NumberField name="maxReps" label="Максимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
       </>}
     </div>
+    {!weightUnset && <details className="prescription-advanced" key={context}>
+      <summary>Цели отдельных подходов</summary>
+      <div className="prescription-options">
+        {individual && <input type="hidden" name="previousWorkGoals" value={JSON.stringify(individual)} />}
+        {weighted && <Field label={assisted ? 'Противовес по подходам' : 'Вес по подходам'}>
+          <input name="workGoalWeights" inputMode="text" defaultValue={individual?.map(goal => goal.weight).join('/')} placeholder="Через косую черту" />
+        </Field>}
+        {timed ? <Field label="Секунды по подходам">
+          <input name="workGoalSeconds" inputMode="text" defaultValue={individual?.map(goal => goal.seconds).join('/')} placeholder="Через косую черту" />
+        </Field> : !repsReadOnly && <Field label="Повторения по подходам">
+          <input name="workGoalReps" inputMode="text" defaultValue={individual?.map(goal => goal.reps).join('/')} placeholder="Через косую черту" />
+        </Field>}
+      </div>
+    </details>}
     {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
       <summary>Расширенные настройки</summary>
       <div className="prescription-options">{advanced}</div>

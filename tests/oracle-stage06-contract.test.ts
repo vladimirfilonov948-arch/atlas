@@ -41,7 +41,7 @@ it('O01 · сохраняет объём и различает планы', () =
   const exercise = completed.exercises[0]!
   const forecast = forecastProgression(completed, exercise)
   expect(exerciseVolume(exercise)).toBe(2100)
-  expect(forecast.recommendation.proposed).toMatchObject({ weight: 50, workSets: 3, reps: [10, 10, 10] })
+  expect(forecast.recommendation.proposed).toMatchObject({ weight: 50, workSets: 3, reps: [13, 15, 15] })
   expect(forecast.analysis.comparisons).toMatchObject({
     fullOriginalPlan: { actual: 42, reference: 20, percent: 110, actualSets: 3, referenceSets: 2 },
     fullCurrentPlan: { actual: 42, reference: 30, percent: 40, actualSets: 3, referenceSets: 3 },
@@ -49,25 +49,24 @@ it('O01 · сохраняет объём и различает планы', () =
   expect(forecast.canAutoApply).toBe(false)
 })
 
-it('O02 · выбирает 30 кг из трёх сопоставимых подходов, сохраняя исходную матрицу', () => {
+it('O02 · сохраняет каждую ступень рабочей пирамиды', () => {
   const session = sample({ ...baseline, baseWeight: 25, workSets: 4 })
   const exercise = session.exercises[0]!
   exercise.sets.forEach((set, i) => { set.target = { ...set.target, goalReps: [11, 11, 10, 10][i]! } })
   const completed = facts(session, [12, 12, 12, 10], [20, 30, 30, 30])
   const result = forecastProgression(completed, completed.exercises[0]!)
-  expect(result.recommendation.proposed).toMatchObject({ weight: 30, reps: [10, 10, 10, 10] })
-  expect(result.mixedCalculation).toEqual({ tonnage: 1260, reps: 46, average: 1260 / 46 })
-  expect(result.analysis.load).toMatchObject({ pattern: 'stable-block', supportedSets: 3, requiredSets: 4 })
+  expect(result.recommendation.proposed).toMatchObject({ workGoals: [{ weight: 20, reps: 13 }, { weight: 30, reps: 13 }, { weight: 30, reps: 13 }, { weight: 30, reps: 11 }] })
+  expect(result.analysis).toMatchObject({ volume: 1260, mixedWeights: true })
   expect(result.analysis.comparisons.fullCurrentPlan?.percent).toBeCloseTo(100 * 4 / 42)
   expect(result.analysis.work.map(set => set.actual?.weight)).toEqual([20, 30, 30, 30])
   expect(result.canAutoApply).toBe(false)
 })
 
-it('O03 · одиночный тяжёлый подход не меняет базу, однородный блок даёт шаг', () => {
+it('O03 · достигнутый потолок даёт один шаг от веса каждой строки', () => {
   const plan = { ...baseline, baseWeight: 90, minReps: 8, maxReps: 10 }
   const mixed = facts(sample(plan), [10, 10, 10], [90, 90, 95], quality)
   const uniform = facts(sample(plan), [10, 10, 10], [90, 90, 90], quality)
-  expect(forecastProgression(mixed, mixed.exercises[0]!).recommendation).toMatchObject({ kind: 'hold', proposed: { weight: 90 } })
+  expect(forecastProgression(mixed, mixed.exercises[0]!).recommendation).toMatchObject({ kind: 'increase', proposed: { workGoals: [{ weight: 92.5, reps: 8 }, { weight: 92.5, reps: 8 }, { weight: 97.5, reps: 8 }] } })
   expect(forecastProgression(uniform, uniform.exercises[0]!).recommendation).toMatchObject({ kind: 'increase', proposed: { weight: 92.5, reps: [8, 8, 8] } })
 })
 
@@ -89,20 +88,20 @@ it('цель повторений при отсутствии оценок ос�
   expect(result.canAutoApply).toBe(false)
 })
 
-it('O02/O03 · различает заданную пирамиду, неоднозначные блоки и стабильный блок противовеса', () => {
+it('O02/O03 · сохраняет неоднородные веса и противовес по строкам', () => {
   const pyramid = sample({ ...baseline, workSets: 4 })
   pyramid.exercises[0]!.origin!.required.forEach((row, i) => { row.target = { ...row.target, weight: [20, 30, 30, 30][i]! } })
   const finished = facts(pyramid, [12, 12, 12, 10], [20, 30, 30, 30], quality)
   expect(forecastProgression(finished, finished.exercises[0]!)).toMatchObject({
-    analysis: { load: { pattern: 'planned-matrix' } }, recommendation: { kind: 'hold', proposed: { weight: 30 } }, canAutoApply: false,
+    analysis: { mixedWeights: true }, recommendation: { kind: 'reps', proposed: { workGoals: [{ weight: 20, reps: 13 }, { weight: 30, reps: 13 }, { weight: 30, reps: 13 }, { weight: 30, reps: 11 }] } }, canAutoApply: false,
   })
   const ambiguous = facts(sample({ ...baseline, workSets: 4 }), [12, 12, 12, 12], [20, 20, 30, 30], quality)
   expect(forecastProgression(ambiguous, ambiguous.exercises[0]!)).toMatchObject({
-    analysis: { load: { pattern: 'unresolved' } }, recommendation: { kind: 'hold' },
+    analysis: { mixedWeights: true }, recommendation: { kind: 'reps', proposed: { reps: [13, 13, 13, 13] } },
   })
   const assisted = facts(sample({ ...baseline, kind: 'assisted', workSets: 4 }), [12, 12, 12, 12], [40, 25, 25, 25], quality)
   expect(forecastProgression(assisted, assisted.exercises[0]!)).toMatchObject({
-    analysis: { load: { pattern: 'stable-block', supportedSets: 3 } }, recommendation: { proposed: { weight: 25 } }, canAutoApply: false,
+    analysis: { mixedWeights: true }, recommendation: { proposed: { workGoals: [{ weight: 40, reps: 13 }, { weight: 25, reps: 13 }, { weight: 25, reps: 13 }, { weight: 25, reps: 13 }] } }, canAutoApply: false,
   })
 })
 
@@ -150,15 +149,15 @@ it('O01/O05 · подтверждает новый вес с объёмом од
     expect(updated).toMatchObject({ workSets: 3, baseWeight: 50 })
     const request = { key: 'oracle-new-volume', exerciseId: exercise.id, prescription: updated }
     expect((await repo.getExerciseMemory([request]))[0]?.view.candidates[0]).toMatchObject({
-      id: 'goal:' + record.id, mode: 'continue', reps: [10, 10, 10],
+      id: 'goal:' + record.id, mode: 'continue', plan: { workGoals: [{ reps: 13 }, { reps: 15 }, { reps: 15 }] },
     })
     const next = await repo.startSession(program.id, at + 86400_000, true)
-    expect(next.exercises[0]?.sets.map(set => [set.target.weight, set.target.goalReps])).toEqual([[50, 10], [50, 10], [50, 10]])
+    expect(next.exercises[0]?.sets.map(set => [set.target.weight, set.target.goalReps])).toEqual([[50, 13], [50, 15], [50, 15]])
     finished.exercises[0]!.sets[1]!.actual!.weight = 45
     const edited = await repo.saveSession(finished, finished.revision)
     expect(exerciseVolume(edited.exercises[0]!)).toBe(2025)
     expect((await db.progressionRecords.get(record.id))?.needsReview).toBe(true)
-    expect((await repo.getExerciseMemory([request]))[0]?.view.candidates).toHaveLength(0)
+    expect((await repo.getExerciseMemory([request]))[0]?.view.candidates[0]).toMatchObject({ mode: 'adapt', sourceLoad: { workGoals: [{ weight: 50 }, { weight: 45 }, { weight: 50 }] } })
     await expect(repo.decideProgression([decision])).rejects.toThrow()
   } finally { await db.delete() }
 })
@@ -185,7 +184,7 @@ it('O05 · правка секунд инвалидирует кандидат, 
     done.exercises[0]!.sets[2]!.actual!.seconds = 29
     await repo.saveSession(done, done.revision)
     await repo.reviewProgression(row.id)
-    expect(await db.progressionRecords.get(row.id)).toMatchObject({ status: 'pending', recommendation: { kind: 'hold', proposed: { seconds: 30 } } })
+    expect(await db.progressionRecords.get(row.id)).toMatchObject({ status: 'pending', recommendation: { kind: 'increase', proposed: { workGoals: [{ seconds: 34 }, { seconds: 34 }, { seconds: 29 }] } } })
   } finally { await db.delete() }
 })
 
@@ -201,7 +200,7 @@ it('O05 · правка веса, пропуск и черновик сохра�
       { actual: { weight: 40, reps: 10 } }, { status: 'skipped', actual: undefined },
     ] })
   expect(result.performance.total).toBe(28)
-  expect(result.recommendation.kind).toBe('insufficient')
+  expect(result.recommendation.proposed.workGoals?.[3]).toEqual({ weight: 40, reps: 10 })
   expect(result.canAutoApply).toBe(false)
 })
 
@@ -218,9 +217,9 @@ it.each(lowRepCases)('один подтверждённый повтор · $kin
   const result = forecastProgression(done, exercise)
   expect(result.performance).toMatchObject({ actual: 1, total: 1, completed: 1 })
   expect(result.recommendation).toMatchObject({
-    kind: progression === 'manual' ? 'manual' : 'hold', proposed: { reps: [10] },
+    kind: progression === 'manual' ? 'manual' : kind === 'bodyweight' ? 'hold' : 'reps', proposed: { reps: [10] },
   })
-  expect(result.recommendation.proposed.weight).toBe(kind === 'bodyweight' ? undefined : baseWeight)
+  expect(result.recommendation.proposed.weight).toBe(kind === 'bodyweight' ? undefined : progression === 'manual' ? baseWeight : baseWeight + (kind === 'assisted' ? weightStep : -weightStep))
   expect(result.canAutoApply).toBe(false)
 })
 
@@ -232,12 +231,12 @@ it.each(['timed', 'manual'] as const)('одна подтверждённая с�
   const result = forecastProgression(done, exercise)
   expect(result.performance).toMatchObject({ actual: 1, total: 1, completed: 1 })
   expect(result.recommendation).toMatchObject({
-    kind: progression === 'manual' ? 'manual' : 'hold', proposed: { seconds: 30 },
+    kind: progression === 'manual' ? 'manual' : 'reps', proposed: { seconds: 1 },
   })
   expect(result.canAutoApply).toBe(false)
 })
 
-it('единичный повтор на более тяжёлом весе остаётся фактом и не подменяет следующую базу', async () => {
+it('единичный повтор в истории и подтверждение конкретной облегчённой цели', async () => {
   const db = new AtlasDatabase('oracle-stage06-single-rep')
   const repo = new AtlasRepository(db)
   const plan = { ...baseline, workSets: 1 }
@@ -252,10 +251,11 @@ it('единичный повтор на более тяжёлом весе ос
     const done = await repo.saveSession(facts(active, [1], [50]), active.revision)
     const [entry] = await repo.getProgression(done)
     expect(entry?.analysis?.work[0]?.actual).toMatchObject({ reps: 1, weight: 50 })
-    expect(entry?.recommendation).toMatchObject({ kind: 'hold', proposed: { weight: 30, reps: [10] } })
+    expect(entry?.recommendation).toMatchObject({ kind: 'reps', proposed: { weight: 47.5, reps: [10] } })
+    await repo.decideProgression([{ id: entry!.record!.id, action: 'accept' }])
     const next = await repo.startSession(program.id, at + 86400_000, true)
-    expect(next.exercises[0]?.sets[0]?.target).toMatchObject({ weight: 30, minReps: 10 })
-    expect(await db.progressionHistory.count()).toBe(0)
+    expect(next.exercises[0]?.sets[0]?.target).toMatchObject({ weight: 47.5, goalReps: 10 })
+    expect(await db.progressionHistory.count()).toBe(1)
   } finally { await db.delete() }
 })
 

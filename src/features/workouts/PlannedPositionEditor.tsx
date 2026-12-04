@@ -6,6 +6,7 @@ import type { MemoryChoice } from '../../domain/memory'
 import { MemoryPanel } from '../memory/MemoryPanel'
 import type { MemoryPosition } from '../memory/MemoryPanel'
 import type { CatalogExercise } from '../../domain/exerciseCatalog'
+import { parsePrescription } from '../../domain/workouts'
 import type { Prescription } from '../../domain/workouts'
 import { Field, errorMessage, formText } from '../formFields'
 import { readRepGoals } from '../progression/LoadFields'
@@ -51,11 +52,13 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
         if (reps.length !== plan.workSets || reps.some(value => value < plan.minReps || value > plan.maxReps)) {
           throw new Error('Укажите цель в пределах диапазона для каждого рабочего подхода.')
         }
-        return { plan, reps }
+        return plan.workGoals
+          ? { plan: parsePrescription({ ...plan, workGoals: plan.workGoals.map((goal, index) => ({ ...goal, reps: reps[index] })) }) }
+          : { plan, reps }
       })
     }}>
       <PrescriptionFields compact fixed repsReadOnly={!repGoals} {...(value ? { value } : source ? { source } : {})} />
-      {repGoals && (value?.kind ?? source?.kind) !== 'timed' && <Field label="Цели повторений по подходам">
+      {repGoals && !value?.workGoals && (value?.kind ?? source?.kind) !== 'timed' && <Field label="Цели повторений по подходам">
         <input name="plannedReps" inputMode="text" maxLength={250} defaultValue={repGoals.initial?.join('/')} />
       </Field>}
       {error && <p className="storage-error" role="alert">{error}</p>}

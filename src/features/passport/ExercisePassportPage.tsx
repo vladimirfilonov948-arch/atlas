@@ -5,7 +5,7 @@ import { atlasRepository } from '../../data/repository'
 import { recordLabels, strengthForecast } from '../../domain/analytics'
 import { formatDay, todayDate } from '../../domain/dates'
 import { catalogById, equipmentNames } from '../../domain/exerciseCatalog'
-import { passportComparison, passportContext, passportMetrics, passportValue, performedExercises, passportForecast, passportRecords } from '../../domain/exercisePassport'
+import { passportComparison, passportContext, passportGoalValue, passportMetrics, passportValue, performedExercises, passportForecast, passportRecords } from '../../domain/exercisePassport'
 import type { PassportMetric, PassportRow } from '../../domain/exercisePassport'
 import { forecastProgression, plannedExerciseGoal } from '../../domain/guidedProgression'
 import { cycleWeeks, weekTypes } from '../../domain/training'
@@ -128,9 +128,8 @@ export function ExercisePassportPage() {
   const otherDecisions = memory?.decisions.filter(({ id }) => !recordedIds.has(id)) ?? []
   const goalPoints = confirmed.flatMap(goal => {
     if (!sources.has(JSON.stringify([goal.sessionId, goal.sessionExerciseId]))) return []
-    const value = metric === 'weight' ? goal.load.weight : metric === 'time' ? goal.load.seconds :
-      metric === 'reps' && goal.load.reps?.length ? goal.load.reps.reduce((sum, reps) => sum + reps, 0) : undefined
-    return value === undefined ? [] : [{ date: goal.date, value, breakBefore: true }]
+    const value = passportGoalValue(goal.load, goal.plan, metric)
+    return value === undefined ? [] : [{ date: goal.date, value, note: loadLabel(goal.load, goal.plan), breakBefore: true }]
   })
   const future = seriesLast && passportForecast(seriesLast)
   const orientation = data && metric === 'weight' ? strengthForecast(seriesRows.map(row => row.fact!), data.planned, cycles, today) : undefined

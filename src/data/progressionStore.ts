@@ -3,7 +3,7 @@ import { memoryEvidence } from '../domain/memory'
 import { workoutDate } from '../domain/sessions'
 import { comparablePerformance, forecastProgression, oracleDecisionToken, oracleModelVersion } from '../domain/guidedProgression'
 import {
-  applyLoad, baseLoad, defaultPolicy, parsePolicy,
+  applyLoad, baseLoad, defaultPolicy, loadFromWorkGoals, parsePolicy,
   progressionBasis, progressionEvidence, progressionKey,
 } from '../domain/progression'
 import type {
@@ -68,13 +68,13 @@ export class ProgressionStore {
 
   private async addHistory(
     template: WorkoutTemplate, item: WorkoutItem, before: ProgressionLoad, after: ProgressionLoad,
-    reason: string, source: ProgressionChange['source'], sessionId?: string,
+    reason: string, source: ProgressionChange['source'], sessionId?: string, memory?: ProgressionChange['memory'],
   ) {
     const exercise = await this.db.exercises.get(item.exerciseId)
     await this.db.progressionHistory.add({
       id: this.createId(), templateId: template.id, positionId: item.id, exerciseId: item.exerciseId,
       exerciseName: exercise?.name ?? 'Упражнение', templateName: template.name, at: Date.now(),
-      before, after, reason, source, ...(sessionId !== undefined ? { sessionId } : {}),
+      before, after, reason, source, ...(sessionId !== undefined ? { sessionId } : {}), ...(memory ? { memory } : {}),
     })
   }
 
@@ -88,13 +88,16 @@ export class ProgressionStore {
   }
 
   async recordExerciseTransfer(session: WorkoutSession, exercise: SessionExercise, template: WorkoutTemplate,
-    item: WorkoutItem, reps: number[] | undefined, scope: 'next' | 'program') {
+    item: WorkoutItem, reps: number[] | undefined, scope: 'next' | 'program', destinationId: string) {
     if (scope === 'program') await this.setState(template.id, item, defaultPolicy, reps)
     await this.addHistory(template, item, baseLoad(exercise.base), { ...baseLoad(item.prescription, reps),
       ...(item.prescription.workSets !== exercise.base.workSets ? { workSets: item.prescription.workSets } : {}),
       ...(item.prescription.warmupGoals ? { warmupGoals: item.prescription.warmupGoals } : {}) },
       scope === 'next' ? 'Цель перенесена в следующее занятие.' : 'Упражнение с целью добавлено в программу.',
-      'recommendation', session.id)
+      'recommendation', session.id, {
+        candidate: 'transfer:' + oracleModelVersion, sourceExerciseId: exercise.id,
+        evidence: memoryEvidence(session, exercise), scope: scope === 'next' ? 'plan' : 'template', destinationId,
+      })
   }
 
   async adoptMemory(templateId: string, item: WorkoutItem, reps?: number[]) {
@@ -139,7 +142,7 @@ export class ProgressionStore {
     for (const row of records) {
       const exercise = exercises.get(row.sourceExerciseId)
       if (workoutDate(before) === workoutDate(after) && exercise &&
-        progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals) === row.evidence) continue
+        progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals, row.modelVersion === oracleModelVersion) === row.evidence) continue
       await this.db.progressionRecords.update(row.id, {
         needsReview: true, ...(row.status === 'pending' ? { status: 'review' } : {}),
       })
@@ -190,7 +193,7 @@ export class ProgressionStore {
       const available = !row.sourceDeleted && this.matches(row, item, state) &&
         (row.status !== 'pending' || !forecast.recommendation.proposed.warmupGoals || !!item && sameWarmup(item.prescription, exercise.base))
       const fresh = row.status === 'pending' && available && !row.needsReview &&
-        progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals) === row.evidence
+        progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals, row.modelVersion === oracleModelVersion) === row.evidence
       const recommendation = fresh ? forecast.recommendation : row.recommendation
       return { exerciseId: exercise.id, recommendation, record: row, available, previous, analysis,
         decisionToken: fresh ? oracleDecisionToken(forecast) : undefined,
@@ -245,7 +248,7 @@ export class ProgressionStore {
       if (!session || session.endedAt !== row.sourceEndedAt || session.templateId !== row.templateId || !exercise ||
         exercise.exerciseId !== row.exerciseId || exercise.origin?.positionId !== row.positionId ||
         progressionBasis(exercise.base) !== row.basis || (includeWarmup && !sameWarmup(item.prescription, exercise.base)) ||
-        progressionEvidence(exercise, includeWarmup) !== row.evidence) {
+        progressionEvidence(exercise, includeWarmup, row.modelVersion === oracleModelVersion) !== row.evidence) {
         throw new AtlasDataError('Исходный результат изменился. Пересмотрите рекомендацию.')
       }
       const forecast = forecastProgression(session, exercise, includeWarmup || row.modelVersion !== oracleModelVersion)
@@ -263,7 +266,7 @@ export class ProgressionStore {
       if (decision.override && recommendation.kind === 'warning') {
         throw new AtlasDataError('Рекомендация заблокирована по результатам тренировки. Проверьте параметры позиции вручную.')
       }
-      if (!decision.override && recommendation.kind !== 'increase' && recommendation.kind !== 'reps') {
+      if (!decision.override && recommendation.kind !== 'increase' && recommendation.kind !== 'reps' && recommendation.kind !== 'manual') {
         throw new AtlasDataError('В этой рекомендации нет предложенного изменения.')
       }
       const policy = state?.policy ?? defaultPolicy
@@ -280,7 +283,7 @@ export class ProgressionStore {
       } catch (cause) {
         throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
       }
-      const updated = { ...item, ...protectTargetFields(item, !!applied.reps || applied.plan.workSets !== item.prescription.workSets), prescription: applied.plan }
+      const updated = { ...item, ...protectTargetFields(item, !!applied.reps || !!applied.plan.workGoals || applied.plan.workSets !== item.prescription.workSets), prescription: applied.plan }
       await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === item.id ? updated : entry) })
       const generation = await this.setState(template.id, updated, policy, applied.reps)
       const acceptedLoad = {
@@ -345,8 +348,12 @@ export class ProgressionStore {
       const memory = row.memory
       const exercise = memory && session?.exercises.find(item => item.id === memory.sourceExerciseId)
       const original = memory && records.find(item => 'goal:' + item.id === memory.candidate)
+      const localTransfer = row.source === 'recommendation' && memory?.candidate === 'transfer:' + oracleModelVersion
+      const transferredGoal = memory && entries.find(item => 'goal:' + item.id === memory.candidate &&
+        item.source === 'recommendation' && item.memory?.candidate === 'transfer:' + oracleModelVersion)
       const stale = memory && (!session || !exercise || memoryEvidence(session, exercise) !== memory.evidence ||
-        (!memory.candidate.startsWith('fact:') && (!original || original.status !== 'accepted' || original.needsReview || original.sourceDeleted)))
+        (!localTransfer && !transferredGoal && !memory.candidate.startsWith('fact:') &&
+          (!original || original.status !== 'accepted' || original.needsReview || original.sourceDeleted)))
       return { ...row, sourceDate: session?.startedAt,
         needsReview: !!stale || (!!row.sessionId && reviews.has(JSON.stringify([row.sessionId, row.templateId, row.positionId]))) }
     })
@@ -362,14 +369,17 @@ export class ProgressionStore {
     }
     const before = baseLoad(item.prescription, state?.reps)
     const nextPolicy = reset ? defaultPolicy : parsePolicy(policy)
-    const after = reset ? baseLoad(item.prescription) : load ?? before
+    const plan = item.prescription
+    const after = reset ? plan.kind !== 'timed' && plan.workGoals
+      ? loadFromWorkGoals(plan, plan.workGoals.map(row => row.seconds === undefined ? { ...row, reps: plan.minReps } : row))
+      : baseLoad(plan) : load ?? before
     let applied: ReturnType<typeof applyLoad>
     try {
       applied = applyLoad(item.prescription, after, nextPolicy)
     } catch (cause) {
       throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
     }
-    const updated = { ...item, ...protectTargetFields(item, !!applied.reps || applied.plan.workSets !== item.prescription.workSets), prescription: applied.plan }
+    const updated = { ...item, ...protectTargetFields(item, !!applied.reps || !!applied.plan.workGoals || applied.plan.workSets !== item.prescription.workSets), prescription: applied.plan }
     await this.db.templates.put({ ...template, items: template.items.map((entry) => entry.id === positionId ? updated : entry) })
     await this.setState(templateId, updated, nextPolicy, reset ? undefined : applied.reps)
     await this.markPosition(templateId, positionId)

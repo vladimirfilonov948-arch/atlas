@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { presetFieldNames, presetFields, programPreset, trainingRoles } from '../../domain/programPresets'
+import { presetFieldNames, presetFields, programPreset, protectTargetFields, trainingRoles } from '../../domain/programPresets'
 import type { PresetField, ProgramGoal, TrainingRole } from '../../domain/programPresets'
 import { progressionModes } from '../../domain/workouts'
 import type { LoadKind, PendingWeight, WorkoutItem } from '../../domain/workouts'
@@ -69,7 +69,8 @@ export function ProgramPresetPreview({ goal, rows, apply, edit }: {
     <summary>Предпросмотр пресетов</summary>
     <ul className="program-preset-rows">
       {rows.map(({ item, name, selectedMemory }) => {
-        const values = item.role && !selectedMemory ? programPreset(item.prescription, goal, item.role, item.presetFields ?? []) : {}
+        const { presetFields: eligible } = protectTargetFields(item, !!item.prescription.workGoals)
+        const values = item.role && !selectedMemory ? programPreset(item.prescription, goal, item.role, eligible ?? []) : {}
         const count = Object.keys(values).length
         if (count) proposed.set(item.id, values)
         return <li key={item.id}>

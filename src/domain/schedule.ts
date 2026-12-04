@@ -41,7 +41,8 @@ export interface PlannedWorkout {
 
 export interface PlannedOverrides {
   order?: string[]
-  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[]; carryWorkSets?: true }[]
+  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[]; carryWorkSets?: true;
+    oracle?: { sessionId: string; revision: number; basis: string } }[]
   warmup?: WarmupItem[]
   cardio?: CardioPlan | null
   cooldown?: WarmupItem[]
@@ -75,9 +76,13 @@ function parseOverrides(value: unknown): PlannedOverrides | undefined {
         !Number.isInteger(rep) || rep < value.minReps || rep > value.maxReps))) {
       throw new Error('Проверьте цели повторений для рабочих подходов.')
     }
+    const oracle = entry.oracle === undefined ? undefined : record(entry.oracle)
     return { key: key(entry.key), exerciseId: string(entry.exerciseId, 'Упражнение', 100), value,
       ...(Array.isArray(entry.reps) ? { reps: [...entry.reps] as number[] } : {}),
-      ...(entry.carryWorkSets === true ? { carryWorkSets: true as const } : {}) }
+      ...(entry.carryWorkSets === true ? { carryWorkSets: true as const } : {}),
+      ...(oracle ? { oracle: { sessionId: string(oracle.sessionId, 'Исходная тренировка', 100),
+        revision: number(oracle.revision, 'Ревизия тренировки', 0, Number.MAX_SAFE_INTEGER, true),
+        basis: string(oracle.basis, 'Параметры позиции', 6000) } } : {}) }
   }, (entry) => entry.key)
   const overrides: PlannedOverrides = {
     ...(row.order !== undefined ? { order: unique(row.order, key, (id) => id) } : {}),

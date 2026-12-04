@@ -5,8 +5,8 @@ import { layoutSections, parseCardLayout, parseCardLayouts } from '../domain/car
 import type { CardLayout, CardLayouts, LayoutDevice, LayoutSection } from '../domain/cardLayouts'
 import { nutritionEvidence } from '../domain/nutritionEvidence'
 import { forecastProgression, plannedExerciseGoal } from '../domain/guidedProgression'
-import { reviewedWeights, withWorkingWeight } from '../domain/sessionChanges'
-import { applyLoad, baseLoad, defaultPolicy, progressionBasis, progressionKey } from '../domain/progression'
+import { withWorkingWeight } from '../domain/sessionChanges'
+import { applyLoad, defaultPolicy, progressionBasis, progressionKey } from '../domain/progression'
 import { intakeKeys, parseCalories, parsePeriod, parseWater, parseWellness, publicWellness, wellnessDefaults } from '../domain/wellness'
 import type { CaloriesEntry, PeriodEntry, WaterEntry, WellnessSettings } from '../domain/wellness'
 import { buildStarterPlan, parseOnboarding, requiresManual, starterTemplates } from '../domain/starterPrograms'
@@ -31,7 +31,7 @@ import { presentPhases } from '../domain/workoutStages'
 import { adjustPrescription, createSession, newSet, weekAtDate, workoutDate } from '../domain/sessions'
 import type { WorkoutSession } from '../domain/sessions'
 import { parseWorkoutSession } from '../domain/sessionValidation'
-import { parseExerciseDraft, parsePrescription, parseWorkoutDraft } from '../domain/workouts'
+import { parseExerciseDraft, parsePrescription, parseWorkoutDraft, withWorkSetCount } from '../domain/workouts'
 import type { Exercise, ExerciseDraft, PendingWeight, Prescription, WorkoutDraft, WorkoutItem, WorkoutTemplate } from '../domain/workouts'
 import { cycleWeeks, parseCycle, parsePlan, parseProfile } from '../domain/training'
 import { alignFutureWeeks } from '../domain/training'
@@ -858,7 +858,7 @@ export class AtlasRepository {
         throw new WorkoutRepositoryError('Позиция MEMORY изменилась. Откройте предпросмотр заново.')
       }
       const updated = { id, exerciseId: request.exerciseId, ...(position.role ? { role: position.role } : {}),
-        ...protectTargetFields(position, !!candidate.reps), prescription: parsePrescription(candidate.plan) }
+        ...protectTargetFields(position, !!candidate.reps || !!candidate.plan.workGoals), prescription: parsePrescription(candidate.plan) }
       if (!await this.db.exercises.get(request.exerciseId)) {
         const catalog = plannedCatalogExercise(request.exerciseId, updated.prescription)
         if (!catalog) throw new WorkoutRepositoryError('Упражнение больше недоступно.')
@@ -968,7 +968,8 @@ export class AtlasRepository {
       throw new WorkoutRepositoryError('Для расписания нужны существующие непустые шаблоны.')
     }
     const existing = await this.db.planned.where('cycleId').equals(cycle.id).toArray()
-    const protectedRows = existing.filter((row) => row.manual || row.trialWeights || row.status !== 'planned' || row.date < today)
+    const protectedRows = existing.filter((row) => row.manual || row.trialWeights ||
+      row.overrides?.prescriptions?.some(entry => entry.oracle) || row.status !== 'planned' || row.date < today)
     const ids = new Set(protectedRows.map((row) => row.id))
     const proposals = generateSchedule(cycle, settings, today, templates)
     const byId = new Map(proposals.map((row) => [row.id, row.date]))
@@ -1201,6 +1202,14 @@ export class AtlasRepository {
       this.db.progressionStates.where('templateId').equals(template.id).toArray(),
     ])
     const overrides = new Map(plan?.overrides?.prescriptions?.map((entry) => [entry.key, entry]))
+    for (const [key, entry] of overrides) {
+      if (!entry.oracle) continue
+      const index = composition.findIndex(row => row.key === key)
+      const destination = composition[index]?.position?.prescription ?? library[index]?.prescription
+      const source = await this.db.sessions.get(entry.oracle.sessionId)
+      if (!destination || progressionBasis(destination) !== entry.oracle.basis ||
+        !source || source.endedAt === null || source.revision !== entry.oracle.revision) overrides.delete(key)
+    }
     const occupied = new Set(template.items.map(({ id }) => id))
     const resolved = composition.flatMap(({ exerciseId, key, position }, index) => {
       const entry = overrides.get(key)
@@ -1217,7 +1226,7 @@ export class AtlasRepository {
       const prescription = override?.kind === baseline.kind ? override : baseline
       const reps = override === prescription ? entry?.reps : undefined
       const countOnly = position && entry?.carryWorkSets && !reps && prescription.workSets !== baseline.workSets &&
-        JSON.stringify({ ...prescription, workSets: baseline.workSets }) === JSON.stringify(baseline)
+        JSON.stringify(prescription) === JSON.stringify(withWorkSetCount(baseline, prescription.workSets))
       return [{ item: { id, exerciseId, prescription, ...(position?.role ? { role: position.role } : {}) }, exercise, position, baseline, reps, countOnly, local: !position || prescription !== baseline }]
     })
     const stages = plannedStages(template, plan?.overrides)
@@ -1237,7 +1246,7 @@ export class AtlasRepository {
     session.exercises = session.exercises.map((exercise, index) => {
       const { item, local, position, baseline, countOnly } = resolved[index]!
       const trial = position && plan?.trialWeights?.positions.find(({ id }) => id === position.id)
-      const adjusted = trial && 'baseWeight' in item.prescription && 'baseWeight' in baseline &&
+      const adjusted = trial && !item.prescription.workGoals && 'baseWeight' in item.prescription && 'baseWeight' in baseline &&
         item.prescription.baseWeight === baseline.baseWeight && item.prescription.unit === baseline.unit
         ? withWorkingWeight(exercise, trial.weight) : exercise
       if (countOnly && adjusted.origin) {
@@ -1246,7 +1255,7 @@ export class AtlasRepository {
         const originalPlan = adjustPrescription(baseline, session.week)
         const originalSets = adjusted.origin.required
         const required = Array.from({ length: originalPlan.workSets }, (_, index) => {
-          const { id, target } = originalSets[index] ?? newSet(originalPlan, 'work', newRecordId())
+          const { id, target } = originalSets[index] ?? newSet(originalPlan, 'work', newRecordId(), index)
           const goalReps = state?.reps?.[index]
           return { id, target: goalReps === undefined ? target : { ...target, goalReps } }
         })
@@ -1269,7 +1278,7 @@ export class AtlasRepository {
 
   previewPlannedDraft(input: PlannedInput, expected?: PlannedWorkout) {
     return this.run('Не удалось рассчитать план занятия.', () =>
-      this.db.transaction('r', [this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
+      this.db.transaction('r', [this.db.sessions, this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
         const template = await this.db.templates.get(input.templateId)
         if (!template) throw new WorkoutRepositoryError('Шаблон уже удалён.')
         return this.resolvePlan(template, Date.now(), true, input.date, {
@@ -1280,7 +1289,7 @@ export class AtlasRepository {
 
   previewPlanned(id: string) {
     return this.run('Не удалось рассчитать план занятия.', () =>
-      this.db.transaction('r', [this.db.planned, this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
+      this.db.transaction('r', [this.db.sessions, this.db.planned, this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
         const plan = await this.db.planned.get(id)
         if (!plan || plan.status !== 'planned') return
         const template = await this.db.templates.get(plan.templateId)
@@ -1402,47 +1411,59 @@ export class AtlasRepository {
     )
   }
 
-  carrySessionWeights(sessionId: string, revision: number, ids: string[], scope: 'next' | 'program' | 'cancel-next') {
+  carrySessionGoals(sessionId: string, revision: number, ids: string[], scope: 'next' | 'program' | 'cancel-next') {
     return this.run('Не удалось перенести изменения.', () => this.db.transaction('rw',
       [this.db.sessions, this.db.planned, this.db.templates, this.db.exercises, ...this.progression.tables], async () => {
         const session = await this.db.sessions.get(sessionId)
         if (!session || session.endedAt === null || session.revision !== revision) throw new WorkoutRepositoryError('Результат изменился. Открой итоги заново.')
         const plans = await this.db.planned.where('templateId').equals(session.templateId).toArray()
         if (scope === 'cancel-next') {
-          for (const plan of plans.filter((entry) => entry.status === 'planned' && entry.trialWeights?.sourceId === sessionId)) {
+          for (const plan of plans.filter(entry => entry.status === 'planned')) {
+            const prescriptions = plan.overrides?.prescriptions?.filter(entry => entry.oracle?.sessionId !== sessionId)
+            if (plan.trialWeights?.sourceId !== sessionId && prescriptions?.length === plan.overrides?.prescriptions?.length) continue
             const { trialWeights, ...rest } = plan
-            await this.db.planned.put(rest)
+            await this.db.planned.put(parsePlanned({ ...rest,
+              ...(trialWeights?.sourceId !== sessionId ? { trialWeights } : {}),
+              overrides: { ...plan.overrides, prescriptions },
+            }))
           }
           return
         }
-        const candidates = reviewedWeights(session).filter(({ positionId }) => ids.includes(positionId))
-        if (!candidates.length || candidates.length !== new Set(ids).size) throw new WorkoutRepositoryError('Укажи позиции с сопоставимыми подходами.')
+        const entries = (await this.progression.forSession(session)).filter(entry =>
+          entry.record && entry.available && entry.record.status === 'pending' && ids.includes(entry.record.positionId) &&
+          ['increase', 'reps', 'manual'].includes(entry.recommendation.kind))
+        if (!entries.length || entries.length !== new Set(ids).size) throw new WorkoutRepositoryError('Цели изменились. Проверь актуальные рекомендации.')
+        if (scope === 'program') {
+          await this.progression.decide(entries.map(entry => ({ id: entry.record!.id, action: 'accept',
+            ...(entry.decisionToken ? { expected: entry.decisionToken } : {}) })))
+          return
+        }
         const template = await this.db.templates.get(session.templateId)
-        if (!template) throw new WorkoutRepositoryError('Программа уже удалена.')
-        for (const { exercise, positionId, weight } of candidates) {
-          const item = template.items.find(({ id }) => id === positionId)
-          if (!item || item.exerciseId !== exercise.exerciseId || progressionBasis(item.prescription) !== progressionBasis(exercise.base)) {
-            throw new WorkoutRepositoryError('Позиция уже изменена. Проверь актуальный шаблон.')
-          }
-          if (scope === 'program') {
-            const state = await this.db.progressionStates.get(progressionKey(template.id, positionId))
-            await this.progression.updatePosition(template.id, positionId, progressionBasis(item.prescription), state?.generation,
-              state?.policy ?? defaultPolicy, { ...baseLoad(item.prescription, state?.reps), weight })
-          }
-        }
-        if (scope === 'next') {
-          const earliest = todayDate() > workoutDate(session) ? todayDate() : workoutDate(session)
-          const upcoming = plans.filter((plan) => !plan.hidden && plan.status === 'planned' && plan.date >= earliest)
-            .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0]
-          if (!upcoming) throw new WorkoutRepositoryError('Сначала запланируй ближайшее занятие с этой программой.')
-          if ((upcoming.manual || upcoming.trialWeights) && upcoming.trialWeights?.sourceId !== sessionId)
-            throw new WorkoutRepositoryError('У ближайшего занятия уже закреплены свои параметры.')
-          if (upcoming.positions && candidates.some(({ positionId }) => !upcoming.positions?.includes(positionId)))
+        const earliest = todayDate() > workoutDate(session) ? todayDate() : workoutDate(session)
+        const upcoming = plans.filter(plan => !plan.hidden && plan.status === 'planned' && plan.date >= earliest)
+          .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0]
+        if (!template || !upcoming) throw new WorkoutRepositoryError('Сначала запланируй ближайшее занятие с этой программой.')
+        const prescriptions = [...upcoming.overrides?.prescriptions ?? []]
+        for (const entry of entries) {
+          const row = entry.record!
+          const item = template.items.find(item => item.id === row.positionId)
+          if (!item || upcoming.positions && !upcoming.positions.includes(item.id)) {
             throw new WorkoutRepositoryError('В ближайшем занятии нет одной из выбранных позиций.')
-          await this.db.planned.put(parsePlanned({ ...upcoming, trialWeights: {
-            sourceId: sessionId, positions: candidates.map(({ positionId, weight }) => ({ id: positionId, weight })),
-          } }))
+          }
+          const key = plannedPositionKey(item.id)
+          const existing = prescriptions.findIndex(entry => entry.key === key)
+          if (existing >= 0 && prescriptions[existing]?.oracle?.sessionId !== sessionId ||
+            upcoming.trialWeights?.positions.some(entry => entry.id === item.id)) {
+            throw new WorkoutRepositoryError('У ближайшего занятия уже закреплены свои параметры.')
+          }
+          const state = await this.db.progressionStates.get(progressionKey(template.id, item.id))
+          const { plan: value, reps } = applyLoad(item.prescription, entry.recommendation.proposed, state?.policy ?? defaultPolicy)
+          const override = { key, exerciseId: item.exerciseId, value, ...(reps ? { reps } : {}),
+            oracle: { sessionId, revision, basis: progressionBasis(item.prescription) } }
+          if (existing < 0) prescriptions.push(override)
+          else prescriptions[existing] = override
         }
+        await this.db.planned.put(parsePlanned({ ...upcoming, overrides: { ...upcoming.overrides, prescriptions } }))
       }))
   }
 
@@ -1501,11 +1522,12 @@ export class AtlasRepository {
         }
         const { proposed } = forecast.recommendation
         const { plan, reps } = applyLoad({ ...exercise.base, restSeconds: exercise.adjusted.restSeconds,
-          workSets: proposed.reps?.length ?? exercise.base.workSets }, proposed, defaultPolicy)
+          workSets: proposed.workGoals?.length ?? proposed.reps?.length ?? exercise.base.workSets }, proposed, defaultPolicy)
         const item = { id: upcoming ? exercise.id : newRecordId(), exerciseId: source.id, prescription: parsePrescription(plan) }
         if (!stored) await this.db.exercises.add(source)
         if (upcoming) {
-          const entry = { key: plannedExtraKey(source.id), exerciseId: source.id, value: item.prescription, ...(reps ? { reps } : {}) }
+          const entry = { key: plannedExtraKey(source.id), exerciseId: source.id, value: item.prescription, ...(reps ? { reps } : {}),
+            oracle: { sessionId, revision, basis: progressionBasis(source.prescription) } }
           await this.db.planned.put(parsePlanned({ ...upcoming, manual: true, extras: [...(upcoming.extras ?? []), source.id],
             overrides: { ...upcoming.overrides, prescriptions: [...(upcoming.overrides?.prescriptions ?? []), entry] } }))
         } else {
@@ -1525,7 +1547,7 @@ export class AtlasRepository {
             } }))
           }
         }
-        await this.progression.recordExerciseTransfer(session, exercise, template, item, reps, scope)
+        await this.progression.recordExerciseTransfer(session, exercise, template, item, reps, scope, destinationId)
       }))
   }
 
@@ -1555,7 +1577,7 @@ export class AtlasRepository {
           if (!plan) return entry
           const current = await this.resolvePlan(template, Date.now(), true, plan.date, plan, true, { positionId: item.id })
           const projected = entry.available && entry.record?.status === 'pending' &&
-            (entry.recommendation.kind === 'reps' || entry.recommendation.kind === 'increase')
+            (entry.recommendation.kind === 'reps' || entry.recommendation.kind === 'increase' || entry.recommendation.kind === 'manual')
           const exercise = current.exercises[0]
           const manual = plan.overrides?.prescriptions?.some(({ key, exerciseId, value }) =>
             key === plannedPositionKey(item.id) && exerciseId === item.exerciseId && value.kind === item.prescription.kind)
