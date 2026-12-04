@@ -163,7 +163,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     if (state === 'accepted') {
       await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
       await expect(guide.locator('.weight-value strong')).toHaveText('5 кг')
-      await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('10 повт.')
+      await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('10 повт.')
       await finishSet(10)
       await skipRest()
       await expect(guide.locator('.weight-value strong')).toHaveText('7 кг')

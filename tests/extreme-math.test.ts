@@ -43,8 +43,8 @@ const cases = [
   { id:'M05', p:manual, actual:[12,12,12], kind:'manual', weight:37.125,plan:24,total:36 },
   { id:'M06', p:seconds, actual:[95,95,95], kind:'increase', seconds:102, plan:285,total:285 },
   { id:'M07', p:seconds, actual:[95,94,95], kind:'hold', seconds:95, plan:285,total:284 },
-  { id:'M08', p:body, actual:[8,8,8], kind:'hold', plan:24,total:24 },
-  { id:'M09', p:body, actual:[9,10,11], kind:'reps', reps:[9,10,11], plan:24,total:30 },
+  { id:'M08', p:body, actual:[8,8,8], kind:'reps', reps:[9,9,9], plan:24,total:24 },
+  { id:'M09', p:body, actual:[9,10,11], kind:'reps', reps:[10,11,12], plan:24,total:30 },
   { id:'M10', p:kg, actual:[12,12], kind:'insufficient', weight:37.125,plan:24,total:24 },
 ]
 it.each(cases)('$id · независимый ожидаемый результат',({p,actual,kind,weight,seconds,reps,plan,total})=>{
@@ -58,12 +58,12 @@ it.each(cases)('$id · независимый ожидаемый результ�
   expect(forecast.performance).toMatchObject({plan,total})
 })
 
-it('M11 · смешанная нагрузка: 7×30 + 9×34 + 8×35 = 796, 796/24 = 33.166…, округление вниз до сетки 33',()=>{
+it('M11 · смешанная нагрузка: 7×30 + 9×34 + 8×35 = 796, 796/24 = 33.166…, средний вес остаётся справочным',()=>{
   const mixed={...kg,baseWeight:30,weightStep:1} as Prescription
   const {session,exercise}=sample(mixed,[7,9,8],[30,34,35])
   const result=forecastProgression(session,exercise)
   expect(result.mixedCalculation).toEqual({tonnage:796,reps:24,average:796/24})
-  expect(result.recommendation.proposed.weight).toBe(33)
+  expect(result.recommendation).toMatchObject({ kind: 'hold', proposed: { weight: 30 } })
   expect(result.canAutoApply).toBe(false)
   expect(result.performance.percent).toBeNull()
 })

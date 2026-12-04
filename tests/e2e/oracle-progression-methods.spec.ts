@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createSession } from '../../src/domain/sessions'
 import { createBackup } from '../../src/data/backup'
 import type { Prescription } from '../../src/domain/workouts'
 import { press, template } from '../session-fixtures'
@@ -24,6 +25,7 @@ interface Scenario {
   nextWeight?: number
   restore?: boolean
   manual?: boolean
+  keepsBase?: boolean
 }
 
 const scenarios: Scenario[] = [
@@ -31,20 +33,20 @@ const scenarios: Scenario[] = [
     title: 'двойная · противовес', plan: { ...weightPlan, kind: 'assisted', progression: 'double', baseWeight: 1, weightStep: 2 },
     worked: [12, 12], corrected: 11,
     partial: '0 кг противовеса · 8/8 повт.', full: '0 кг противовеса · 8/8 повт.',
-    afterCorrection: '1 кг противовеса · 12/11 повт.', saved: '0 кг противовеса · 8/8 повт.',
+    afterCorrection: '1 кг противовеса · 12/12 повт.', saved: '0 кг противовеса · 8/8 повт.',
     nextGoals: [8, 8], nextWeight: 0, restore: true,
   },
   {
     title: 'линейная · дополнительный вес и индивидуальные цели', plan: { ...weightPlan, kind: 'weighted', progression: 'linear' },
     initialWeight: 10, setGoals: [9, 10], worked: [10, 11], corrected: 9,
-    partial: '11 кг · 9/8 повт.', full: '11 кг · 9/10 повт.', afterCorrection: '10 кг · 9/10 повт.',
-    saved: '11 кг · 9/10 повт.', nextGoals: [9, 10], nextWeight: 11, restore: true,
+    partial: '10 кг · 9/10 повт.', full: '10 кг · 9/10 повт.', afterCorrection: '10 кг · 9/10 повт.',
+    saved: '10 кг · 9/10 повт.', nextGoals: [9, 10], nextWeight: 10, restore: true,
   },
   {
     title: 'линейная · смешанный дополнительный вес', plan: { ...weightPlan, kind: 'weighted', progression: 'linear' },
     initialWeight: 10, secondWeight: 12, setGoals: [9, 10], worked: [10, 11], corrected: 9,
-    partial: '11 кг · 9/8 повт.', full: '11 кг · 9/10 повт.', afterCorrection: '10 кг · 9/10 повт.',
-    saved: '10 кг · 9/10 повт.', nextGoals: [9, 10], nextWeight: 10,
+    partial: '10 кг · 9/10 повт.', full: '8 кг · 8/8 повт.', afterCorrection: '8 кг · 8/8 повт.',
+    saved: '8 кг · 8/8 повт.', nextGoals: [8, 8], nextWeight: 8, keepsBase: true,
   },
   {
     title: 'двойная · собственный вес', plan: { ...repsPlan, kind: 'bodyweight', progression: 'double' },
@@ -75,24 +77,34 @@ for (const scenario of scenarios) {
     let now = new Date(today + 'T12:00:00').getTime()
     await page.setViewportSize({ width: 390, height: 840 })
     await page.clock.setFixedTime(now)
+    let id = 0
+    const prior = scenario.setGoals ? createSession(program, [exercise], [], now, () => 'oracle-method-history-' + ++id, [], true, today) : undefined
+    prior?.exercises[0]!.sets.forEach((set, index) => {
+      const goalReps = scenario.setGoals?.[index]
+      if (goalReps !== undefined) set.target = { ...set.target, goalReps }
+    })
     await page.goto('/settings')
     await page.getByLabel('Файл резервной копии').setInputFiles({
       name: 'atlas.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(createBackup({
-        settings: {}, exercises: [exercise], templates: [program], planned: [slot],
+        settings: {}, exercises: [exercise], templates: [program], planned: [slot], sessions: prior ? [prior] : [],
       }))),
     })
     await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
     await expect(page.getByText(/Данные импортированы/)).toBeVisible()
-    await page.goto('/workouts')
-    await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+    if (prior) await page.goto('/workouts/session/' + prior.id)
+    else {
+      await page.goto('/workouts')
+      await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+    }
     const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-    const goal = guide.getByRole('button', { name: 'Изменить: ' + goalName })
+    const goal = timed ? guide.getByRole('button', { name: 'Изменить: ' + goalName })
+      : guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
     const weight = guide.getByRole('button', { name: 'Изменить фактический вес' })
     const forecast = guide.getByRole('region', { name: 'Прогноз следующей цели' })
     const next = forecast.getByRole('button', { name: /^Следующая цель/ })
 
-    await expect(goal).toHaveText(timed ? '30 с' : '8 повт.')
+    await expect(goal).toHaveText(timed ? '30 с' : (scenario.setGoals?.[0] ?? 8) + ' повт.')
     if ('baseWeight' in scenario.plan) await expect(weight).toContainText(scenario.plan.baseWeight + ' кг')
     else await expect(weight).toHaveCount(0)
     async function setWorkingWeight(value: number) {
@@ -126,12 +138,7 @@ for (const scenario of scenarios) {
 
     for (const [index, amount] of scenario.worked.entries()) {
       if (index === 1 && scenario.secondWeight !== undefined) await setWorkingWeight(scenario.secondWeight)
-      if (scenario.setGoals) {
-        await goal.click()
-        const edit = guide.getByRole('spinbutton', { name: 'Точное значение: ' + goalName })
-        await edit.fill(String(scenario.setGoals[index]))
-        await edit.press('Enter')
-      }
+      if (scenario.setGoals) await expect(goal).toHaveText(scenario.setGoals[index] + ' повт.')
       await record(amount)
       const done = forecast.getByRole('button', { name: /^Сделано/ })
       await expect(done).toContainText((index + 1) + ' из 2 подх.')
@@ -163,7 +170,9 @@ for (const scenario of scenarios) {
 
     const recommendation = page.locator('.result-goal')
     await recommendation.locator('summary').first().click()
-    if (scenario.manual) {
+    if (scenario.keepsBase) {
+      await expect(recommendation.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)
+    } else if (scenario.manual) {
       await expect(recommendation.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)
       await recommendation.getByRole('button', { name: 'Изменить вручную' }).click()
       await recommendation.getByLabel(/Базовый вес/).fill('9')
@@ -173,9 +182,11 @@ for (const scenario of scenarios) {
       await expect(recommendation.locator('summary').first()).toContainText(scenario.saved)
       await recommendation.getByRole('button', { name: 'Принять', exact: true }).click()
     }
-    await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
+    if (!scenario.keepsBase) {
+      await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
+    }
     await expect(recommendation.locator('summary').first()).toContainText(scenario.saved)
-    await expect(recommendation.locator('summary').first()).toContainText('применена')
+    await expect(recommendation.locator('summary').first()).toContainText(scenario.keepsBase ? 'базовая цель' : 'применена')
     const plannedGoal = recommendation.locator('.analytics-next-goal > strong')
     await expect(plannedGoal).toBeVisible()
     await expect(plannedGoal).toHaveText(`${scenario.saved.replace(' · ', ' ')} · ${scenario.nextGoals.length} подх.`)
@@ -191,7 +202,7 @@ for (const scenario of scenarios) {
     await record(scenario.nextGoals[0])
     await expect(goal).toHaveText(scenario.nextGoals[1] + ' ' + unit)
     if (scenario.plan.progression === 'linear' && 'weightStep' in scenario.plan && scenario.nextWeight !== undefined) {
-      await assertForecast(`${scenario.nextWeight + scenario.plan.weightStep} кг · 9/10 повт.`, 'Линейный режим в новом занятии')
+      await assertForecast(`${scenario.nextWeight + scenario.plan.weightStep} кг · ${scenario.nextGoals.join('/')} повт.`, 'Линейный режим в новом занятии')
     }
     await goal.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath('next-workout.png') })

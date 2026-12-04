@@ -1,7 +1,7 @@
 import { protectTargetFields } from '../domain/programPresets'
 import { memoryEvidence } from '../domain/memory'
 import { workoutDate } from '../domain/sessions'
-import { comparablePerformance, completionRecommendation, forecastProgression } from '../domain/guidedProgression'
+import { comparablePerformance, forecastProgression, oracleDecisionToken, oracleModelVersion } from '../domain/guidedProgression'
 import {
   applyLoad, baseLoad, defaultPolicy, parsePolicy,
   progressionBasis, progressionEvidence, progressionKey,
@@ -18,6 +18,7 @@ export interface ProgressionDecision {
   id: string
   action: 'accept' | 'reject'
   override?: ProgressionLoad
+  expected?: string
 }
 
 function sameWarmup(a: Prescription, b: Prescription) {
@@ -110,7 +111,7 @@ export class ProgressionStore {
       id: progressionKey(session.id, exercise.id), templateId: session.templateId, positionId,
       exerciseId: exercise.exerciseId, exerciseName: exercise.name, templateName: session.name,
       sourceId: session.id, sourceExerciseId: exercise.id, sourceEndedAt: session.endedAt, sourceStartedAt: session.startedAt,
-      evidence: evidence.signature, basis: progressionBasis(exercise.base),
+      evidence: evidence.signature, modelVersion: evidence.modelVersion, basis: progressionBasis(exercise.base),
       ...(generation !== undefined ? { generation } : {}),
       recommendation, status: 'pending', needsReview: false, sourceDeleted: false,
     }
@@ -126,12 +127,8 @@ export class ProgressionStore {
       if (rows.length) await this.db.progressionRecords.bulkAdd(rows)
       for (const row of rows) {
         const { item, state } = await this.position(row.templateId, row.positionId)
-        if (!this.matches(row, item, state)) continue
-        const { kind, proposed, current } = row.recommendation
         const exercise = after.exercises.find((entry) => entry.id === row.sourceExerciseId)
-        if (!exercise || !forecastProgression(after, exercise).canAutoApply) continue
-        if (kind === 'reps' || (after.flow && kind === 'increase' &&
-          (proposed.seconds !== undefined || (proposed.weight !== current.weight && state?.policy.autoWeight === true)))) {
+        if (this.matches(row, item, state) && exercise && forecastProgression(after, exercise).canAutoApply) {
           await this.decide([{ id: row.id, action: 'accept' }], true)
         }
       }
@@ -180,19 +177,23 @@ export class ProgressionStore {
     return Promise.all(session.exercises.map(async (exercise) => {
       const row = byExercise.get(exercise.id)
       const previous = this.previousFacts(session, exercise, previousSessions)
+      const includeWarmup = row?.modelVersion === oracleModelVersion
+        ? !!row.recommendation.proposed.warmupGoals : true
+      const forecast = forecastProgression(session, exercise, includeWarmup)
+      const analysis = { ...forecast.analysis, historical: previous, evidence: forecast.evidence, status: row?.status ?? forecast.status }
       if (!row) {
-        const forecast = forecastProgression(session, exercise)
         const localGoal = !exercise.origin && forecast.status === 'final'
-        return { exerciseId: exercise.id, recommendation: forecast.recommendation, available: false, previous,
+        return { exerciseId: exercise.id, recommendation: forecast.recommendation, available: false, previous, analysis, decisionToken: undefined,
           localGoal, transferable: !active && localGoal }
       }
       const { item, state } = await this.position(row.templateId, row.positionId)
-      const includeWarmup = !!row.recommendation.proposed.warmupGoals
       const available = !row.sourceDeleted && this.matches(row, item, state) &&
-        (row.status !== 'pending' || !includeWarmup || !!item && sameWarmup(item.prescription, exercise.base))
-      const recommendation = row.status === 'pending' && available && !row.needsReview &&
-        progressionEvidence(exercise, includeWarmup) === row.evidence ? completionRecommendation(session, exercise, includeWarmup) : row.recommendation
-      return { exerciseId: exercise.id, recommendation, record: row, available, previous,
+        (row.status !== 'pending' || !forecast.recommendation.proposed.warmupGoals || !!item && sameWarmup(item.prescription, exercise.base))
+      const fresh = row.status === 'pending' && available && !row.needsReview &&
+        progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals) === row.evidence
+      const recommendation = fresh ? forecast.recommendation : row.recommendation
+      return { exerciseId: exercise.id, recommendation, record: row, available, previous, analysis,
+        decisionToken: fresh ? oracleDecisionToken(forecast) : undefined,
         target: item && item.exerciseId === exercise.exerciseId ? {
           ...baseLoad(item.prescription, state?.reps),
           ...(row.applied?.workSets !== undefined ? { workSets: item.prescription.workSets } : {}),
@@ -205,7 +206,9 @@ export class ProgressionStore {
     for (const entry of entries) {
       for (const match of entry.exercises) {
         const comparison = comparablePerformance(session, exercise, entry, match)
-        if (comparison) return { ...comparison, startedAt: entry.startedAt, actual: match.sets.filter((item) =>
+        if (comparison) return { ...comparison, delta: comparison.current - comparison.previous,
+          percent: comparison.previous > 0 ? (comparison.current - comparison.previous) * 100 / comparison.previous : undefined,
+          startedAt: entry.startedAt, actual: match.sets.filter((item) =>
           item.kind === 'work' && item.status === 'done' && item.actual).map((item) => item.actual!) }
       }
     }
@@ -218,6 +221,14 @@ export class ProgressionStore {
     }
     for (const decision of decisions) {
       const row = await this.db.progressionRecords.get(decision.id)
+      // Replaying the same decision cannot write another goal or another journal entry.
+      if (row?.status === 'rejected' && decision.action === 'reject') continue
+      if (row?.status === 'accepted' && decision.action === 'accept' && !row.needsReview && !row.sourceDeleted) {
+        const override = decision.override
+        const applied = row.applied
+        if (!override || applied && Object.entries(override).every(([key, value]) =>
+          JSON.stringify(value) === JSON.stringify(applied[key as keyof ProgressionLoad]))) continue
+      }
       if (!row || (row.status !== 'pending' && row.status !== 'review')) throw new AtlasDataError('Рекомендация уже обработана.')
       if (decision.action === 'reject') {
         await this.db.progressionRecords.update(row.id, { status: 'rejected' })
@@ -231,16 +242,26 @@ export class ProgressionStore {
       const session = await this.db.sessions.get(row.recommendation.sourceSessionId)
       const exercise = session?.exercises.find((entry) => entry.id === row.sourceExerciseId)
       const includeWarmup = !!row.recommendation.proposed.warmupGoals
-      if (!session || session.endedAt === null || session.templateId !== row.templateId || !exercise ||
+      if (!session || session.endedAt !== row.sourceEndedAt || session.templateId !== row.templateId || !exercise ||
         exercise.exerciseId !== row.exerciseId || exercise.origin?.positionId !== row.positionId ||
         progressionBasis(exercise.base) !== row.basis || (includeWarmup && !sameWarmup(item.prescription, exercise.base)) ||
         progressionEvidence(exercise, includeWarmup) !== row.evidence) {
         throw new AtlasDataError('Исходный результат изменился. Пересмотрите рекомендацию.')
       }
-      const recommendation = completionRecommendation(session, exercise, includeWarmup)
+      const forecast = forecastProgression(session, exercise, includeWarmup || row.modelVersion !== oracleModelVersion)
+      const { recommendation, evidence } = forecast
+      if ((decision.expected && decision.expected !== oracleDecisionToken(forecast)) ||
+        (automatic && !forecast.canAutoApply) ||
+        (recommendation.proposed.warmupGoals && !sameWarmup(item.prescription, exercise.base))) {
+        throw new AtlasDataError('Рекомендация изменилась. Проверьте обновлённую цель перед подтверждением.')
+      }
+      const acceptedEvidence = { recommendation, evidence: evidence.signature, modelVersion: evidence.modelVersion }
       if (!decision.override && recommendation.kind === 'hold') {
-        await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: recommendation.current })
+        await this.db.progressionRecords.update(row.id, { ...acceptedEvidence, status: 'accepted', applied: recommendation.current })
         continue
+      }
+      if (decision.override && recommendation.kind === 'warning') {
+        throw new AtlasDataError('Рекомендация заблокирована по результатам тренировки. Проверьте параметры позиции вручную.')
       }
       if (!decision.override && recommendation.kind !== 'increase' && recommendation.kind !== 'reps') {
         throw new AtlasDataError('В этой рекомендации нет предложенного изменения.')
@@ -267,7 +288,7 @@ export class ProgressionStore {
         ...(applied.plan.workSets !== item.prescription.workSets ? { workSets: applied.plan.workSets } : {}),
         ...(applied.plan.warmupGoals ? { warmupGoals: applied.plan.warmupGoals } : {}),
       }
-      await this.db.progressionRecords.update(row.id, { status: 'accepted', applied: acceptedLoad, ...(automatic ? { auto: generation } : {}) })
+      await this.db.progressionRecords.update(row.id, { ...acceptedEvidence, status: 'accepted', applied: acceptedLoad, ...(automatic ? { auto: generation } : {}) })
       await this.markPosition(template.id, item.id)
       await this.addHistory(template, item, before, acceptedLoad,
         decision.override ? 'Рекомендация изменена вручную перед подтверждением.' : recommendation.reason,

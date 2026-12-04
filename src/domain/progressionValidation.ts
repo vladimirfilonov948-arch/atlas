@@ -71,7 +71,9 @@ export function parseProgressionRecord(value: unknown): ProgressionRecord {
   return {
     id: row.id, templateId: id(row.templateId), positionId: id(row.positionId), exerciseId: id(row.exerciseId),
     exerciseName: title(row.exerciseName), templateName: title(row.templateName), sourceId: recommendation.sourceSessionId, sourceExerciseId,
-    sourceStartedAt, sourceEndedAt, evidence: string(row.evidence, 'Снимок результата', 30000),
+    sourceStartedAt, sourceEndedAt,
+    ...(row.modelVersion !== undefined ? { modelVersion: number(row.modelVersion, 'Версия ORACLE', 1, 1000, true) } : {}),
+    evidence: string(row.evidence, 'Снимок результата', 30000),
     basis: string(row.basis, 'Параметры', 1000),
     ...(row.generation !== undefined ? { generation: id(row.generation) } : {}),
     recommendation, ...(row.auto !== undefined ? { auto: id(row.auto) } : {}), ...(row.applied !== undefined ? { applied: parseProgressionLoad(row.applied) } : {}), status: option(row.status, statuses, 'Статус рекомендации'),

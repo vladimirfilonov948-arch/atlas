@@ -119,7 +119,7 @@ for (const scenario of [
       await guide.getByRole('button', { name: 'Завершить упражнение досрочно', exact: true }).click()
       await expect(guide.getByText('Упражнение закончено досрочно', { exact: true })).toBeVisible()
       await expect(factPanel).toContainText('3 из 4 подх.')
-      await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('3 подх. × 12 повт.')
+      await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('3 подх. × 15 повт.')
       await capture('early-forecast', preview)
     } else {
       await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
@@ -155,7 +155,8 @@ for (const scenario of [
     const menu = calendar.locator('.atlas-card-menu')
     if (await menu.getAttribute('open') !== null) await menu.locator('summary').click()
     await expect(sets(calendar)).toHaveText('Подходы' + scenario.next)
-    await expect(calendar.locator('.atlas-plan-preview')).toContainText((scenario.accept ? '9' : '8') + ' кг на гантель')
+    const unchangedVolume = scenario.id === 'warmup' || scenario.id === 'removed'
+    await expect(calendar.locator('.atlas-plan-preview')).toContainText((scenario.accept && unchangedVolume ? '9' : '8') + ' кг на гантель')
     const warmups = calendar.locator('.plan-position-metrics > [data-kind="warmup"]')
     if (scenario.id === 'warmup') {
       await expect(warmups).toHaveText('Разминка1 подх. · 6 кг × 15')

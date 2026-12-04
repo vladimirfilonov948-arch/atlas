@@ -354,20 +354,13 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     const repChoices = Array.from({ length: ceiling - floor + 1 }, (_, i) => floor + i).filter((value) => value >= 1 && value <= 10000)
     const repGoal = goalReps ?? plan.minReps
     const runGoal = repGoal !== undefined ? `${repGoal} повт.` : targetSeconds !== undefined ? `${targetSeconds} с` : undefined
-    const setGoal = (value: number) => change(latest => {
-      if (latest.flow?.setRun || latest.pausedAt !== null) return latest
-      return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.minReps !== undefined
-        ? { ...row, target: { ...row.target, goalReps: value, minReps: Math.min(row.target.minReps, value),
-            maxReps: Math.max(row.target.maxReps ?? value, value) } }
-        : row)
-    })
     const setTimeGoal = (value: number) => change(latest => {
       if (latest.flow?.setRun || latest.pausedAt !== null) return latest
       return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.seconds !== undefined
         ? { ...row, target: { ...row.target, seconds: value } } : row)
     })
     const goal = repGoal !== undefined ? <StepCounter key={set.id} label="Цель по повторениям" value={repGoal}
-      unit="повт." min={1} max={1000} disabled={blocked} exact={setGoal} exactOnly />
+      unit="повт." exactOnly />
       : targetSeconds !== undefined && <StepCounter key={set.id} label="Цель по времени" value={targetSeconds}
         unit="с" min={1} max={3600} disabled={blocked} exact={setTimeGoal} exactOnly />
     const sameKind = current.sets.filter((entry) => entry.kind === set.kind)
