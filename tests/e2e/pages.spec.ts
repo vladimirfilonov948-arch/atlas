@@ -7,7 +7,9 @@ import { promisify } from 'node:util'
 import { expect, test, type Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
-import { template } from '../session-fixtures'
+import { press, template } from '../session-fixtures'
+import { profile } from '../training-fixtures'
+import { wellnessDefaults } from '../../src/domain/wellness'
 
 const run = promisify(execFile)
 const mime: Record<string, string> = {
@@ -213,5 +215,117 @@ if (previousDist) {
     } finally {
       await host.close()
     }
+  })
+}
+
+const publishedDist = process.env.ATLAS_PRODUCTION_151_DIST
+if (publishedDist) for (const mode of ['черновик', 'ручное обновление'] as const) {
+  test(`обновление с опубликованной 1.5.1 · ${mode}`, async ({ page, context }, info) => {
+    test.setTimeout(90_000)
+    const host = await servePages('/', publishedDist)
+    try {
+      await page.setViewportSize({ width: 390, height: 900 })
+      const now = Date.UTC(2026, 11, 4, 12)
+      await page.clock.setFixedTime(new Date(now))
+      const date = '2026-12-04'
+      const prescription = { ...press.prescription, warmupSets: 0 }
+      const weighted = { ...template, items: [{ id: 'release-weight', exerciseId: press.id, prescription }] }
+      const warmup = { ...template, id: 'release-warmup', items: [], stages: {
+        warmup: [{ id: 'release-clock', name: 'Разминка с таймером', kind: 'timer' as const, amount: 15 }],
+      } }
+      let sequence = 0
+      const id = () => 'migration-151-' + ++sequence
+      const old = createSession(weighted, [press], [], now - 86_400_000, id, [], true, '2026-12-03')
+      for (const [index, set] of old.exercises[0]!.sets.entries()) {
+        set.status = 'done'
+        set.endedAt = old.startedAt + 1_000 + index
+        set.actual = { reps: 8 + index, weight: 20, notes: '', pain: false }
+      }
+      const history = finishSession(old, old.startedAt + 90_000)
+      const active = createSession(mode === 'черновик' ? weighted : warmup, [press], [], now - 60_000, id, [], true, date)
+      if (mode === 'черновик') {
+        const [first, second] = active.exercises[0]!.sets
+        first!.status = 'done'
+        first!.actual = { reps: 9, weight: 20, pain: false, notes: '' }
+        first!.endedAt = now - 30_000
+        second!.draft = { ...second!.draft, reps: '11', weight: '19.75', onlyThisSet: true }
+        active.flow!.setRun = { id: second!.id, at: 35_000, elapsed: 2_500 }
+      }
+      await page.goto(host.url + 'settings')
+      await expect(page.getByText('1.5.1', { exact: true })).toBeVisible()
+      await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+      const beforeManifest = await readPwaId(page, host.url)
+      const beforeModule = await page.locator('script[type=module]').getAttribute('src')
+      await page.getByLabel('Файл резервной копии').setInputFiles({
+        name: 'release10-151.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(createBackup({
+          settings: { theme: 'dark', cardLayouts: { dashboard: { desktop: [{ id: 'weight', rank: 0, size: 'S' }] } } },
+          profile: { ...profile, name: 'Синтетический профиль миграции' },
+          templates: [weighted, warmup], exercises: [press], sessions: [history, active],
+          wellness: { ...wellnessDefaults, calories: true, water: true },
+          caloriesLog: [{ date, kcal: 2150, protein: 123.5, complete: true }],
+          waterLog: [{ id: 'release-water', date, ml: 525, createdAt: now }],
+          measurements: [{ id: 'release-mass', metric: 'weight', date, value: 81.375, createdAt: now, notes: 'Контроль' }],
+          planned: [{ id: 'release-tomorrow', date: '2026-12-05', status: 'planned', source: 'manual', manual: true, templateId: weighted.id }],
+        }))),
+      })
+      await page.getByRole('button', { name: 'Заменить данные', exact: true }).click()
+      await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+      let before = await readDatabase(page)
+      expect(before.data.sessions).toHaveLength(2)
+      expect(before.data.caloriesLog).toMatchObject([{ kcal: 2150, protein: 123.5 }])
+      expect(before.data.waterLog).toMatchObject([{ ml: 525 }])
+      expect(before.data.measurements).toMatchObject([{ value: 81.375 }])
+
+      host.deploy('dist')
+      const installing = context.waitForEvent('serviceworker')
+      await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+      const worker = await installing
+      const apply = page.getByRole('button', { name: 'Обновить приложение' })
+      await apply.click()
+      await expect(page.getByText('Сначала закончи текущую тренировку.')).toBeVisible()
+      expect(await readDatabase(page)).toEqual(before)
+      let upgraded = page
+      if (mode === 'черновик') {
+        await page.close()
+        await expect.poll(() => worker.evaluate<boolean>(
+          'self.registration.waiting === null && self.registration.active?.state === "activated"',
+        )).toBe(true)
+        await context.setOffline(true)
+        upgraded = await context.newPage()
+        await upgraded.clock.setFixedTime(new Date(now))
+        await upgraded.goto(host.url + 'workouts/session/' + active.id)
+        await upgraded.getByRole('button', { name: 'Другое', exact: true }).click()
+        await expect(upgraded.getByLabel('Фактические повторения', { exact: true })).toHaveValue('11')
+        const renderer = await context.newCDPSession(upgraded)
+        await renderer.send('Emulation.setTimezoneOverride', { timezoneId: 'Pacific/Kiritimati' })
+        expect(await upgraded.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe('Pacific/Kiritimati')
+        await upgraded.reload()
+        await upgraded.getByRole('button', { name: 'Другое', exact: true }).click()
+        await expect(upgraded.getByLabel('Фактические повторения', { exact: true })).toHaveValue('11')
+        await renderer.detach()
+      } else {
+        await page.goto(host.url + 'workouts/session/' + active.id)
+        await page.getByRole('button', { name: 'Закончить разминку', exact: true }).click()
+        await expect(page.getByRole('heading', { name: 'Тренировка завершена', exact: true })).toBeVisible()
+        await page.goto(host.url + 'settings')
+        before = await readDatabase(page)
+        await apply.click()
+        await expect(page.getByText('Обновление завершено', { exact: true })).toBeVisible()
+        await context.setOffline(true)
+      }
+      expect(await readPwaId(upgraded, host.url)).toBe(beforeManifest)
+      await expect(upgraded.locator('script[type=module]')).not.toHaveAttribute('src', beforeModule!)
+      await expect(upgraded.locator('html')).toHaveAttribute('data-theme', 'dark')
+      const after = await readDatabase(upgraded)
+      expect(after).toEqual(before)
+      await upgraded.goto(host.url + 'settings')
+      await expect(upgraded.getByText('1.6.0', { exact: true })).toBeVisible()
+      await upgraded.goto(host.url + 'workouts/session/' + history.id)
+      await expect(upgraded.getByRole('heading', { name: 'Тренировка завершена', exact: true })).toBeVisible()
+      await info.attach('Сверка обновления', { contentType: 'application/json', body: JSON.stringify({
+        version: after.version, mode, stores: Object.fromEntries(Object.entries(after.data).map(([store, rows]) => [store, rows.length])),
+      }) })
+    } finally { await host.close() }
   })
 }
