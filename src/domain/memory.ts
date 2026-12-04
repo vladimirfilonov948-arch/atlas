@@ -182,12 +182,21 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
     const goal = source && checkedGoal(source, row, data)
     return source && goal ? [{ source, goal, row }] : []
   })
+  const acceptedIds = new Set(accepted.map(({ row }) => row.id))
+  const recordedGoals = records.flatMap(row => {
+    const source = bySource.get(JSON.stringify([row.sourceId, row.sourceExerciseId]))
+    if ((row.modelVersion !== oracleModelVersion && !acceptedIds.has(row.id)) || !source || row.status !== 'accepted' || row.needsReview || row.sourceDeleted || !row.applied ||
+      source.session.endedAt !== row.sourceEndedAt ||
+      progressionEvidence(source.exercise, !!row.recommendation.proposed.warmupGoals) !== row.evidence) return []
+    return [{ id: row.id, date: source.date, sessionId: source.session.id, sessionExerciseId: source.exercise.id,
+      load: row.applied, plan: source.exercise.base, program: row.templateName }]
+  })
   const history = sources.flatMap(source => {
     const work = facts(source)
     return work.length ? [{ key: sourceKey(source), sessionId: source.session.id, date: source.date, program: source.session.name,
       cycle: source.session.week?.cycleName, plan: source.exercise.base, equipment: source.equipment, role: source.exercise.role, sets: work }] : []
   })
-  const review = records.filter(row => !accepted.some(({ row: valid }) => valid.id === row.id))
+  const review = records.filter(row => !acceptedIds.has(row.id))
   const unverified = data.journal.filter(row => row.exerciseId === request.exerciseId &&
     !accepted.some(({ source, row: valid }) => source.session.id === row.sessionId && valid.positionId === row.positionId))
   const decisions = [...review.map(row => ({ id: row.id, program: row.templateName, at: row.sourceEndedAt, load: row.applied,
@@ -200,7 +209,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
       return { id: row.id, program: row.templateName, at: row.at, load: row.after,
         status: valid ? 'Решение MEMORY' : 'Требует проверки' }
     })]
-  if (!destination || destination.archived) return { history, decisions, candidates: [], reason: 'Упражнение недоступно для наследования.' }
+  if (!destination || destination.archived) return { history, decisions, recordedGoals, candidates: [], reason: 'Упражнение недоступно для наследования.' }
 
   const compatible = (source: Source) => source.exercise.base.kind === request.prescription.kind &&
     (!source.equipment || !destination.equipment || source.equipment === destination.equipment)
@@ -255,7 +264,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
         memoryEvidence(source.session, source.exercise), fit.plan, fit.reps]) }
   })
   return {
-    history, decisions, candidates, reason: candidates.length ? undefined :
+    history, decisions, recordedGoals, candidates, reason: candidates.length ? undefined :
       history.length ? 'Проверьте историю и задайте параметры вручную.' : 'Подтверждённых подходов пока нет.',
   }
 }

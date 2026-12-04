@@ -1,6 +1,7 @@
 import { CollapsiblePanel } from '../../components/CollapsiblePanel'
 import { PanelEmpty } from '../../components/ui'
 import { Link } from 'react-router-dom'
+import { PassportLink } from '../passport/PassportLink'
 import { exerciseHistory, personalRecords, recordLabels } from '../../domain/analytics'
 import { comparePerformance } from '../../domain/guidedProgression'
 import type { WorkoutSession } from '../../domain/sessions'
@@ -18,7 +19,8 @@ export function TrainingHighlights({ sessions, kind }: { sessions: WorkoutSessio
     {result ? <div className="dashboard-summary">
       <dl className="dashboard-reading">
         <dt>{record ? 'Последний личный рекорд' : 'Последний результат'}</dt>
-        <dd>{result.exercise.name}</dd>
+        <dd><PassportLink id={result.exercise.exerciseId} className="dashboard-exercise-link"
+          label={'Паспорт · ' + result.exercise.name}>{result.exercise.name}</PassportLink></dd>
         <dd className="dashboard-reading-value">{record ? `${recordLabels[record.kind]} · ${fmt.format(record.value)}` :
           result.load !== undefined ? `${fmt.format(result.load)} ${weightLabel(result.exercise.base)}` :
           result.seconds !== undefined ? `${fmt.format(result.seconds)} с` : `${fmt.format(result.reps)} повт.`}</dd>

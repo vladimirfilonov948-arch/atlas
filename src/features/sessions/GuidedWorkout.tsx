@@ -1,3 +1,4 @@
+import { PassportLink } from '../passport/PassportLink'
 import type { MemoryChoice } from '../../domain/memory'
 import { StepCounter } from '../../components/StepCounter'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -12,7 +13,7 @@ import { comparePerformance, exercisePerformance } from '../../domain/guidedProg
 import { revisedWorkSets } from '../../domain/progression'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
-  updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
+  draftFromActual, updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
   startRest, techniques, updateSet,
 } from '../../domain/sessions'
 import type { SessionSet, SessionExercise, SetDraft, WorkoutSession } from '../../domain/sessions'
@@ -177,11 +178,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       return
     }
     setInspect(undefined)
-    const fact = row.actual
-    setCorrection(correction?.id === row.id ? undefined : { id: row.id, draft: {
-      weight: String(fact.weight ?? ''), reps: String(fact.reps ?? ''), seconds: String(fact.seconds ?? ''),
-      rir: String(fact.rir ?? ''), technique: fact.technique ?? '', notes: fact.notes, pain: fact.pain,
-    } })
+    setCorrection(correction?.id === row.id ? undefined : { id: row.id, draft: draftFromActual(row.actual) })
   }
   const back = flow.phase === 'strength' && previous && <button className="data-button previous-set" type="button"
     aria-label="Предыдущий подход" aria-expanded={correction?.id === previous.row.id} onClick={() => inspectSet(previous.row)}>
@@ -583,6 +580,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       onClick={() => void retry()}>Повторить сохранение</button></div>}
     <p className="guide-save" aria-live="polite" role="status">{error ? 'Ошибка сохранения' : busy ? 'Сохранение…' : 'Сохранено'}</p>
     <footer className="guide-footer">
+      {current && !blocked && <PassportLink id={current.exerciseId} />}
       <Link className="data-button" to="/">Свернуть</Link>
       {!paused && <button type="button" className="data-button" disabled={blocked}
         onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}>Пауза тренировки</button>}

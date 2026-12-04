@@ -1,3 +1,4 @@
+import { PassportLink } from '../passport/PassportLink'
 import { useCallback, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -71,6 +72,7 @@ export function PositionPage() {
   return <>
     <PageHeading title="Прогрессия позиции" />
     <Link className="data-button" to="/workouts">К программам</Link>
+    {item && <PassportLink id={item.exerciseId} />}
     {loadError && <p role="alert" className="storage-error">{loadError}</p>}
     {data && !item && <p className="data-description">Позиция удалена из шаблона. История доступна ниже.</p>}
     {notice && <p role="status" className="data-feedback">{notice}</p>}
