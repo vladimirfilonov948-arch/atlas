@@ -222,7 +222,7 @@ describe('Прогрессия в IndexedDB', () => {
     expect((await repo.getWorkoutLibrary()).templates.find((entry) => entry.id === source.id)?.items[0]?.prescription)
       .toMatchObject({ baseWeight: 80 })
     await repo.decideProgression([{ id: row.id, action: 'accept' }])
-    await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).rejects.toThrow(/обработана/)
+    await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).resolves.toBeUndefined()
     expect(await read(session)).toMatchObject({ status: 'accepted', applied: { weight: 81.25, reps: [8, 8, 8] } })
     const library = await repo.getWorkoutLibrary()
     expect(library.exercises[0]?.prescription).toMatchObject({ baseWeight: 80 })
@@ -334,7 +334,7 @@ describe('Прогрессия в IndexedDB', () => {
     expect((await repo.getPositionProgression(source.id, 'position-A')).state).toEqual(backup.data.progressionStates?.[0])
     expect((await read(session)).status).toBe('accepted')
     expect(await repo.getProgressionHistory()).toMatchObject(backup.data.progressionHistory ?? [])
-    await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).rejects.toThrow(/обработана/)
+    await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).resolves.toBeUndefined()
   })
 
   it('мигрирует базу 0.5.0 и читает её тренировку без выдуманной привязки', async () => {

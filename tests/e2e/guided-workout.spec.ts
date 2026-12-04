@@ -61,17 +61,17 @@ test('ассистент восстанавливает этапы, подход
       await page.reload()
     }
     await guide.getByRole('button', { name: 'Закончить подход' }).click()
-    await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
+    if (reps === 10) {
+      await guide.getByRole('button', { name: 'Другое', exact: true }).click()
+      await guide.getByLabel('Фактические повторения', { exact: true }).fill('10')
+      await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
+    } else await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
     if (index === 0) {
       await expect(guide.getByText(/^Отдых перед подходом/)).toBeVisible()
-      const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
-      await expect(goal).toBeVisible()
-      await goal.click()
-      const exact = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
-      await exact.fill('9')
-      await guide.getByRole('button', { name: 'Отмена', exact: true }).click()
-      await expect(goal).toContainText('8 повт.')
-      await expect(guide.locator('.guide-content > .guide-hero strong')).toHaveText('0:20')
+      const goal = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
+      await expect(goal).toHaveText('8 повт.')
+      await expect(guide.getByRole('spinbutton', { name: /Точное значение: Цель по повторениям/ })).toHaveCount(0)
+      await expect(guide.locator('.guide-approach > .guide-hero strong')).toHaveText('0:20')
 
       const controls = guide.getByRole('region', { name: 'Таймер отдыха' })
       const buttons = await Promise.all(['−30 с', 'Пауза отдыха', '+30 с'].map(name =>
@@ -136,10 +136,10 @@ test('ассистент восстанавливает этапы, подход
   await expect(summary.getByText('35', { exact: true })).toBeVisible()
   await page.locator('.result-goal > summary').filter({hasText:'Подтягивания'}).click()
   await expect(page.locator('.result-goal .warmup-details')).toHaveCount(0)
-  await expect(page.getByText('Цель обновлена автоматически.')).toBeVisible()
-  await page.getByRole('button', { name: 'Отменить автообновление' }).click()
-  await page.getByRole('button', { name: 'Отменить обновление', exact: true }).click()
-  await expect(page.getByText('Предыдущая цель восстановлена.')).toBeVisible()
+  await expect(page.getByText('Ожидает подтверждения.')).toBeVisible()
+  await page.getByRole('button', { name: 'Принять', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
+  await expect(page.getByText('Принято.', { exact: true })).toBeVisible()
 })
 
 test('настройки этапов переживают сохранение, копирование и перезагрузку', async ({ page }) => {
@@ -171,7 +171,7 @@ test('настройки этапов переживают сохранение,
 })
 
 
-test('открывает точный ввод цели одним нажатием и хранит её для текущего подхода', async ({ page }) => {
+test('показывает цель как ориентир, сохраняет факт выше цели и возвращает фокус после правки веса', async ({ page }) => {
   const prescription = { ...press.prescription, warmupSets: 0, restSeconds: 0 }
   const exercise = { ...press, prescription }
   const program = { ...template, items: [{ id: 'position', exerciseId: exercise.id, prescription }] }
@@ -184,27 +184,21 @@ test('открывает точный ввод цели одним нажати�
   await page.goto('/workouts')
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+  const goal = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
   await expect(goal).toHaveText('8 повт.')
-  await goal.click()
-  const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
-  await expect(input).toBeFocused()
-  await input.fill('9')
-  await input.press('Enter')
-  await expect(goal).toHaveText('9 повт.')
-  await expect(goal).toBeFocused()
-  await expect(guide.getByRole('status')).toHaveText('Сохранено')
+  await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveCount(0)
   const weight = guide.getByRole('button', { name: 'Изменить фактический вес' })
   await weight.press('Enter')
   await expect(guide.getByLabel(/Фактический вес/)).toBeFocused()
   await guide.getByRole('button', { name: 'Отмена', exact: true }).press('Enter')
   await expect(weight).toBeFocused()
   await page.reload()
-  await expect(goal).toHaveText('9 повт.')
+  await expect(goal).toHaveText('8 повт.')
   await guide.getByRole('button', { name: 'Начать подход' }).click()
   await guide.getByRole('button', { name: 'Закончить подход' }).click()
   await guide.getByRole('button', { name: '9 повторений', exact: true }).click()
   await expect(goal).toHaveText('8 повт.')
+  await expect(guide.getByRole('button', { name: /^Сделано/ })).toContainText('9 повт.')
 })
 
 async function startSingleExercise(page: Page, exercise: Exercise) {

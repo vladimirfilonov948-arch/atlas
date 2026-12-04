@@ -16,6 +16,7 @@ import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
 import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
 import { GoalSetTable } from './GoalSetTable'
+import { GoalExplanation } from '../sessions/GoalExplanation'
 import { WarmupGoalDetails, warmupCountLabel } from '../sessions/WarmupDetails'
 
 function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
@@ -83,7 +84,10 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
 
   function propose(decisions: ProgressionDecision[]) {
     setError(undefined)
-    setPending(decisions)
+    setPending(decisions.map(decision => {
+      const expected = data?.find(entry => entry.record?.id === decision.id)?.decisionToken
+      return expected ? { ...decision, expected } : decision
+    }))
   }
 
   return <section className="progression-panel" aria-labelledby={compact ? 'session-goals-title' : 'progression-recommendations'}>
@@ -113,7 +117,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const performance = exercisePerformance(exercise, exercise.finishedEarly || recommendation.proposed.workSets !== undefined ? work : undefined)
       const prior = previous?.previous
       const actual = previous?.current ?? performance.total
-      const difference = prior === undefined ? undefined : actual - prior
+      const difference = previous?.delta
       const unit = performance.timed ? 'с' : 'повт.'
       const planned = entry.planned
       const splitPlannedLoad = compact && planned?.load.weight !== undefined && !!planned.load.reps?.length
@@ -146,7 +150,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
           <div><span>{performance.comparable ? 'Эта тренировка' : 'Подтверждено'}</span>
             <strong>{performance.completed ? `${insightNumber.format(actual)} ${unit}` : '—'}</strong></div>
           {difference !== undefined && <span className="progression-delta" data-improved={difference > 0}>
-            {signedNumber.format(difference)} {unit}{prior ? ` · ${signedNumber.format(difference / prior * 100)}%` : ''}
+            {signedNumber.format(difference)} {unit}{previous?.percent !== undefined ? ` · ${signedNumber.format(previous.percent)}%` : ''}
           </span>}
         </div>
         {exercise.finishedEarly && facts.length > 0 && facts.length < work.length &&
@@ -215,6 +219,9 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             ? 'Подтверждённая нагрузка сохранена.'
             : available ? 'Фактический результат изменён.' : 'Позиция уже изменена или удалена. Для нового расчёта нужна следующая тренировка.'}
         </p>}
+        {recommendation.warnings.length > 0 && <ul className="guide-forecast-warnings">
+          {recommendation.warnings.map(warning => <li key={warning}>{warning}</li>)}
+        </ul>}
         {id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
           {suggested && <button className="data-button data-button-accent" type="button" disabled={busy}
             onClick={() => propose([{ id, action: 'accept' }])}>Принять</button>}
@@ -229,13 +236,10 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         </div>}
         {!compact && manualEditor}
         {compact && comparison}
-        {showMethod && <details className="progression-method"><summary>Как рассчитано</summary>
-          <p className="data-description">{recommendation.reason}</p>
-          {recommendation.confidence && <p className="data-description">Оценка · {recommendation.confidence}</p>}
-          <p className="data-description">Подтверждённых рабочих подходов {facts.length}{facts.length > 0 && ` · ${facts.join(' / ')}`}</p>
-          {previous && <p className="data-description">Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
-          {recommendation.warnings.map((warning) => <p key={warning} className="data-description">{warning}</p>)}
-        </details>}
+        {showMethod && <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={facts.length} goal={loadLabel(goal, exercise.base)}>
+          {facts.length > 0 && <p>Подтверждённые результаты · {facts.join(' / ')}</p>}
+          {previous && <p>Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
+        </GoalExplanation>}
       </article>
       return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>
         <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :
@@ -253,7 +257,16 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
     <ConfirmDialog open={pending !== undefined} title="Подтвердить изменения нагрузки?" confirmLabel="Подтвердить"
       busy={busy} danger={false} error={error} onCancel={() => { setPending(undefined); setError(undefined) }}
       onConfirm={() => { if (pending) void perform(() => atlasRepository.decideProgression(pending), 'Изменения сохранены.') }}>
-      <p>Будут обновлены выбранные позиции шаблона. Сохранённые тренировки останутся прежними.</p>
+      <p>Будут обновлены выбранные позиции шаблона.</p>
+      {pending?.map(decision => {
+        const entry = data?.find(item => item.record?.id === decision.id)
+        const exercise = session.exercises.find(item => item.id === entry?.exerciseId)
+        if (!entry || !exercise) return null
+        const { current, proposed } = entry.recommendation
+        const next = decision.override ?? proposed
+        const count = proposed.workSets ?? exercise.base.workSets
+        return <p key={decision.id}>{exercise.name} · {loadLabel(current, exercise.base)} · {exercise.base.workSets} подх. → {loadLabel(next, exercise.base)} · {count} подх.</p>
+      })}
     </ConfirmDialog>
   </section>
 }

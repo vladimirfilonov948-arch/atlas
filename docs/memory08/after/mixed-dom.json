@@ -1,0 +1,71 @@
+[
+  {
+    "id": "D05-mixed",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 257.28125,
+      "width": 262,
+      "height": 445.484375,
+      "right": 291,
+      "bottom": 702.765625
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Почему такая цель"
+    ]
+  },
+  {
+    "id": "D05-mixed",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 257.28125,
+      "width": 332,
+      "height": 409.53125,
+      "right": 361,
+      "bottom": 666.8125
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Почему такая цель"
+    ]
+  },
+  {
+    "id": "D05-mixed",
+    "viewport": 1440,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 270.09375,
+      "width": 649.875,
+      "height": 377.703125,
+      "right": 920.875,
+      "bottom": 647.796875
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Почему такая цель"
+    ]
+  }
+]

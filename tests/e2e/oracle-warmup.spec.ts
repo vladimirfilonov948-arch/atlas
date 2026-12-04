@@ -64,13 +64,9 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     const finishSet = async (reps: number) => {
       await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
       await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
-      if (reps === 10) {
-        await guide.getByRole('button', { name: 'Другое', exact: true }).click()
-        await guide.getByLabel('Фактические повторения', { exact: true }).fill('10')
-        await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
-      } else {
-        await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
-      }
+      await guide.getByRole('button', { name: 'Другое', exact: true }).click()
+      await guide.getByLabel('Фактические повторения', { exact: true }).fill(String(reps))
+      await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
     }
     const saveWeight = async (weight: string) => {
       await guide.getByRole('button', { name: 'Изменить фактический вес', exact: true }).click()
@@ -144,10 +140,10 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
       await expect(overview.locator('.warmup-mark')).toHaveText('Разминка 2 подх. · 20 повт.')
       await expect(overview.locator('.insight-kpis')).toContainText('Рабочих повторений 45')
       await capture('analytics-overview', overview.locator('.insight-kpis'))
-      const strength = page.getByRole('region', { name: 'Прогресс упражнения' })
-      await strength.getByText('Подходы и повторения', { exact: true }).click()
-      const recorded = strength.locator('.insight-exercise-log .warmup-details').first()
-      await expect(recorded.locator('li strong')).toHaveText(['5 кг × 10', '6 кг × 10'])
+      await page.getByRole('region', { name: 'Выполненные упражнения' }).getByRole('link', { name: exercise.name }).click()
+      await page.getByText('История подходов · 1', { exact: true }).click()
+      const recorded = page.locator('.passport-log > li').first()
+      await expect(recorded.locator('ol > li').filter({ hasText: 'Разминка' })).toHaveText([/5 кг.*10 повт/, /6 кг.*10 повт/])
       await capture('analytics-details', recorded)
     }
     if (state === 'rejected') {
@@ -163,7 +159,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     if (state === 'accepted') {
       await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
       await expect(guide.locator('.weight-value strong')).toHaveText('5 кг')
-      await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('10 повт.')
+      await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('10 повт.')
       await finishSet(10)
       await skipRest()
       await expect(guide.locator('.weight-value strong')).toHaveText('7 кг')

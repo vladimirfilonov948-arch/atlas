@@ -81,7 +81,7 @@ for (const theme of ['light', 'dark'] as const) {
     const first = page.locator('[data-widget="starter"]')
     const stack = page.locator('[data-widget="data"], [data-widget="help"], [data-widget="cycle"], [data-widget="athlete"]')
     await expect(stack).toHaveCount(4)
-    await expect(stack.nth(1)).toContainText('Обучение')
+    await expect(stack.nth(1)).toContainText('Руководство и подсказки')
     await expect(stack.nth(2)).toContainText('Менструальный цикл')
     await expect(stack.nth(3)).toContainText('Профиль спортсмена')
     for (const width of [1440, 390]) {

@@ -13,6 +13,8 @@ export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
 }) {
   const [error, setError] = useState<string>()
   const plan = exercise.adjusted
+  const remainingGoals = exercise.sets.filter(set => set.kind === 'work' && set.status === 'pending')
+    .map(set => set.target.goalReps ?? set.target.minReps).join('/')
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -21,8 +23,7 @@ export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
       const restSeconds = formNumber(data, 'rest')
       const next = plan.kind === 'timed'
         ? { ...plan, restSeconds, durationSeconds: formNumber(data, 'seconds') }
-        : { ...plan, restSeconds, minReps: formNumber(data, 'min'), maxReps: formNumber(data, 'max'),
-          rir: formNumber(data, 'rir'), ...('baseWeight' in plan ? { baseWeight: formNumber(data, 'weight') } : {}) }
+        : { ...plan, restSeconds, rir: formNumber(data, 'rir'), ...('baseWeight' in plan ? { baseWeight: formNumber(data, 'weight') } : {}) }
       onSave(changeExercisePlan(exercise, next, count, newRecordId))
     } catch (cause) {
       setError(errorMessage(cause))
@@ -40,8 +41,11 @@ export function SessionPlanForm({ exercise, onSave, onClose, onDirty }: {
         {plan.kind === 'timed' ? <Field label="Длительность подхода, с">
           <input type="number" name="seconds" min={1} max={3600} required defaultValue={plan.durationSeconds} />
         </Field> : <>
-          <Field label="Минимум повторений"><input type="number" name="min" min={1} max={1000} required defaultValue={plan.minReps} /></Field>
-          <Field label="Максимум повторений"><input type="number" name="max" min={1} max={1000} required defaultValue={plan.maxReps} /></Field>
+          <Field label="Минимум повторений"><input type="number" value={plan.minReps} readOnly /></Field>
+          <Field label="Максимум повторений"><input type="number" value={plan.maxReps} readOnly /></Field>
+          <Field label="Цель оставшихся подходов, повт.">
+            <input type="text" value={remainingGoals} readOnly />
+          </Field>
           <Field label="Целевой RIR"><input type="number" name="rir" min={0} max={10} required defaultValue={plan.rir} /></Field>
         </>}
       </div>

@@ -1,0 +1,65 @@
+[
+  {
+    "id": "D05-mixed",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 180.28125,
+      "width": 262,
+      "height": 490.234375,
+      "right": 291,
+      "bottom": 670.515625
+    },
+    "controls": 2,
+    "minButtonHeight": 151.46875,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D05-mixed",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 180.28125,
+      "width": 332,
+      "height": 415.4375,
+      "right": 361,
+      "bottom": 595.71875
+    },
+    "controls": 2,
+    "minButtonHeight": 115.515625,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D05-mixed",
+    "viewport": 1440,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 215.09375,
+      "width": 649.875,
+      "height": 364.1875,
+      "right": 920.875,
+      "bottom": 579.28125
+    },
+    "controls": 2,
+    "minButtonHeight": 125.09375,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  }
+]

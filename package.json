@@ -1,9 +1,10 @@
 {
   "name": "atlas",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "АТЛАС — дневник тренировок, питания и прогресса",
   "scripts": {
     "test": "vitest run",
+    "test:chaos": "ATLAS_CHAOS=1 vitest run",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/build-worker.mjs",
     "preview": "vite preview",

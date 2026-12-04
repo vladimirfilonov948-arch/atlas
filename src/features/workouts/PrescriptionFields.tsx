@@ -1,3 +1,7 @@
+import { ProgramPresetControls } from './ProgramPresetControls'
+import { presetFieldNames } from '../../domain/programPresets'
+import type { PresetField, ProgramGoal, TrainingRole } from '../../domain/programPresets'
+import type { FormEvent } from 'react'
 import { methods, methodNames, readTempo } from '../../domain/trainingMethods'
 import type { Method } from '../../domain/trainingMethods'
 import { useId, useRef, useState } from 'react'
@@ -23,9 +27,9 @@ export function readPrescription(data: FormData, blankWeight = false) {
   })
 }
 
-function NumberField({ name, label, min, max, value, step = 1, required = true }: {
+function NumberField({ name, label, min, max, value, step = 1, required = true, readOnly = false }: {
   name: string; label: string; min: number; max: number; value: number | undefined
-  step?: number | 'any'; required?: boolean
+  step?: number | 'any'; required?: boolean; readOnly?: boolean
 }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -40,15 +44,20 @@ function NumberField({ name, label, min, max, value, step = 1, required = true }
   }
   return <div className="prescription-row"><label htmlFor={id}>{label}</label><div className="numeric-field">
     {adjustable && <button type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button>}
-    <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required}/>
+    <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required} readOnly={readOnly}/>
     {adjustable && <button type="button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>}
   </div></div>
 }
 
-export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false }: {
+export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder, repsReadOnly = false }: {
+  repsReadOnly?: boolean;
+  builder?: { goal: ProgramGoal | ''; role?: TrainingRole; fields: PresetField[]; onEdit: () => void };
   optionalWeight?: boolean; weightUnset?: boolean; initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
 }) {
   const defaults = true
+  const [role, setRole] = useState<TrainingRole | ''>(builder?.role ?? '')
+  const [eligible, setEligible] = useState(builder?.fields ?? [])
+  const [editedRange, setEditedRange] = useState<Partial<Record<'minReps' | 'maxReps', number>>>({})
   const [kind, setKind] = useState<LoadKind>(value?.kind ?? source?.kind ?? 'external')
   const [progression, setProgression] = useState<Prescription['progression'] | ''>(
     value?.progression ?? (defaults ? source?.kind === 'timed' ? 'manual' : 'double' : ''),
@@ -70,6 +79,22 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
   const effectiveBasis = assisted ? 'total' : basis
   const unchanged = weight?.unit === unit && weight.weightBasis === effectiveBasis
   const context = `${kind}:${unit}:${effectiveBasis}`
+  function markManual(event: FormEvent) {
+    if (!builder || !(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return
+    const name = event.target.name
+    if (name === 'minReps' || name === 'maxReps') {
+      const current = event.target instanceof HTMLInputElement ? event.target.valueAsNumber : NaN
+      setEditedRange(range => ({ ...range, [name]: current }))
+    }
+    if (Object.hasOwn(presetFieldNames, name)) {
+      setEligible(fields => fields.filter(field => field !== name))
+      builder.onEdit()
+    }
+  }
+  const range = {
+    minReps: editedRange.minReps ?? repetitions?.minReps ?? (initialMethod ? methods[initialMethod].minReps : 8),
+    maxReps: editedRange.maxReps ?? repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12),
+  }
   const advanced = <>
     <Field label="Режим прогрессии">
       <Choices aria-label="Режим прогрессии" name="progression" required options={{ ...(!defaults ? { '': 'Выбрать режим' } : {}), ...(timed
@@ -84,7 +109,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
     {Number(warmupSets) > 0 && <NumberField name="warmupSetSeconds" label="Секунд на разминочный подход (необязательно)"
       min={1} max={3600} value={value?.warmupSetSeconds} required={false} />}
     {timed ? progression === 'timed' && <NumberField name="durationStep" label="Шаг увеличения времени, с" min={1} max={3600}
-      value={duration?.durationStep ?? (defaults ? 5 : undefined)} /> : <>
+      value={duration?.durationStep ?? (defaults && !builder ? 5 : undefined)} /> : <>
       <Field label="Секунд на повторение"><input name="secondsPerRep" type="number" required step="any" min={0.1} max={120}
         value={tempo && !tempo.toUpperCase().includes('X') && previewSeconds ? previewSeconds : estimate || ''} readOnly={!!tempo && !tempo.toUpperCase().includes('X') && previewSeconds !== undefined}
         onChange={e=>setEstimate(Number(e.currentTarget.value))} /></Field>
@@ -102,14 +127,22 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
     </>}
   </>
 
-  return <div className={compact ? 'prescription-compact' : 'atlas-fields'}>
+  return <div className={compact ? 'prescription-compact' : 'atlas-fields'} onInputCapture={markManual} onChangeCapture={markManual}>
+    {builder && <ProgramPresetControls kind={kind} goal={builder.goal} role={role} fields={eligible}
+      onRole={setRole} onFields={setEligible} onProgression={setProgression} onApply={values => {
+        setEditedRange(range => ({ ...range,
+          ...(values.minReps !== undefined ? { minReps: values.minReps } : {}),
+          ...(values.maxReps !== undefined ? { maxReps: values.maxReps } : {}),
+        }))
+        builder.onEdit()
+      }} range={range} />}
     {kind === value?.kind && value.warmupGoals && (kind === 'bodyweight' || unchanged) &&
       <input type="hidden" name="warmupGoals" value={JSON.stringify(value.warmupGoals)} />}
     {!timed && <details className="prescription-advanced atlas-centered-disclosure"><summary><span>Метод тренировки{method && ' · ' + methodNames[method]}</span></summary>
       <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
         onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>
       {method && <><p>{methods[method].reps} повт. · {methods[method].sets} подх. · отдых {methods[method].rest} · RIR {methods[method].rir}</p>
-        <button type="button" className="data-button" onClick={event => {
+        <button type="button" className="data-button" disabled={repsReadOnly} onClick={event => {
           const form = event.currentTarget.form
           if (!form) return
           const preset = methods[method]
@@ -117,6 +150,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
             const field = form.elements.namedItem(name)
             if (field instanceof HTMLInputElement) { field.value=String(v); field.dispatchEvent(new Event('input',{bubbles:true})) }
           }
+          if (builder) { setEligible([]); builder.onEdit() }
           setEstimate(3); setTempo(preset.tempo); setProgression('double')
         }}>Применить параметры</button></>}
       <Field label="Темп повторения"><input name="tempo" placeholder="2–0–1–0" value={tempo} onChange={e => setTempo(e.currentTarget.value)} /></Field>
@@ -148,9 +182,9 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       <NumberField name="workSets" label="Рабочие подходы" min={1} max={50} value={value?.workSets ?? (initialMethod ? methods[initialMethod].workSets : 3)} />
       <NumberField name="restSeconds" label="Отдых между подходами, с" min={0} max={3600} value={value?.restSeconds ?? (initialMethod ? methods[initialMethod].restSeconds : 90)} />
       {timed ? <NumberField name="durationSeconds" label="Длительность подхода, с" min={1} max={3600}
-        value={duration?.durationSeconds ?? 30} /> : <>
-        <NumberField name="minReps" label="Минимум повторений" min={1} max={1000} value={repetitions?.minReps ?? (initialMethod ? methods[initialMethod].minReps : 8)} />
-        <NumberField name="maxReps" label="Максимум повторений" min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
+        value={duration?.durationSeconds ?? (builder ? undefined : 30)} /> : <>
+        <NumberField name="minReps" label="Минимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.minReps ?? (initialMethod ? methods[initialMethod].minReps : 8)} />
+        <NumberField name="maxReps" label="Максимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
       </>}
     </div>
     {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>

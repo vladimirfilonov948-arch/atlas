@@ -4,7 +4,7 @@
 .workout-order-item { border-top: 1px solid var(--edge); padding: 8px 0; }
 .workout-order-item strong, .workout-item-editor h3 { font-size: 14px; }
 .workout-order-item .data-actions { margin-block-start: var(--space-4); }
-.workout-item-editor { border-top: 1px solid var(--edge); padding-block-start: var(--space-8); }
+.workout-item-editor { border-top: 1px solid var(--edge); padding-block: var(--space-8) var(--space-16); }
 
 .workout-stage {
   display: grid;
@@ -230,6 +230,7 @@ details[open] > summary.goal-set-heading::after { transform: rotate(180deg); }
 .exercise-result-metrics dt { color: var(--muted); font-size: var(--text-caption); }
 .exercise-result-metrics dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
 
+.workout-template-actions { justify-content: center; }
 @media (width < 560px) {
   .workout-card > h2, .catalog-row h3 { font-size: var(--text-body); line-height: 18px; }
   :is(.workout-card > h2, .catalog-row h3) .exercise-position-link { line-height: 18px; }
@@ -399,4 +400,108 @@ button.plan-position-tile { color: var(--accent); }
   z-index: 1;
   padding-block: var(--space-8) max(var(--space-8), env(safe-area-inset-bottom));
   background: var(--panel);
+}
+
+.program-preset-preview,
+.program-preset-options {
+  min-width: 0;
+  display: grid;
+  padding: 8px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+
+.program-preset-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.program-preset-preview > summary,
+.program-preset-options > summary {
+  min-height: 44px;
+  align-content: center;
+}
+
+.program-preset-options > button {
+  margin-top: 8px;
+}
+
+.program-preset-actions {
+  padding-block: var(--space-12);
+}
+
+.program-preset-rows,
+.program-preset-values {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.program-preset-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.program-preset-rows > li {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.program-preset-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.program-preset-row-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.program-preset-row-title span {
+  display: block;
+  color: var(--muted);
+}
+
+.program-preset-row-title span,
+.program-preset-values {
+  font-size: .875rem;
+}
+
+.program-preset-values > li {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.program-preset-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 0 8px;
+  margin: 8px 0;
+}
+
+.program-preset-checks > label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: .875rem;
+}
+
+.program-preset-checks input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+}
+
+.program-preset-rows .data-description,
+.template-position-role {
+  margin: 0;
 }

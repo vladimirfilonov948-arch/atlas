@@ -1,3 +1,8 @@
+import { ContextHelp } from '../wellness/ContextHelp'
+import { PassportLink } from '../passport/PassportLink'
+import type { MemoryChoice } from '../../domain/memory'
+import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
+import { ExerciseDialog } from '../../components/ExerciseDialog'
 import { ExercisePlanMatrix, prescriptionMetrics } from './ExercisePlanMatrix'
 import { LibraryExerciseDialog } from './LibraryExerciseDialog'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
@@ -18,7 +23,7 @@ import { SessionHistory } from '../sessions/SessionHistory'
 import { useCallback, useRef, useState } from 'react'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { PageHeading } from '../../components/ui'
-import { atlasRepository } from '../../data/repository'
+import { atlasRepository, newRecordId } from '../../data/repository'
 import { estimateWorkoutDuration, loadKinds, muscles, workoutCategories } from '../../domain/workouts'
 import type { Exercise, WorkoutTemplate } from '../../domain/workouts'
 import { Choices, Field, errorMessage } from '../formFields'
@@ -34,6 +39,8 @@ const loadLibrary = () => atlasRepository.getWorkoutLibrary()
 type Deletion = { kind: 'exercise'; record: Exercise; linked: WorkoutTemplate[] } |
   { kind: 'template'; record: WorkoutTemplate }
 
+type CopyDraft = { template: WorkoutTemplate; id: string }
+
 type Editor = { kind: 'activity'; source: ActivityReference; existing: boolean } | { kind: 'exercise'; existing?: Exercise; source?: CatalogExercise } | { kind: 'template'; existing?: WorkoutTemplate; catalogSelection?: string[]; positionId?: string }
 
 export function WorkoutsPage() {
@@ -42,14 +49,16 @@ export function WorkoutsPage() {
   const params = new URLSearchParams(location.search)
   const [weights, setWeights] = useState<string | undefined>(() => params.get('weights') ?? undefined)
   const [section, setSection] = useState<'programs' | 'exercises' | 'history' | 'ready'>(
-    () => params.get('view') === 'history' ? 'history' : params.get('view') === 'ready' ? 'ready' : 'programs',
+    () => params.get('view') === 'history' ? 'history' : params.get('view') === 'ready' ? 'ready' : params.get('view') === 'exercises' ? 'exercises' : 'programs',
   )
   const { data: active } = useStoredData(loadActive)
-  const [chosenLibrary, setLibraryView] = useState<'catalog' | 'mine'>()
+  const [chosenLibrary, setLibraryView] = useState<'catalog' | 'mine' | undefined>(() => params.get('library') === 'mine' ? 'mine' : params.get('library') === 'catalog' ? 'catalog' : undefined)
   const [picked, setPicked] = useState<string[]>([])
   const [destination, setDestination] = useState('')
-  const [search, setSearch] = useState('')
-  const [archive, setArchive] = useState(false)
+  const [search, setSearch] = useState(() => params.get('q') ?? '')
+  const [archive, setArchive] = useState(() => params.get('archive') === '1')
+  const [copy, setCopy] = useState<CopyDraft>()
+  const [copyChoices, setCopyChoices] = useState<MemoryChoice[]>([])
   const [editorRevision, setEditorRevision] = useState(0)
   const [editor, setEditor] = useState<Editor>()
   const [libraryExercise, setLibraryExercise] = useState<Exercise>()
@@ -127,6 +136,20 @@ export function WorkoutsPage() {
       setPicked([])
       closeEditor()
       setNotice('Шаблон сохранён.')
+    }
+  }
+
+  async function requestCopy(template: WorkoutTemplate) {
+    try {
+      const entries = await atlasRepository.getExerciseMemory(templateMemoryPositions([template]))
+      if (entries.some(({ view }) => view.history.length || view.decisions.length)) {
+        setCopyChoices([])
+        setCopy({ template, id: newRecordId() })
+      } else {
+        await perform(() => atlasRepository.copyTemplate(template.id), 'Копия шаблона сохранена.')
+      }
+    } catch (cause) {
+      setActionError(errorMessage(cause))
     }
   }
 
@@ -220,7 +243,7 @@ export function WorkoutsPage() {
 
   return (
     <>
-      <PageHeading title={editor?.kind === "template" ? "Программы" : "Тренировки"} description={editor?.kind === "template" ? "Конструктор тренировочного шаблона" : "Тренировочные шаблоны и библиотека упражнений"} />
+      <PageHeading title={editor?.kind === "template" ? "Программы" : "Тренировки"} {...(editor?.kind === "template" ? { description: "Конструктор тренировочного шаблона" } : section !== "ready" ? { description: "Тренировочные шаблоны и библиотека упражнений" } : {})} />
       <div className="workout-tabs" role="group" aria-label="Разделы тренировок">
         {([['programs', 'Программы'], ['ready', 'Готовые программы'], ['exercises', 'Упражнения'], ['history', 'История']] as const).map(([value, label]) =>
           <button key={value} type="button" className="data-button" aria-pressed={section === value} onClick={() => {
@@ -288,7 +311,7 @@ export function WorkoutsPage() {
                 }}>Добавить выбранные ({picked.length})</button>
                 <button type="button" className="data-button" onClick={() => setPicked([])}>Очистить выбор</button>
               </div>}
-              <CatalogList selected={picked} onToggle={(row) => setPicked((current) => current.includes(row.id)
+              <CatalogList passport selected={picked} onToggle={(row) => setPicked((current) => current.includes(row.id)
                 ? current.filter((id) => id !== row.id)
                 : [...current.filter((id) => row.stage !== 'cardio' || catalogById.get(id)?.stage !== 'cardio'), row.id])}
                 canEdit={(source) => library.has(source.id)}
@@ -317,6 +340,7 @@ export function WorkoutsPage() {
                   <h2><button className="data-button exercise-position-link" type="button" aria-haspopup="dialog"
                     onClick={() => setLibraryExercise(exercise)}>{exercise.name}</button></h2>
                   <p className="data-description">{exercise.primaryMuscles.map((id) => muscles[id]).join(', ')}</p>
+                  <PassportLink id={exercise.id} from={'/workouts?' + new URLSearchParams({ view: 'exercises', library: 'mine', archive: archive ? '1' : '0', q: search })} />
                   <p className="data-description">{prescriptionLabel(exercise.prescription)}</p>
                   {exercise.prescription.warmupSets > 0 && <p className="data-description">
                     <span className="warmup-mark">Разминка · {exercise.prescription.warmupSets} подх.
@@ -360,15 +384,29 @@ export function WorkoutsPage() {
                 return (
                   <article key={template.id} className="surface calendar-panel workout-card" aria-label={template.name}>
                     <h2>{template.name}</h2>
+                    {copy?.template.id === template.id && <ExerciseDialog title="Копировать программу"
+                      scope={template.name} onClose={() => setCopy(undefined)}>
+                      <MemoryPanel positions={templateMemoryPositions([copy.template],
+                        Object.fromEntries([...library.values()].map(item => [item.id, item.name])) )}
+                        choices={copyChoices} onChange={setCopyChoices} />
+                      <div className="data-actions">
+                        <button className="data-button" type="button" onClick={() => setCopy(undefined)}>Отмена</button>
+                        <button className="data-button data-button-accent" type="button" onClick={() => void perform(async () => {
+                          await atlasRepository.copyTemplate(template.id, copyChoices, copy.template, copy.id)
+                          setCopy(undefined)
+                        }, 'Копия шаблона сохранена.')}>Сохранить копию</button>
+                      </div>
+                    </ExerciseDialog>}
                     <p className="data-description">{!template.id.startsWith('starter:') && workoutCategories[template.category] + ' · '}Упражнений: {exerciseCount}</p>
                     <p className="data-description">Рабочих подходов: {duration.workSets + (template.pendingWeights?.reduce((sum, row) => sum + row.prescription.workSets, 0) ?? 0)} · {needWeights ? 'Рабочие веса уточняются' : durationLabel(duration.minSeconds, duration.maxSeconds)}</p>
-                    {(exerciseCount > 0 || template.notes) && <details className="workout-disclosure">
+                    {(exerciseCount > 0 || template.notes) && <details className="workout-disclosure" open={params.get('template') === template.id ? true : undefined}>
                       <summary>Состав шаблона</summary>
                       <ol className="plan-position-list">
                         {template.items.map((item, index) => <li key={item.id}>
                           <ExercisePlanMatrix name={`${index + 1}. ${library.get(item.exerciseId)?.name ?? 'Упражнение удалено'}`}
                             metrics={prescriptionMetrics(item.prescription)}
                             onEdit={() => openEditor({ kind: 'template', existing: template, positionId: item.id })} />
+                          <PassportLink id={item.exerciseId} from={'/workouts?template=' + encodeURIComponent(template.id)} label={'Паспорт · ' + (library.get(item.exerciseId)?.name ?? 'упражнение')} />
                         </li>)}
                         {template.pendingWeights?.map(({ id, exerciseId, prescription }, index) => <li key={id}>
                           <ExercisePlanMatrix name={`${template.items.length + index + 1}. ${library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}`}
@@ -388,7 +426,7 @@ export function WorkoutsPage() {
                       </div>
                     </details>}
                     {!active && ready && !needWeights && <details className="workout-disclosure">
-                      <summary>Режим запуска</summary>
+                      <summary>Другая дата или режим</summary>
                       <div className="workout-launch-options">
                         <Field label="Дата тренировки"><input type="date" value={launchDate} min="1900-01-01" max="9998-12-31"
                           onChange={(event) => {
@@ -409,7 +447,7 @@ export function WorkoutsPage() {
                         disabled={busy || editState.busy || !launchDate || !ready || needWeights} onClick={() => startWorkout(template.id)}>{launchDate > todayDate() ? 'Запланировать тренировку' : 'Начать тренировку'}</button>}
                       <button type="button" className="data-button" onClick={() => openEditor({ kind: 'template', existing: template })}>Редактировать</button>
                       <button type="button" className="data-button" disabled={busy || editState.busy}
-                        onClick={() => void perform(() => atlasRepository.copyTemplate(template.id), 'Копия шаблона сохранена.')}>Копировать</button>
+                        onClick={() => void requestCopy(template)}>Копировать</button>
                       <button type="button" className="data-button data-button-danger" disabled={busy || editState.busy}
                         onClick={() => startDeletion({ kind: 'template', record: template })}>Удалить</button>
                     </div>
@@ -420,6 +458,7 @@ export function WorkoutsPage() {
           )}
         </>
       )}
+      {section !== 'ready' && <ContextHelp path="/workouts" />}
       {libraryExercise && <LibraryExerciseDialog exercise={libraryExercise} onEditState={reportEditState} onClose={() => setLibraryExercise(undefined)} onSaved={(saved) => {
         addCreatedExercise(saved)
         setLibraryExercise(undefined)

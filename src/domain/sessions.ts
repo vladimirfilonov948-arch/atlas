@@ -1,3 +1,4 @@
+import type { TrainingRole } from './programPresets'
 import { closeFlow, newFlow } from './workoutStages'
 import type { GuidedFlow, WorkoutStages } from './workoutStages'
 import { defaultPolicy, progressionBasis, progressionKey } from './progression'
@@ -7,6 +8,8 @@ import { weekOnDate, weekTypes } from './training'
 import type { LoadFactors, TrainingCycle, WeekType } from './training'
 import { parsePrescription } from './workouts'
 import type { Exercise, Prescription, WorkoutTemplate } from './workouts'
+
+export const maxSessionSets = 120
 
 export const techniques = { good: 'Хорошая', fair: 'С отклонениями', poor: 'Плохая' } as const
 export type SetKind = 'warmup' | 'work'
@@ -57,6 +60,8 @@ export interface SessionExercise {
   id: string
   exerciseId: string
   name: string
+  role?: TrainingRole
+  equipment?: NonNullable<Exercise['equipment']>
   primaryMuscles: Exercise['primaryMuscles']
   secondaryMuscles: Exercise['secondaryMuscles']
   base: Prescription
@@ -115,6 +120,13 @@ export const emptySetDraft: SetDraft = {
   weight: '', reps: '', rir: '', seconds: '', technique: '', pain: false, notes: '',
 }
 
+export function draftFromActual(fact: SetActual): SetDraft {
+  return {
+    weight: String(fact.weight ?? ''), reps: String(fact.reps ?? ''), seconds: String(fact.seconds ?? ''),
+    rir: String(fact.rir ?? ''), technique: fact.technique ?? '', notes: fact.notes, pain: fact.pain,
+  }
+}
+
 export function weekAtStart(cycles: TrainingCycle[], now: number): SessionWeek | undefined {
   return weekAtDate(cycles, todayDate(new Date(now)))
 }
@@ -158,12 +170,14 @@ export function newSet(plan: Prescription, kind: SetKind, id: string): SessionSe
 }
 
 export function snapshotExercise(
-  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek, reps?: number[],
+  exercise: Exercise, input: Prescription, id: string, nextId: () => string, week?: SessionWeek, reps?: number[], role?: TrainingRole,
 ): SessionExercise {
   const base = parsePrescription(input)
   const adjusted = adjustPrescription(base, week)
   return {
     id, exerciseId: exercise.id, name: exercise.name,
+    ...(role ? { role } : {}),
+    ...(exercise.equipment ? { equipment: exercise.equipment } : {}),
     primaryMuscles: [...exercise.primaryMuscles], secondaryMuscles: [...exercise.secondaryMuscles],
     base, adjusted, skipped: false,
     sets: [
@@ -197,7 +211,7 @@ export function createSession(
     if (!exercise) throw new Error('В шаблоне отсутствует упражнение.')
     const stored = byPosition.get(progressionKey(template.id, item.id))
     const state = stored?.exerciseId === exercise.id && stored.basis === progressionBasis(item.prescription) ? stored : undefined
-    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week, state?.reps)
+    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week, state?.reps, item.role)
     const required = snapshot.sets.filter((set) => set.kind === 'work').map(({ id, target }) => ({ id, target: { ...target } }))
     return {
       ...snapshot, origin: {
@@ -234,6 +248,10 @@ export function changeExercisePlan(
   const adjusted = parsePrescription({ ...plan, workSets: Math.max(1, count) })
   const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
   if (count < workDone) throw new Error('Количество рабочих подходов меньше числа уже отмеченных подходов.')
+  const warmupCount = exercise.sets.filter((set) => set.kind === 'warmup').length
+  if (warmupCount + count + (exercise.beforeGentle?.removed.length ?? 0) > maxSessionSets) {
+    throw new Error(`В упражнении может быть не больше ${maxSessionSets} подходов с учётом разминки и восстановленного плана.`)
+  }
   const pending = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'pending')
   const remaining = count - workDone
   // Retain entered results and ids. Removing a draft with entered facts must be explicit.
@@ -241,9 +259,20 @@ export function changeExercisePlan(
     throw new Error('У удаляемых подходов есть черновики. Уберите их по одному после подтверждения.')
   }
   const keep = new Set(pending.slice(0, remaining).map((set) => set.id))
+  const range = exercise.adjusted
+  const sameRange = adjusted.kind !== 'timed' && range.kind !== 'timed' &&
+    adjusted.minReps === range.minReps && adjusted.maxReps === range.maxReps
+  const updatedTarget = (savedGoal?: number) => {
+    const target = targetFor(adjusted, 'work')
+    if (adjusted.kind === 'timed') return target
+    if (savedGoal === undefined || (!sameRange && (savedGoal < adjusted.minReps || savedGoal > adjusted.maxReps))) return target
+    return { ...target, goalReps: savedGoal, minReps: Math.min(adjusted.minReps, savedGoal), maxReps: Math.max(adjusted.maxReps, savedGoal) }
+  }
   const sets = exercise.sets.filter((set) => set.kind === 'warmup' || set.status !== 'pending' || keep.has(set.id))
-    .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: targetFor(adjusted, 'work') } : set)
-  for (let index = pending.length; index < remaining; index += 1) sets.push(newSet(adjusted, 'work', nextId()))
+    .map((set) => set.kind === 'work' && set.status === 'pending' ? { ...set, target: updatedTarget(set.target.goalReps) } : set)
+  for (let index = pending.length; index < remaining; index += 1) {
+    sets.push({ ...newSet(adjusted, 'work', nextId()), target: updatedTarget() })
+  }
   return { ...exercise, adjusted, sets,
     ...('baseWeight' in adjusted && exercise.workingWeight !== undefined ? { workingWeight: adjusted.baseWeight } : {}) }
 }

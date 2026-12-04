@@ -1,5 +1,7 @@
+import { PassportLink } from '../passport/PassportLink'
 import { Dumbbell, Flame, HeartPulse, Minus, Plus, Wind } from 'lucide-react'
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { atlasRepository } from '../../data/repository'
 import { equipmentNames, filterCatalog, stageNames } from '../../domain/exerciseCatalog'
 import type { CatalogExercise, Equipment } from '../../domain/exerciseCatalog'
@@ -15,12 +17,13 @@ const shortcutLabels = ['Грудь', 'Спина', 'Плечи', 'Ноги', '�
 const groups: Muscle[][] = [['chest'], ['lats', 'upperBack', 'lowerBack'], ['frontDelts', 'sideDelts', 'rearDelts'],
   ['quads', 'hamstrings', 'calves', 'glutes'], ['glutes'], ['abs']]
 
-export function CatalogList({ fixedStage, selected, onToggle, onCopy, canEdit, onEdit }: {
-  canEdit?: (source: CatalogExercise) => boolean; onEdit?: (source: CatalogExercise) => void;
+export function CatalogList({ fixedStage, selected, onToggle, onCopy, canEdit, onEdit, passport }: {
+  passport?: boolean; canEdit?: (source: CatalogExercise) => boolean; onEdit?: (source: CatalogExercise) => void;
   fixedStage?: Phase; selected: string[]; onToggle: (item: CatalogExercise) => void; onCopy?: (item: CatalogExercise) => void
 }) {
   const { data, error } = useLibraryPreferences()
-  const [query, setQuery] = useState('')
+  const location = useLocation()
+  const [query, setQuery] = useState(() => passport ? new URLSearchParams(location.search).get('q') ?? '' : '')
   const [stage, setStage] = useState<Phase | ''>(fixedStage ?? '')
   const [equipment, setEquipment] = useState<Equipment | ''>('')
   const [muscle, setMuscle] = useState<Muscle | ''>('')
@@ -65,6 +68,7 @@ export function CatalogList({ fixedStage, selected, onToggle, onCopy, canEdit, o
           {onCopy && <details className="catalog-row-details"><summary>Подробнее</summary>
             <p>{row.notes} {loadKinds[row.kind]}{row.kind === 'external' || row.kind === 'weighted' ? ` · ${weightBases[row.weightBasis]}` : ''}</p>
             <div className="data-actions">
+              {passport && <PassportLink id={row.id} from={'/workouts?' + new URLSearchParams({ view: 'exercises', library: 'catalog', q: query })} />}
               <button type="button" className="data-button" onClick={() => onCopy(row)}>Создать копию</button>
               <button type="button" className="data-button" onClick={() => {
                 setFailure(undefined)

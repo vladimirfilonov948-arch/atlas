@@ -1,6 +1,8 @@
 import { weightMethods } from '../../domain/trainingMethods'
-import { useState } from 'react'
-import { Info, X } from 'lucide-react'
+import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ChevronDown, Info, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { atlasRepository } from '../../data/repository'
 import { errorMessage } from '../formFields'
 import { useWellness } from './useWellness'
@@ -9,7 +11,6 @@ const sectionHelp: Record<string, string> = {
   '/' : 'Здесь можно начать занятие или вернуться к текущему подходу.',
   '/dashboard': 'Выбери в настройках показатели, которые хочешь видеть здесь.',
   '/calendar': 'Здесь можно настроить цикл, распределить тренировки по дням или перенести занятие.',
-  '/workouts': 'Здесь хранятся программы, упражнения и тренировки. Используй готовую программу или собери свою.',
   '/nutrition': 'Здесь видны расчётные ориентиры по питанию. Учёт воды и дневных калорий можно включить отдельно.',
   '/measurements': 'Записывай вес и обхваты. Средние значения помогают увидеть динамику.',
   '/analytics': 'Здесь АТЛАС сравнивает подтверждённые результаты, показывает объём и прогнозы.',
@@ -37,23 +38,48 @@ const topics: Record<string, [string,string][]> = {
   ],
 }
 
-export function ContextHelp({ path, intro = false }: { path: string; intro?: boolean }) {
+const guideChapters: Record<string, string> = {
+  '/calendar': 'schedule',
+  '/workouts': 'workouts',
+  '/nutrition': 'nutrition',
+  '/analytics': 'oracle',
+}
+
+export function ContextHelp({ path, intro = false, action }: { path: string; intro?: boolean; action?: ReactNode }) {
   const { data } = useWellness()
   const [error, setError] = useState<string>()
-  if (!data || data.settings.helpDisabled) return null
-  if (path.startsWith('/workouts/session/')) path='/workouts'
+  const [expanded, setExpanded] = useState(false)
+  const panelId = useId()
+  if (!data || data.settings.helpDisabled) return action && <div className="context-help-actions">{action}</div>
+  const activeWorkout = path.startsWith('/workouts/session/')
+  if (activeWorkout) {
+    if (intro) return null
+    path = '/workouts'
+  }
   const tip = sectionHelp[path]
   if (!tip && !topics[path]) return null
   const first = tip && !data.settings.helpSeen.includes(path)
   if (intro ? !first : !topics[path]) return null
+  const content = <>
+    {topics[path]?.map(([title, text]) => <details className="context-topic" key={title}>
+      <summary>{title}<Info size={15} aria-hidden="true" /></summary><p>{text}</p>
+    </details>)}
+    <Link className="data-button" to={'/settings?guide=' + (activeWorkout ? 'session' : guideChapters[path])}>Открыть руководство</Link>
+  </>
+  if (action) return <aside aria-label="Подсказки раздела" className="context-help-inline">
+    <div className="context-help-actions">
+      {action}
+      <button type="button" className="data-button" aria-expanded={expanded} aria-controls={panelId}
+        onClick={() => setExpanded(!expanded)}>Подсказки <ChevronDown size={16} aria-hidden="true" /></button>
+    </div>
+    <div id={panelId} className="context-help" hidden={!expanded}>{content}</div>
+  </aside>
   return <aside className={intro ? 'context-help context-intro' : 'context-help'} aria-label="Подсказки раздела">
     {intro && first && <div className="context-tip"><Info size={17} aria-hidden="true" /><p>{tip}</p>
       <button type="button" className="icon-button" aria-label="Закрыть подсказку" onClick={() =>
         void atlasRepository.noteHelp(path).catch((cause: unknown) => setError(errorMessage(cause)))}><X size={17} /></button></div>}
     {!intro && topics[path] && <details className={path === '/nutrition' ? undefined : 'atlas-centered-disclosure'}><summary><Info size={16} aria-hidden="true" /> Подсказки</summary>
-      {topics[path]?.map(([title, text]) => <details className="context-topic" key={title}>
-        <summary>{title}<Info size={15} aria-hidden="true" /></summary><p>{text}</p>
-      </details>)}
+      {content}
     </details>}
     {error && <p className="storage-error" role="alert">{error}</p>}
   </aside>
@@ -70,7 +96,8 @@ export function HelpSettings() {
     } catch (cause) { setNotice(errorMessage(cause)) }
   }
   return <section className="surface atlas-panel">
-    <h2>Обучение</h2>
+    <h2>Руководство и подсказки</h2>
+    <Link className="data-button" to="/settings?guide=start">Руководство пользователя</Link>
     <label className="starter-check"><input type="checkbox" checked={!data.settings.helpDisabled}
       onChange={(event) => void save(!event.currentTarget.checked, false)} /> Показывать подсказки</label>
     <button className="data-button" type="button" onClick={() => void save(false, true)}>Запустить обучение снова</button>

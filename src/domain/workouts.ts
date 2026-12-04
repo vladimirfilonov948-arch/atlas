@@ -1,3 +1,5 @@
+import { presetFieldNames, programGoals, trainingRoles } from './programPresets'
+import type { PresetField, ProgramGoal, TrainingRole } from './programPresets'
 import { methodNames, readTempo } from './trainingMethods'
 import type { Method } from './trainingMethods'
 import { equipmentNames, loadKinds, muscleList, weightBases } from './exerciseMetadata'
@@ -73,20 +75,24 @@ export interface Exercise extends ExerciseDraft {
   archived: boolean
 }
 
-export interface WorkoutItem {
+interface PositionContext {
   id: string
   exerciseId: string
+  role?: TrainingRole
+  presetFields?: PresetField[]
+}
+
+export interface WorkoutItem extends PositionContext {
   prescription: Prescription
 }
 
-export interface PendingWeight {
-  id: string
-  exerciseId: string
+export interface PendingWeight extends PositionContext {
   order: number
   prescription: Omit<Extract<Prescription, { baseWeight: number }>, 'baseWeight'>
 }
 
 export interface WorkoutDraft {
+  goal?: ProgramGoal
   defaultMethod?: Method
   name: string
   category: keyof typeof workoutCategories
@@ -176,6 +182,21 @@ export function parseExercise(value: unknown): Exercise {
   return { ...parseExerciseDraft(input), id: string(input.id, 'Идентификатор упражнения', 100), archived: input.archived }
 }
 
+function parsePositionContext(input: Record<string, unknown>, plan: Prescription) {
+  const fields = input.presetFields
+  if (fields !== undefined && (!Array.isArray(fields) || fields.length > 6)) {
+    throw new Error('Проверьте поля пресета позиции.')
+  }
+  const eligible = Array.isArray(fields)
+    ? [...new Set(fields.map(field => option(field, presetFieldNames, 'Поле пресета')))]
+      .filter(field => plan.kind !== 'timed' || field === 'workSets' || field === 'restSeconds')
+    : []
+  return {
+    ...(input.role !== undefined ? { role: option(input.role, trainingRoles, 'Роль упражнения') } : {}),
+    ...(eligible.length ? { presetFields: eligible } : {}),
+  }
+}
+
 export function parseWorkoutDraft(value: unknown): WorkoutDraft {
   const input = record(value)
   if (!Array.isArray(input.items) || input.items.length > 100) throw new Error('В шаблоне может быть до 100 упражнений.')
@@ -185,10 +206,11 @@ export function parseWorkoutDraft(value: unknown): WorkoutDraft {
     const id = string(item.id, 'Позиция шаблона', 100)
     if (ids.has(id)) throw new Error('Позиция шаблона указана повторно.')
     ids.add(id)
+    const prescription = parsePrescription(item.prescription)
     return {
       id,
       exerciseId: string(item.exerciseId, 'Идентификатор упражнения', 100),
-      prescription: parsePrescription(item.prescription),
+      ...parsePositionContext(item, prescription), prescription,
     }
   })
   const pending = input.pendingWeights ?? []
@@ -206,10 +228,11 @@ export function parseWorkoutDraft(value: unknown): WorkoutDraft {
     const prescription = parsePrescription({ ...plan, baseWeight: 0 })
     if (!('baseWeight' in prescription)) throw new Error('Для этой позиции начальный вес не нужен.')
     const { baseWeight: _checkedDefault, ...other } = prescription
-    return { id, exerciseId: string(row.exerciseId, 'Упражнение', 100), order, prescription: other }
+    return { id, exerciseId: string(row.exerciseId, 'Упражнение', 100), order, ...parsePositionContext(row, prescription), prescription: other }
   })
   return {
     name: string(input.name, 'Название', 120),
+    ...(input.goal !== undefined ? { goal: option(input.goal, programGoals, 'Цель программы') } : {}),
     ...(input.defaultMethod ? {defaultMethod:option(input.defaultMethod,methodNames,'Метод шаблона')} : {}),
     category: option(input.category, workoutCategories, 'Категория'),
     notes: string(input.notes, 'Заметки', 4000, true),

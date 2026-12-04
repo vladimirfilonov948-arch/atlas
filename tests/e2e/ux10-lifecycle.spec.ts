@@ -192,7 +192,7 @@ test('U10 · своё упражнение от создания до повто
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + name }).click()
   await expect(position).toBeVisible()
-  const nextReps = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+  const nextReps = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
   await expect(weight).toContainText('22 кг')
   await expect(nextReps).toHaveText('10 повт.')
   const activeUrl = page.url()
@@ -236,21 +236,22 @@ test('U10 · своё упражнение от создания до повто
   await page.getByLabel('Дополнительное упражнение').selectOption({ label: name })
   await page.getByRole('button', { name: 'Добавить к занятию' }).click()
   await page.getByRole('button', { name: 'Параметры · ' + name }).click()
+  await editor.getByText('Память упражнения', { exact: true }).click()
+  await editor.getByLabel('Решение MEMORY').selectOption({ label: 'Адаптировать нагрузку' })
+  await editor.getByLabel('Оборудование и вариант упражнения совпадают').check()
   await expect(editor).toContainText('22 кг · 11/12 повт. · 2 подх.')
-  await editor.getByRole('button', { name: 'Использовать последнюю цель' }).click()
+  await editor.getByRole('button', { name: 'Применить цель' }).click()
   await page.getByRole('button', { name: 'Сохранить занятие' }).click()
   await expect(page.getByText('Занятие сохранено.', { exact: true })).toBeVisible()
 
   await page.goto('/analytics')
-  const strength = page.getByRole('region', { name: 'Прогресс упражнения' })
-  await strength.getByLabel('Упражнение').selectOption({ label: name })
-  await expect(strength.getByRole('group', { name: 'Фактические результаты упражнения' })).toBeVisible()
-  await strength.getByRole('button', { name: 'Карточка упражнения' }).click()
-  const analyticsResult = page.getByRole('dialog')
-  await expect(analyticsResult.getByText('+2 повт. к сопоставимому занятию', { exact: true })).toBeVisible()
-  await analyticsResult.getByRole('button', { name: 'Закрыть', exact: true }).click()
-  await strength.getByText('Изменения цели', { exact: true }).click()
-  const goalChanges = strength.locator('.insight-goal-entry')
+  await page.getByRole('region', { name: 'Выполненные упражнения' }).getByRole('link', { name, exact: true }).click()
+  await expect(page.locator('.passport-plan-line')).toContainText('+2 повт.')
+  await page.getByText('График и рекорды', { exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Фактические результаты упражнения' })).toBeVisible()
+  await page.getByText('Цели ORACLE и прогноз', { exact: true }).click()
+  await page.getByText('Изменения цели', { exact: true }).click()
+  const goalChanges = page.locator('.insight-goal-entry')
   const transfers = goalChanges.filter({ hasText: 'Цель перенесена в следующее занятие.' })
   await expect(transfers).toHaveCount(2)
   for (const change of await transfers.all()) {
@@ -273,9 +274,12 @@ test('U10 · своё упражнение от создания до повто
   await reopened.getByRole('button', { name: 'Мои упражнения' }).click()
   await reopened.getByRole('button', { name, exact: true }).click()
   await reopened.getByRole('button', { name: 'Настроить выбранные (1)' }).click()
+  await editor.getByText('Память упражнения', { exact: true }).click()
+  await editor.getByLabel('Решение MEMORY').selectOption({ label: 'Адаптировать нагрузку' })
+  await editor.getByLabel('Оборудование и вариант упражнения совпадают').check()
   await expect(editor).toContainText('22 кг · 11/12 повт. · 2 подх.')
   await editor.screenshot({ path: info.outputPath('ux10-4-last-goal.png') })
-  await editor.getByRole('button', { name: 'Использовать последнюю цель' }).click()
+  await editor.getByRole('button', { name: 'Применить цель' }).click()
   await expect(position).toBeVisible()
   await expect(weight).toContainText('22 кг')
   await expect(nextReps).toHaveText('11 повт.')
@@ -312,7 +316,7 @@ test('U10 · встроенное упражнение из каталога д�
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + builtin.name }).click()
   await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('22,5 кг')
-  await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveText('8 повт.')
+  await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('8 повт.')
 })
 
 test('U10 · матрица цели для времени, собственного веса и противовеса', async ({ page }, info) => {
@@ -321,7 +325,7 @@ test('U10 · матрица цели для времени, собственно
     { file: 'bodyweight', exercise: { ...press, id: 'body', name: 'Отжимания', prescription: {
       ...baseExercise.prescription, kind: 'bodyweight', progression: 'double', workSets: 3,
       minReps: 8, maxReps: 12, rir: 2, secondsPerRep: 3,
-    } }, values: [9, 10, 9], cells: [['9'], ['10'], ['9']] },
+    } }, values: [9, 10, 9], cells: [['10'], ['11'], ['10']] },
     { file: 'assisted', exercise: { ...press, id: 'assisted', name: 'Подтягивания с противовесом', prescription: {
       ...baseExercise.prescription, kind: 'assisted', progression: 'double', workSets: 2, minReps: 8, maxReps: 12,
       unit: 'kg', weightBasis: 'total', baseWeight: 10, weightStep: 2, rir: 2, secondsPerRep: 3,
@@ -367,7 +371,7 @@ test('U10 · матрица цели для времени, собственно
   const calendar = page.getByRole('region', { name: 'Тренировки на выбранную дату' })
   await calendar.getByLabel('Действия с тренировкой').click()
   await calendar.getByRole('button', { name: 'Посмотреть программу' }).click()
-  const matrix = calendar.locator('.atlas-plan-preview .plan-position-metrics').filter({ hasText: '9/10/9 повт.' })
+  const matrix = calendar.locator('.atlas-plan-preview .plan-position-metrics').filter({ hasText: '10/11/10 повт.' })
   await expect(matrix.locator(':scope > span').filter({ hasText: 'Подходы' })).toHaveText('Подходы3')
-  await expect(matrix.locator(':scope > span').filter({ hasText: 'Повторы' })).toHaveText('Повторы9/10/9 повт.')
+  await expect(matrix.locator(':scope > span').filter({ hasText: 'Повторы' })).toHaveText('Повторы10/11/10 повт.')
 })

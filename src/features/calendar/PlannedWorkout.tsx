@@ -1,3 +1,4 @@
+import type { MemoryChoice } from '../../domain/memory'
 import { catalogById } from '../../domain/exerciseCatalog'
 import { useLibraryPreferences } from '../library/useLibraryPreferences'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -80,7 +81,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   const positionForm = useRef<HTMLFormElement>(null)
   const [positionEdit, setPositionEdit] = useState({ dirty: false, busy: false })
   const reportPositionEdit = useCallback((dirty: boolean, busy: boolean) => setPositionEdit({ dirty, busy }), [])
-  const [positionDrafts, setPositionDrafts] = useState<Record<string, { value: Prescription; reps?: number[] }>>({})
+  const [positionDrafts, setPositionDrafts] = useState<Record<string, { value: Prescription; reps?: number[]; inheritance?: MemoryChoice }>>({})
   useEffect(() => { if (positionRequest) setPositionEditor(positionRequest.key) }, [positionRequest])
   const catalogDefaults = useRef(new Map<string, HTMLFormElement>())
   const mainForm = useRef<HTMLFormElement>(null)
@@ -165,7 +166,9 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       lock.current = true
       setBusy(true)
       if (save) {
-        const saved = await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId, expectedTemplate: template, ...(requireIdle ? { requireIdle } : {}) })
+        const inheritance = Object.values(edits).flatMap(edit => edit.inheritance ? [edit.inheritance] : [])
+        const saved = await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId,
+          expectedTemplate: template, inheritance, ...(requireIdle ? { requireIdle } : {}) })
         onSaved(saved)
       } else setPreview(await atlasRepository.previewPlannedDraft(input, plan))
       return true
@@ -195,7 +198,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       const form = positionForm.current
       if (!form?.reportValidity()) return false
       const value = readPrescription(new FormData(form))
-      return submit(true, { ...positionDrafts, [editing.key]: { ...positionDrafts[editing.key], value } })
+      return submit(true, { ...positionDrafts, [editing.key]: { value } })
     }
   })
   return <div className="planned-workout-editor" data-position-only={directPosition || undefined}>
@@ -285,12 +288,18 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       }}><PrescriptionFields compact fixed source={source} /></form>
     })}
     {editing && fields && (fields.value || fields.source) && <PlannedPositionEditor key={editing.key} name={fields.name}
+      repGoals={{ initial: positionDrafts[editing.key]?.reps ?? originalPrescriptions.get(editing.key)?.reps }}
       {...(fields.value ? { value: fields.value } : fields.source ? { source: fields.source } : {})}
-      {...(!editing.position && fields.exercise && !fields.exercise.archived ? { exercise: fields.exercise } : {})}
+      {...(fields.value && fields.exercise && !fields.exercise.archived ? { memory: {
+        key: editing.key, exerciseId: editing.exerciseId, name: fields.name, prescription: fields.value, templateId,
+        date: day, ...(cycleId ? { cycleId } : {}), ...(editing.position ? { positionId: editing.position.id } : {}),
+        ...(editing.position?.role ? { role: editing.position.role } : {}),
+        locked: !!editing.position || originalPrescriptions.has(editing.key) || !!positionDrafts[editing.key],
+      } } : {})}
       onClose={directPosition ? onClose : () => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm} navigation={compactActions}
-      onApply={async (value, reps) => {
+      onApply={async (value, reps, inheritance) => {
         const goals = reps ?? positionDrafts[editing.key]?.reps
-        const edits = { ...positionDrafts, [editing.key]: { value, ...(goals ? { reps: goals } : {}) } }
+        const edits = { ...positionDrafts, [editing.key]: { value, ...(goals ? { reps: goals } : {}), ...(inheritance ? { inheritance } : {}) } }
         if (directPosition) {
           if (!await submit(true, edits)) throw new Error('Проверь параметры занятия перед сохранением.')
           return

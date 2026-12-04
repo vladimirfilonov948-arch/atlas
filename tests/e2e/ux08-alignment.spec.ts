@@ -180,8 +180,8 @@ test('U08: на отдыхе цель остаётся вверху, преды�
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
   const top = guide.locator('.guide-exercise-top')
-  const goal = guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
-  if (!baseline) await expect(top.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+  const goal = baseline ? guide.getByRole('button', { name: 'Изменить: Цель по повторениям' }) : guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
+  if (!baseline) await expect(top.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
   await guide.getByRole('button', { name: 'Начать подход' }).click()
   await guide.getByRole('button', { name: 'Закончить подход' }).click()
   await guide.getByRole('button', { name: '8 повторений', exact: true }).click()
@@ -196,24 +196,30 @@ test('U08: на отдыхе цель остаётся вверху, преды�
     await page.setViewportSize({ width, height: 900 })
     await measure(guide.locator('.guide-content'), '.step-counter .data-button, .skip-rest, .previous-set', info, 'rest')
     if (!baseline) {
-      await expect(top.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toBeVisible()
+      await expect(top.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
       const [primary, secondary, target, timer] = await Promise.all([skip.boundingBox(),
-        rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox(), goal.boundingBox(),
-        guide.locator('.guide-content > .guide-hero').boundingBox()])
-      expect(target!.y + target!.height).toBeLessThan(timer!.y)
+        rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox(),
+        top.locator('.guide-approach-goal').boundingBox(), top.locator('.guide-approach > .guide-hero').boundingBox()])
+      expect(Math.abs(target!.y + target!.height / 2 - timer!.y - timer!.height / 2)).toBeLessThanOrEqual(1)
+      expect(Math.abs(target!.x - timer!.x - timer!.width - 8)).toBeLessThanOrEqual(1)
       expect(primary!.height).toBeGreaterThanOrEqual(44)
       expect(secondary!.height).toBe(primary!.height)
       expect(Math.abs(primary!.y - secondary!.y)).toBeLessThanOrEqual(1)
       expect(Math.abs(secondary!.x - primary!.x - primary!.width - 8)).toBeLessThanOrEqual(1)
     }
   }
-  await goal.click()
-  const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
-  await expect(input).toBeFocused()
-  await input.fill('9')
-  await input.press('Enter')
-  await expect(goal).toContainText('9 повт.')
-  await expect(goal).toBeFocused()
+  if (baseline) {
+    await goal.click()
+    const input = guide.getByRole('spinbutton', { name: 'Точное значение: Цель по повторениям' })
+    await expect(input).toBeFocused()
+    await input.fill('9')
+    await input.press('Enter')
+    await expect(goal).toContainText('9 повт.')
+    await expect(goal).toBeFocused()
+  } else {
+    await expect(goal).toHaveText('8 повт.')
+    await expect(guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })).toHaveCount(0)
+  }
   await previous.click()
   const correction = guide.getByRole('region', { name: 'Исправление подхода' })
   await expect(correction).toBeVisible()
@@ -221,4 +227,25 @@ test('U08: на отдыхе цель остаётся вверху, преды�
   await correction.press('Escape')
   await expect(previous).toBeFocused()
   await expect(rest).toBeVisible()
+  if (!baseline) {
+    await page.setViewportSize({ width: 320, height: 900 })
+    await rest.getByRole('button', { name: 'Точная настройка отдыха' }).click()
+    const bounds = (await rest.boundingBox())!
+    const controls = await rest.locator('.rest-duration :is(input[type=number], select, button)').evaluateAll(elements =>
+      elements.map(element => {
+        const { x, y, width, height, right } = element.getBoundingClientRect()
+        return { x, y, width, height, right }
+      }))
+    expect(controls).toHaveLength(5)
+    for (const [index, control] of controls.entries()) {
+      expect(control.height).toBe(44)
+      expect(control.width).toBeGreaterThanOrEqual(44)
+      expect(control.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
+      expect(Math.abs(control.y - controls[0]!.y)).toBeLessThanOrEqual(1)
+      if (index > 0) expect(Math.abs(control.x - controls[index - 1]!.right - 8)).toBeLessThanOrEqual(1)
+    }
+    await rest.getByLabel('Длительность отдыха, с', { exact: true }).fill('90')
+    await rest.getByRole('button', { name: 'Сохранить отдых' }).click()
+    await expect(rest.getByRole('button', { name: 'Точная настройка отдыха' })).toHaveAttribute('aria-expanded', 'false')
+  }
 })

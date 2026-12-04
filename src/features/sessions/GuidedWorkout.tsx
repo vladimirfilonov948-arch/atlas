@@ -1,3 +1,5 @@
+import { PassportLink } from '../passport/PassportLink'
+import type { MemoryChoice } from '../../domain/memory'
 import { StepCounter } from '../../components/StepCounter'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { SessionSetCard } from './SessionSetCard'
@@ -11,7 +13,7 @@ import { comparePerformance, exercisePerformance } from '../../domain/guidedProg
 import { revisedWorkSets } from '../../domain/progression'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
-  updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
+  draftFromActual, updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
   startRest, techniques, updateSet,
 } from '../../domain/sessions'
 import type { SessionSet, SessionExercise, SetDraft, WorkoutSession } from '../../domain/sessions'
@@ -45,7 +47,7 @@ interface Props {
   busy: boolean
   error: string | undefined
   retry: () => Promise<void>
-  change: (update: (session: WorkoutSession) => WorkoutSession) => void
+  change: (update: (session: WorkoutSession) => WorkoutSession, choice?: MemoryChoice) => void
   onFinish: () => void
   renderSet:(exercise:SessionExercise,set:SessionSet)=>ReactNode
   onAdvanced: () => void
@@ -109,6 +111,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   }
   const [counts, setCounts] = useState(false)
   const [other, setOther] = useState<string>()
+  const [restEditing, setRestEditing] = useState(false)
   const [entryError, setEntryError] = useState<string>()
   const history = useStoredData(loadHistory).data ?? []
   const elapsed = sessionDuration(session, now)
@@ -134,7 +137,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   const weightDirty = weightEditor?.id === set?.id && weightEditor !== undefined &&
     (weightEditor.raw !== (set?.draft.weight || String(set?.target.weight ?? '')) || weightEditor.single !== !!set?.draft.onlyThisSet)
   const [pickerDirty, setPickerDirty] = useState(false)
-  useEffect(() => { onDraftDirty(correctionDirty || weightDirty || positionDirty || pickerDirty) }, [onDraftDirty, correctionDirty, weightDirty, positionDirty, pickerDirty])
+  useEffect(() => { onDraftDirty(correctionDirty || weightDirty || positionDirty || pickerDirty || restEditing) }, [onDraftDirty, correctionDirty, weightDirty, positionDirty, pickerDirty, restEditing])
   useEffect(() => () => onDraftDirty(false), [onDraftDirty])
   const exerciseKey = (paused ? 'paused:' : '') + flow.phase + ':' + (flow.transition ?? '') + ':' + (current?.id ?? '')
   const panelKey = exerciseKey + ':' + (set?.id ?? '')
@@ -143,6 +146,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     setInspect(undefined)
     setWeightEditor(undefined)
     setOther(undefined)
+    setRestEditing(false)
     setCorrection(undefined)
     setCorrectionDirty(false)
     setEntryError(undefined)
@@ -176,17 +180,13 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       return
     }
     setInspect(undefined)
-    const fact = row.actual
-    setCorrection(correction?.id === row.id ? undefined : { id: row.id, draft: {
-      weight: String(fact.weight ?? ''), reps: String(fact.reps ?? ''), seconds: String(fact.seconds ?? ''),
-      rir: String(fact.rir ?? ''), technique: fact.technique ?? '', notes: fact.notes, pain: fact.pain,
-    } })
+    setCorrection(correction?.id === row.id ? undefined : { id: row.id, draft: draftFromActual(row.actual) })
   }
   const back = flow.phase === 'strength' && previous && <button className="data-button previous-set" type="button"
     aria-label="Предыдущий подход" aria-expanded={correction?.id === previous.row.id} onClick={() => inspectSet(previous.row)}>
     <ArrowLeft size={16} aria-hidden />Назад</button>
   const inspecting = !!inspect && current?.sets.some(s=>s.id===inspect)
-  const resting = session.rest && remainingRest(session.rest, now) > 0 && set && !run
+  const resting = session.rest && (remainingRest(session.rest, now) > 0 || restEditing) && set && !run
   const next = session.exercises.find((item, i) => i > index && pending(item).length) ??
     session.exercises.find((item, i) => i < index && pending(item).length)
     ?? session.exercises.find((item) => pending(item).length)
@@ -266,6 +266,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   const editedPosition = session.exercises.find(({ id }) => id === positionEditor)
   const requestPosition = () => current && switchPanel(() => setPositionEditor(current.id))
   let content: ReactNode
+  let foldouts: ReactNode
   if (paused) {
     content = <><h2>Тренировка на паузе</h2><Hero label="Активное время">{workoutClock(elapsed)}</Hero>
       <div className="guide-primary">{back}<button type="button" className="data-button data-button-accent" disabled={blocked}
@@ -347,31 +348,31 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     const seconds = run ? (run.elapsed ?? Math.max(0, elapsed - run.at)) / 1000 : 0
     const ended = run?.elapsed !== undefined
     const tempo = 'tempo' in current.adjusted ? current.adjusted.tempo : undefined
-    const setContext = [plan.rir !== undefined && `RIR ${plan.rir}`, tempo && `Темп ${tempo}`].filter(Boolean).join(' · ')
-    const floor = Math.max(0, (goalReps ?? plan.minReps ?? 0) - 1)
-    const ceiling = Math.max(floor + 3, Math.min(floor + 7, (plan.maxReps ?? floor) + 1))
-    const repChoices = Array.from({ length: ceiling - floor + 1 }, (_, i) => floor + i).filter((value) => value >= 1 && value <= 10000)
     const repGoal = goalReps ?? plan.minReps
-    const runGoal = repGoal !== undefined ? `${repGoal} повт.` : targetSeconds !== undefined ? `${targetSeconds} с` : undefined
-    const setGoal = (value: number) => change(latest => {
-      if (latest.flow?.setRun || latest.pausedAt !== null) return latest
-      return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.minReps !== undefined
-        ? { ...row, target: { ...row.target, goalReps: value, minReps: Math.min(row.target.minReps, value),
-            maxReps: Math.max(row.target.maxReps ?? value, value) } }
-        : row)
-    })
+    const firstChoice = Math.max(1, Math.min(9998, (repGoal ?? 1) - 1))
+    const repChoices = [firstChoice, firstChoice + 1, firstChoice + 2]
     const setTimeGoal = (value: number) => change(latest => {
       if (latest.flow?.setRun || latest.pausedAt !== null) return latest
       return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.seconds !== undefined
         ? { ...row, target: { ...row.target, seconds: value } } : row)
     })
     const goal = repGoal !== undefined ? <StepCounter key={set.id} label="Цель по повторениям" value={repGoal}
-      unit="повт." min={1} max={1000} disabled={blocked} exact={setGoal} exactOnly />
+      unit="повт." exactOnly />
       : targetSeconds !== undefined && <StepCounter key={set.id} label="Цель по времени" value={targetSeconds}
-        unit="с" min={1} max={3600} disabled={blocked} exact={setTimeGoal} exactOnly />
+      unit="с" min={1} max={3600} disabled={blocked} {...(!run ? { exact: setTimeGoal } : {})} exactOnly />
     const sameKind = current.sets.filter((entry) => entry.kind === set.kind)
     const setIndex = sameKind.indexOf(set) + 1
     const weighted = 'unit' in current.adjusted
+    const warmupSet = set.kind === 'warmup'
+    const goalContext = <>
+      {repGoal !== undefined ? <div className="guide-approach-goal" role="group" aria-label="Цель по повторениям">
+        <span>Повторения</span><b>{repGoal}<span className="sr-only"> повт.</span></b>
+      </div> : <div className="guide-approach-goal">{goal}</div>}
+      {'unit' in current.adjusted && <div className="guide-approach-weight">
+        <span title={weightLabel(current.adjusted)}>{current.adjusted.kind === 'assisted' ? 'Противовес' : 'Вес'}, {weightUnits[current.adjusted.unit]}</span>
+        <b>{setWeight ? weightNumber.format(Number(setWeight.replace(',', '.'))) : '—'}</b>
+      </div>}
+    </>
     const needsWarmupWeight = weighted && set.kind === 'warmup' && draftWeight(setWeight ?? '') === undefined
     const recoverWeight = needsWarmupWeight && !!entryError
     const editor = weightEditor?.id === set.id ? weightEditor : undefined
@@ -435,20 +436,39 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
         </svg>
       </button>
     </div>
+    const hasWorkFact = savedExercise?.sets.some(row => row.kind === 'work' && row.status === 'done' && row.actual)
+    foldouts = <>
+      {!resting && !inspecting && !counts && <details className="guide-fields" key={set.id}>
+        <summary>Детали подхода · RIR, техника, боль</summary>
+        <div className="atlas-fields">
+          <Field label="RIR">
+            {plan.rir !== undefined && <small className="data-description">Цель {plan.rir}</small>}
+            <input aria-label="RIR" type="number" inputMode="numeric" min={0} max={10} value={set.draft.rir}
+              onChange={(event) => updateDraft({ rir: event.currentTarget.value })} />
+          </Field>
+          <Field label="Техника"><Choices options={{ '': 'Без оценки', ...techniques }} value={set.draft.technique}
+            onChange={(event) => updateDraft({ technique: event.currentTarget.value as SetDraft['technique'] })} /></Field>
+          <label className="progression-check"><input type="checkbox" checked={set.draft.pain}
+            onChange={(event) => updateDraft({ pain: event.currentTarget.checked })} />Боль или дискомфорт</label>
+          <Field label="Заметки"><textarea maxLength={2000} value={set.draft.notes}
+            onChange={(event) => updateDraft({ notes: event.currentTarget.value })} /></Field>
+        </div>
+      </details>}
+      {!restEditing && !hasWorkFact && preview}
+    </>
     content = <>
       <div className="guide-exercise-top">
         <header className="guide-exercise-heading">
           <h2>{run ? current.name : <button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
             disabled={blocked} onClick={requestPosition}><span>{current.name}</span><Pencil size={14} aria-hidden /></button>}</h2>
-          {((run && runGoal) || setContext) && <p>
-            {run && runGoal && <strong className="guide-set-target">Цель · {runGoal}</strong>}
-            {run && runGoal && setContext && ' · '}{setContext}
-          </p>}
+          {!run && !resting && tempo && <p>Темп {tempo}</p>}
         </header>
-        {!run && goal}
+        {resting && session.rest
+          ? <div className="guide-approach"><Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>{goalContext}</div>
+          : run ? <div className="guide-approach"><Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>{goalContext}</div>
+            : goal}
       </div>
       {resting && session.rest ? <>
-        <Hero label={'Отдых перед подходом ' + setIndex}>{timeLabel(remainingRest(session.rest, now))}</Hero>
         {indicators}
         {weightField || (needsWarmupWeight && <button className="data-button" type="button" ref={weightTrigger}
           disabled={blocked} onClick={openWeight}>Указать разминочный вес</button>)}
@@ -456,10 +476,9 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           const update = () => change(latest => ({ ...latest, rest }))
           if (rest) update()
           else switchPanel(update)
-        }} compact secondaryAction={back}>{preview}</SessionRest>
+        }} compact onEditingChange={setRestEditing} secondaryAction={back} />
       </> : <>
-        {!ended && (run ? <Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>
-          : weighted && 'unit' in current.adjusted ? editor ? weightField : <div className="live-weight">
+        {!run && weighted && 'unit' in current.adjusted ? editor ? weightField : <div className="live-weight">
             <button type="button" className="data-button" aria-label="Уменьшить вес" disabled={blocked} onClick={() => adjustWeight(stepWeight(setWeight || '0', -('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>−</button>
             <button type="button" ref={weightTrigger} className="weight-value" aria-label="Изменить фактический вес"
               aria-describedby={needsWarmupWeight ? 'guide-weight-hint' : undefined} onClick={openWeight}>
@@ -468,34 +487,32 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
               <small>{current.adjusted.weightBasis === 'perDumbbell' ? 'На одну гантель' : current.adjusted.kind === 'assisted' ? 'Противовес' : ''}</small>
             </button>
             <button type="button" className="data-button" aria-label="Увеличить вес" disabled={blocked} onClick={() => adjustWeight(stepWeight(setWeight || '0', ('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>+</button>
-          </div> : null)}
+          </div> : null}
         {!run && !editor && needsWarmupWeight && <p id="guide-weight-hint" className="guide-weight-hint">
           Укажите разминочный вес перед началом подхода.
         </p>}
         {indicators}
-        <strong className={set.kind === 'warmup' ? 'warmup-mark' : undefined}>
-          {set.kind === 'warmup' ? 'Разминочный подход' : 'Подход'} {setIndex} из {sameKind.length}</strong>
+        {warmupSet && <strong className="warmup-mark">Разминочный подход {setIndex} из {sameKind.length}</strong>}
         {(ended ? <>
           {current.adjusted.kind === 'timed'
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',
               () => recordSet({ seconds: String(Math.round(seconds * 10) / 10) }))
             : <><h3>Сколько повторений?</h3>{other !== set.id && <div className="guide-reps">
               {repChoices.map((value) => <button type="button" className={value === repGoal ? "data-button data-button-accent" : "data-button"} key={value} disabled={blocked}
-                aria-label={value + ' повторений'} onClick={() => recordSet({ reps: String(value) })}>{value}</button>)}
-              <button type="button" className="data-button" onClick={() => setOther(set.id)}>Другое</button>
+                aria-label={value + ' повторений'} onClick={() => switchPanel(() => recordSet({ reps: String(value) }))}>{value}</button>)}
+              <button type="button" className="data-button" onClick={() => setOther(set.id)}>Другое</button>{back}
             </div>}</>}
           {other === set.id && <form className="atlas-form guide-reps-form" onSubmit={(event) => {
-            event.preventDefault(); recordSet({ reps: set.draft.reps })
+            event.preventDefault(); switchPanel(() => recordSet({ reps: set.draft.reps }))
           }}><Field label="Фактические повторения"><input type="number" min={1} max={10000} required inputMode="numeric"
             value={set.draft.reps} onChange={(event) => updateDraft({ reps: event.currentTarget.value })} /></Field>
-            <button type="button" className="data-button" onClick={() => setOther(undefined)}>Вернуться к выбору повторений</button>
-            <button className="data-button data-button-accent" disabled={blocked}>Сохранить повторения</button>
+            <div className="guide-rep-actions"><button className="data-button data-button-accent" disabled={blocked}>Сохранить повторения</button>
+              <button type="button" className="data-button" aria-label="Вернуться к выбору повторений" onClick={() => setOther(undefined)}>Назад</button></div>
           </form>}
           {entryError && <div className="guide-fields">
             <p className="storage-error" role="alert">{entryError}</p>
             {recoverWeight && runWeight}
           </div>}
-          {current.adjusted.kind !== 'timed' && back}
         </> : run ? main('Закончить подход', () => updateFlow((entry, active) => entry.setRun?.id === set.id
           ? { ...entry, setRun: { ...entry.setRun, elapsed: Math.max(0, active - entry.setRun.at) } } : entry))
           : !counts && !editor && main('Начать подход', () => change((latest) => latest.flow && !latest.flow.setRun && latest.pausedAt === null
@@ -507,26 +524,15 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           return ready
         })}>Отменить запуск подхода</button>}
         {!run && session.rest && !resting && <p>Отдых завершён. Следующий подход готов.</p>}
-        {!inspecting && !counts && <div className="guide-fields">
-          {!recoverWeight && runWeight}
-          <details key={set.id}><summary>Детали подхода · RIR, техника, боль</summary><div className="atlas-fields">
-            <Field label="RIR"><input type="number" inputMode="numeric" min={0} max={10} value={set.draft.rir}
-              onChange={(event) => updateDraft({ rir: event.currentTarget.value })} /></Field>
-            <Field label="Техника"><Choices options={{ '': 'Без оценки', ...techniques }} value={set.draft.technique}
-              onChange={(event) => updateDraft({ technique: event.currentTarget.value as SetDraft['technique'] })} /></Field>
-            <label className="progression-check"><input type="checkbox" checked={set.draft.pain}
-              onChange={(event) => updateDraft({ pain: event.currentTarget.checked })} />Боль или дискомфорт</label>
-            <Field label="Заметки"><textarea maxLength={2000} value={set.draft.notes}
-              onChange={(event) => updateDraft({ notes: event.currentTarget.value })} /></Field>
-          </div></details>
-        </div>}
+        {!inspecting && !counts && !recoverWeight && runWeight}
       </>}
       {current.sets.filter(s=>s.id===inspect).map(s=>renderSet(current,s))}
-      {!resting && preview}
+      {!restEditing && hasWorkFact && preview}
     </>
   }
 
-  return <><h1 className="training-heading">Тренировка</h1><p className="training-caption">{session.name}</p><div className="training-layout"><section className={"surface guide"+(adjustingSets?" adjusting-sets":"")} aria-label="Тренировочный ассистент">
+  return <><h1 className="training-heading">Тренировка</h1><p className="training-caption">{session.name}</p><div className="training-layout"><section className={"surface guide"+(adjustingSets?" adjusting-sets":"")} aria-label="Тренировочный ассистент"
+      data-active-set={(!paused && !!run) || undefined}>
     <header className="guide-top">
       <span>{flow.phase === 'strength' && current ? 'Упражнение ' + (index+1) + ' из ' + session.exercises.length : 'Этап ' + stage + ' из ' + phasesPresent.length}</span>
       <strong><Timer size={16} aria-hidden="true" />{workoutClock(elapsed)}</strong>
@@ -584,15 +590,16 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
         setWeightEditor(undefined)
         discard?.action()
       }}><p>Несохранённые изменения текущего редактора будут потеряны.</p></ConfirmDialog>
-    {sessionTools}
+    {(foldouts || sessionTools) && <div className="guide-secondary">{foldouts}{sessionTools}</div>}
     {error && <div role="alert" className="storage-error">{error} <button className="data-button" type="button"
       onClick={() => void retry()}>Повторить сохранение</button></div>}
     <p className="guide-save" aria-live="polite" role="status">{error ? 'Ошибка сохранения' : busy ? 'Сохранение…' : 'Сохранено'}</p>
     <footer className="guide-footer">
+      {current && !blocked && <PassportLink id={current.exerciseId} className="data-button" label="Паспорт упражнения">Паспорт</PassportLink>}
       <Link className="data-button" to="/">Свернуть</Link>
-      {!paused && <button type="button" className="data-button" disabled={blocked}
-        onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}>Пауза тренировки</button>}
-      <button type="button" className="data-button" disabled={blocked} onClick={onAdvanced}>Расширенный режим</button>
+      {!paused && <button type="button" className="data-button" disabled={blocked} aria-label="Пауза тренировки"
+        onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}>Пауза</button>}
+      <button type="button" className="data-button" disabled={blocked} aria-label="Расширенный режим" onClick={onAdvanced}>Режим</button>
     </footer>
   </section><aside className="training-side"><section className="surface"><h2>Порядок занятия</h2><ol>{session.exercises.map((exercise) => {
     const warmups = exercise.sets.filter(({ kind }) => kind === 'warmup')

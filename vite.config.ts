@@ -44,7 +44,7 @@ export default defineConfig(({ command }) => ({
           : [],
       },
     },
-    include: ['tests/**/*.test.{ts,tsx}'],
+    include: process.env.ATLAS_CHAOS === '1' ? ['tests/chaos/*.stress.ts'] : ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
   },
 }))

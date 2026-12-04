@@ -1,3 +1,6 @@
+import type { MemoryChoice } from '../../domain/memory'
+import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
+import { catalogById } from '../../domain/exerciseCatalog'
 import { Activity, ArrowLeft, Check, Dumbbell, Flame, HeartPulse, MoveUpRight, Target } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -64,6 +67,7 @@ function StarterForm({ context }: { context: Context }) {
       weight: context.profile.weight, activity: context.profile.activity, frequency: Math.min(6, Math.max(2, context.profile.frequency)),
       ...(context.profile.experience !== undefined ? { years: context.profile.experience } : {}) } : defaultAnswers),
   }))
+  const [inheritance, setInheritance] = useState<MemoryChoice[]>([])
   const [allowOverlap, setAllowOverlap] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
@@ -98,6 +102,7 @@ function StarterForm({ context }: { context: Context }) {
 
   function update(changes: Partial<StartAnswers>) {
     setAllowOverlap(false)
+    setInheritance([])
     const next = { ...latest.current, answers: { ...latest.current.answers, ...changes } }
     latest.current = next
     setState(next)
@@ -105,6 +110,7 @@ function StarterForm({ context }: { context: Context }) {
   }
 
   function setProgram(program: ProgramId) {
+    setInheritance([])
     const next = { ...latest.current, program }
     latest.current = next
     setState(next)
@@ -140,7 +146,7 @@ function StarterForm({ context }: { context: Context }) {
     setFailure(undefined)
     try {
       await writes.current
-      await atlasRepository.applyStarter(plan.program.id, latest.current.answers, false, allowOverlap)
+      await atlasRepository.applyStarter(plan.program.id, latest.current.answers, false, allowOverlap, inheritance)
       navigate('/workouts?starter=' + plan.program.id, { replace: true })
     } catch (cause) { setFailure(errorMessage(cause)) }
     finally { setBusy(false) }
@@ -297,6 +303,9 @@ function StarterForm({ context }: { context: Context }) {
               <span>Поддержание {count.format(plan.intake.energy.maintenance)} ккал · цель {count.format(plan.intake.day.calories!)} ккал</span>
               <span>Б {count.format(plan.intake.day.macros.protein)} · Ж {count.format(plan.intake.day.macros.fat)} · У {count.format(plan.intake.day.macros.carbs)} г · вода {count.format(plan.intake.water.base + (plan.intake.water.extra ?? 0))} л</span>
             </div> : <p className="data-description">Ориентиры питания появятся после заполнения профиля.</p>}
+            {plan && <MemoryPanel positions={templateMemoryPositions(plan.templates,
+              Object.fromEntries([...catalogById].map(([key, item]) => [key, item.name])))}
+              choices={inheritance} onChange={setInheritance} />}
             <details className="starter-options"><summary>Посмотреть упражнения и порядок дней</summary><ProgramPreview key={picked.id} program={picked} /></details>
             {context.hadData && <p className="data-description">При повторном применении сохранённые профиль, циклы и шаблоны остаются без изменений.</p>}
           </> : <p className="starter-inset">Готовые программы не уложились в выбранные условия. Измени длительность, частоту или оборудование либо настрой программу вручную.</p>}

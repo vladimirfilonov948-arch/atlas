@@ -38,12 +38,12 @@ describe('Тренировочный ассистент', () => {
     const session = results(draft(), [10, 9, 8, 8])
     expect(exercisePerformance(session.exercises[0]!)).toMatchObject({ plan: 32, actual: 35, delta: 3, percent: 9.4 })
     expect(guidedRecommendation(session, session.exercises[0]!)).toMatchObject({
-      kind: 'reps', proposed: { reps: [10, 9, 8, 8] }, confidence: 'предварительная',
+      kind: 'reps', proposed: { reps: [11, 10, 9, 9] }, confidence: 'предварительная',
     })
     const partial = results(draft(), [10, 9])
     expect(exercisePerformance(partial.exercises[0]!)).toMatchObject({ actual: 19, completed: 2, comparable: false })
     expect(guidedRecommendation(partial, partial.exercises[0]!)).toMatchObject({
-      proposed: { reps: [10, 9, 8, 8] }, confidence: 'предварительная',
+      proposed: { reps: [11, 10, 8, 8] }, confidence: 'предварительная',
     })
     const closed = finishSession(partial, start + 3000)
     expect(guidedRecommendation(closed, closed.exercises[0]!).kind).toBe('insufficient')
@@ -90,29 +90,35 @@ describe('Тренировочный ассистент', () => {
     const db = new AtlasDatabase('atlas-guided-' + id())
     const repo = new AtlasRepository(db)
     try {
-      await db.exercises.add(pullups)
-      await db.templates.add(workout)
+      const weighted = { ...prescription, kind: 'external' as const, unit: 'kg' as const, weightBasis: 'total' as const,
+        baseWeight: 80, weightStep: 1.25 }
+      const item = { ...workout.items[0]!, exerciseId: press.id, prescription: weighted }
+      await db.exercises.add({ ...press, prescription: weighted })
+      await db.templates.add({ ...workout, items: [item] })
+      await repo.updatePositionProgression(workout.id, item.id, progressionBasis(weighted), undefined,
+        { ...defaultPolicy, autoWeight: true })
       const session = await repo.startSession(workout.id, start, true)
-      const update = finishSession(results(session, [10, 9, 8, 8]), start + 3000)
+      const update = finishSession(results(session, [12, 12, 12, 12], { weight: 80, technique: 'good', rir: 2 }), start + 3000)
       const fail = vi.spyOn(db.progressionHistory, 'add').mockRejectedValueOnce(new Error('Сбой записи'))
       await expect(repo.saveSession(update, 0)).rejects.toThrow()
       fail.mockRestore()
       expect((await repo.getActiveSession())?.id).toBe(session.id)
       expect(await db.progressionRecords.count()).toBe(0)
-      expect(await db.progressionStates.count()).toBe(0)
+      expect(await db.progressionHistory.filter(row => row.source === 'recommendation').count()).toBe(0)
+      expect((await repo.getPositionProgression(workout.id, item.id)).item?.prescription).toMatchObject({ baseWeight: 80 })
       const done = await repo.saveSession(update, 0)
-      expect((await repo.getPositionProgression(workout.id, workout.items[0]!.id)).state?.reps).toEqual([10, 9, 8, 8])
+      expect((await repo.getPositionProgression(workout.id, item.id)).item?.prescription).toMatchObject({ baseWeight: 81.25 })
       const backup = parseBackup(JSON.stringify(await repo.exportBackup()))
       expect(backup.version).toBe(6)
       expect(backup.data.sessions?.[0]?.flow?.plan).toEqual(stages)
       await repo.importBackup(backup)
       expect((await repo.getProgression(done))[0]).toMatchObject({
-        record: { status: 'accepted', recommendation: { confidence: 'предварительная' } },
+        record: { status: 'accepted', recommendation: { confidence: 'подтверждённая' } },
       })
       await expect(repo.saveSession(update, 0)).rejects.toThrow()
       const [record] = await db.progressionRecords.toArray()
       await repo.undoAutomaticProgression(record!.id)
-      expect((await repo.getPositionProgression(workout.id, workout.items[0]!.id)).state?.reps).toEqual([8, 8, 8, 8])
+      expect((await repo.getPositionProgression(workout.id, item.id)).item?.prescription).toMatchObject({ baseWeight: 80 })
       await expect(repo.undoAutomaticProgression(record!.id)).rejects.toThrow()
     } finally {
       await db.delete()
@@ -168,10 +174,9 @@ it('сохраняет рабочий вес и обновляет повтор�
     const done = await repo.saveSession(finishSession(results(session, [12, 11, 10, 9], { weight: 80 }), start + 3000), 0)
     const current = await repo.getPositionProgression(workout.id, position.id)
     expect(current.item?.prescription).toMatchObject({ baseWeight: 80 })
-    expect(current.state?.reps).toEqual([12, 11, 10, 9])
+    expect(current.state?.reps).toBeUndefined()
     expect((await repo.getProgression(done))[0]).toMatchObject({ record: {
-      status: 'accepted', applied: { weight: 80, reps: [12, 11, 10, 9] },
-      recommendation: { kind: 'reps', confidence: 'предварительная' },
+      status: 'pending', recommendation: { kind: 'reps', confidence: 'предварительная', proposed: { weight: 80, reps: [12, 12, 11, 10] } },
     } })
   } finally {
     await db.delete()

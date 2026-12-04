@@ -131,7 +131,8 @@ function MobileNavigation() {
 }
 
 export function AppShell() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const readingGuide = pathname === settings.path && new URLSearchParams(search).has('guide')
   const previousPath = useRef(pathname)
   const { storageError } = useTheme()
   const offline = useOffline()
@@ -190,9 +191,9 @@ export function AppShell() {
           {offline.update && !offline.deferred && currentPage !== settings && !matchPath('/workouts/session/:sessionId', pathname) && <p className="app-release-notice">
             <Link to={settings.path}>Доступно обновление АТЛАСА</Link>
           </p>}
-          <ContextHelp key={pathname + ":intro"} path={pathname} intro />
+          {!readingGuide && <ContextHelp key={pathname + ":intro"} path={pathname} intro />}
           <Outlet />
-          <ContextHelp key={pathname} path={pathname} />
+          {pathname !== sections.workouts.path && <ContextHelp key={pathname} path={pathname} />}
           {pathname === '/' && offline.status === 'ready' && <p className="app-release-notice" role="status">АТЛАС готов к работе без интернета</p>}
         </main>
       </div>

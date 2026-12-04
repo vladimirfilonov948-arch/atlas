@@ -1,3 +1,4 @@
+import { passportPath, PassportLink } from '../passport/PassportLink'
 import { ExerciseResultSettings } from '../workouts/ExerciseResultSettings'
 import { LinkCompletedWorkout } from './LinkCompletedWorkout'
 import { AdaptiveCards } from '../../components/AdaptiveCards'
@@ -15,10 +16,10 @@ import { PageHeading } from '../../components/ui'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
-  clearSetResult, exerciseVolume, finishSession, newSet, pauseSession, removeExercise, resumeSession,
+  draftFromActual, clearSetResult, exerciseVolume, finishSession, newSet, pauseSession, removeExercise, resumeSession,
   sessionDuration, sessionStats, sessionWeekLabel, snapshotExercise, startRest, updateExercise, updateSet, workoutDate,
 } from '../../domain/sessions'
-import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
+import type { SetDraft, SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
 import { newFlow } from '../../domain/workoutStages'
 import { followSetWeight } from '../../domain/sessionChanges'
 import { moveWorkoutItem } from '../../domain/workouts'
@@ -76,6 +77,7 @@ export function SessionPage() {
 function SessionScreen({ initial }: { initial: WorkoutSession }) {
   const { session, committed, busy, error, dirty, change, retry } = useSessionEditor(initial)
   const location = useLocation()
+  const passportBack = passportPath(location.state?.fromPassport)
   const [parameters, setParameters] = useSearchParams()
   const advanced = parameters.get('mode') === 'advanced'
   function setAdvanced(value: boolean) {
@@ -239,7 +241,17 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
             index={index} history={history}
             disabled={disabled}
             open={openedSet === set.id} error={openedSet === set.id ? setError : undefined}
-            onOpen={() => { setOpenedSet(openedSet === set.id ? undefined : set.id); setSetError(undefined) }}
+            onOpen={() => {
+              const opening = openedSet !== set.id
+              if (opening && set.status === 'done' && set.actual) {
+                const draft = draftFromActual(set.actual)
+                if (Object.entries(draft).some(([key, value]) => set.draft[key as keyof SetDraft] !== value)) {
+                  change(latest => updateSet(latest, exercise.id, set.id, entry => ({ ...entry, draft })))
+                }
+              }
+              setOpenedSet(opening ? set.id : undefined)
+              setSetError(undefined)
+            }}
             onDraft={(patch) => change((latest) => updateSet(latest, exercise.id, set.id, (entry) => ({
               ...entry, draft: { ...entry.draft, ...patch },
             })))}
@@ -314,6 +326,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
               }}>{kind === 'work' ? '+ Рабочий подход' : '+ Разминочный подход'}</button>
           ))}
         </div>
+        <PassportLink id={exercise.exerciseId} />
       </section>
     )
   }
@@ -343,6 +356,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   return (
     <>
+      {passportBack && <Link className="return-link" to={passportBack} state={{ passportFrom: passportPath(location.state?.passportOrigin) }}>Вернуться в паспорт</Link>}
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
       {history && <SessionResults session={session} onShowGoals={(exerciseId) => {

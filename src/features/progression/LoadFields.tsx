@@ -13,6 +13,12 @@ export function loadLabel(load: ProgressionLoad, plan?: Prescription) {
   ].filter(Boolean).join(' · ')
 }
 
+export function readRepGoals(raw: string, count: number) {
+  const tokens = raw.trim().split(/[\s/]+/)
+  if (tokens.some((token) => !/^\d+$/.test(token))) throw new Error('Введите повторения через косую черту.')
+  return tokens.length === 1 ? Array.from({ length: count }, () => Number(tokens[0])) : tokens.map(Number)
+}
+
 export function readLoad(data: FormData, plan: Prescription): ProgressionLoad {
   const decimal = (name: string) => {
     const text = formText(data, name).trim()
@@ -20,9 +26,7 @@ export function readLoad(data: FormData, plan: Prescription): ProgressionLoad {
     return Number(text.replace(',', '.'))
   }
   if (plan.kind === 'timed') return { seconds: decimal('progressSeconds') }
-  const tokens = formText(data, 'progressReps').trim().split(/[\s/]+/)
-  if (tokens.some((token) => !/^\d+$/.test(token))) throw new Error('Введите повторения через косую черту.')
-  const reps = tokens.length === 1 ? Array.from({ length: plan.workSets }, () => Number(tokens[0])) : tokens.map(Number)
+  const reps = readRepGoals(formText(data, 'progressReps'), plan.workSets)
   return { reps, ...('baseWeight' in plan ? { weight: decimal('progressWeight') } : {}) }
 }
 

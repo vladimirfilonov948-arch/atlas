@@ -1,3 +1,4 @@
+import { trainingRoles } from './programPresets'
 import { isDate } from './dates'
 import { parseFlow, parseStages } from './workoutStages'
 import { parsePolicy } from './progression'
@@ -6,7 +7,7 @@ import { parseLoad, weekTypes } from './training'
 import { number, option, record, string } from './validation'
 import { parseExerciseDraft, parsePrescription } from './workouts'
 import type { Prescription } from './workouts'
-import { techniques } from './sessions'
+import { maxSessionSets, techniques } from './sessions'
 import type { RestTimer, SessionExercise, SessionSet, SetActual, SetDraft, SetStatus, SetTarget, WorkoutSession } from './sessions'
 
 const kinds = { warmup: 'разминочный', work: 'рабочий' }
@@ -146,7 +147,7 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
 
   const exercises = uniqueRows(input.exercises, 100, (raw): SessionExercise => {
     const entry = record(raw)
-    const { name, primaryMuscles, secondaryMuscles, prescription: base } = parseExerciseDraft({
+    const { name, equipment, primaryMuscles, secondaryMuscles, prescription: base } = parseExerciseDraft({
       ...entry, notes: '', prescription: entry.base,
     }, true)
     const adjusted = parsePrescription(entry.adjusted)
@@ -156,17 +157,19 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
     }
     return {
       id: id(entry.id), exerciseId: id(entry.exerciseId), name, primaryMuscles, secondaryMuscles, base, adjusted,
+      ...(equipment ? { equipment } : {}),
+      ...(entry.role === undefined ? {} : { role: option(entry.role, trainingRoles, 'Роль упражнения') }),
       ...(entry.beforeGentle === undefined ? {} : {beforeGentle: (() => {
         const saved = record(entry.beforeGentle)
-        if (!Array.isArray(saved.removed) || saved.removed.length > 120) throw new Error('Некорректная разгрузка.')
+        if (!Array.isArray(saved.removed) || saved.removed.length > maxSessionSets) throw new Error('Некорректная разгрузка.')
         return {rest:number(saved.rest,'Отдых',0,3600,true), removed:saved.removed.map(id),
-          sets:uniqueRows(saved.sets,120,s => parseSet(s,adjusted,startedAt,null)),
+          sets:uniqueRows(saved.sets,maxSessionSets,s => parseSet(s,adjusted,startedAt,null)),
           ...(saved.weight === undefined ? {} : {weight:number(saved.weight,'Вес',0,2000)})}
       })()}),
       ...(entry.workingWeight !== undefined && 'unit' in adjusted ? { workingWeight: number(entry.workingWeight, 'Текущий вес', 0, 2000) } : {}),
       ...(entry.finishedEarly === true ? { finishedEarly: true as const } : {}),
       ...(entry.origin !== undefined ? { origin: parseOrigin(entry.origin, base) } : {}),
-      skipped: bool(entry.skipped), sets: uniqueRows(entry.sets, 120, (set) => parseSet(set, adjusted, startedAt, endedAt)),
+      skipped: bool(entry.skipped), sets: uniqueRows(entry.sets, maxSessionSets, (set) => parseSet(set, adjusted, startedAt, endedAt)),
     }
   })
   const ids = exercises.flatMap((exercise) => exercise.sets.map((set) => set.id))
