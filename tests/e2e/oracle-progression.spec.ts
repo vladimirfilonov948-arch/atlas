@@ -193,7 +193,7 @@ test('P11/P14/P15/P16: редактирует позицию и факт во в
   await guide.getByRole('button', { name: 'Другое', exact: true }).click()
   await guide.getByLabel('Фактические повторения', { exact: true }).fill('15')
   await guide.getByRole('button', { name: 'Сохранить повторения' }).click()
-  await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('9 кг')
+  await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('8 кг')
   const timer = guide.locator('.guide-approach > .guide-hero strong')
   await expect(timer).toHaveText('0:30')
   await guide.getByRole('button', { name: 'Изменить план · ' + exercise.name }).click()

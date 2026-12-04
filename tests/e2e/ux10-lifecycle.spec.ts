@@ -43,6 +43,13 @@ async function record(guide: Locator, reps: number) {
   await guide.getByRole('button', { name: 'Сохранить повторения' }).click()
 }
 
+async function selectLatestMemoryGoal(editor: Locator) {
+  const menu = editor.getByLabel('Решение MEMORY')
+  const latest = menu.locator('option').filter({ hasText: /^Адаптировать нагрузку(?: · Верх Б · .+)?$/ })
+  await expect(latest).toHaveCount(1)
+  await menu.selectOption({ value: (await latest.getAttribute('value'))! })
+}
+
 async function openLibrary(page: Page, guide: Locator) {
   const disclosure = guide.locator('.live-more')
   if (await disclosure.getAttribute('open') === null) await disclosure.locator('summary').first().click()
@@ -237,7 +244,7 @@ test('U10 · своё упражнение от создания до повто
   await page.getByRole('button', { name: 'Добавить к занятию' }).click()
   await page.getByRole('button', { name: 'Параметры · ' + name }).click()
   await editor.getByText('Память упражнения', { exact: true }).click()
-  await editor.getByLabel('Решение MEMORY').selectOption({ label: 'Адаптировать нагрузку' })
+  await selectLatestMemoryGoal(editor)
   await editor.getByLabel('Оборудование и вариант упражнения совпадают').check()
   await expect(editor).toContainText('22 кг · 12/12 повт. · 2 подх.')
   await editor.getByRole('button', { name: 'Применить цель' }).click()
@@ -275,7 +282,7 @@ test('U10 · своё упражнение от создания до повто
   await reopened.getByRole('button', { name, exact: true }).click()
   await reopened.getByRole('button', { name: 'Настроить выбранные (1)' }).click()
   await editor.getByText('Память упражнения', { exact: true }).click()
-  await editor.getByLabel('Решение MEMORY').selectOption({ label: 'Адаптировать нагрузку' })
+  await selectLatestMemoryGoal(editor)
   await editor.getByLabel('Оборудование и вариант упражнения совпадают').check()
   await expect(editor).toContainText('22 кг · 12/12 повт. · 2 подх.')
   await editor.screenshot({ path: info.outputPath('ux10-4-last-goal.png') })
@@ -329,7 +336,7 @@ test('U10 · матрица цели для времени, собственно
     { file: 'assisted', exercise: { ...press, id: 'assisted', name: 'Подтягивания с противовесом', prescription: {
       ...baseExercise.prescription, kind: 'assisted', progression: 'double', workSets: 2, minReps: 8, maxReps: 12,
       unit: 'kg', weightBasis: 'total', baseWeight: 10, weightStep: 2, rir: 2, secondsPerRep: 3,
-    } }, values: [12, 12], cells: [['8 кг', '8'], ['8 кг', '8']] },
+    } }, values: [12, 12], cells: [['8 кг противовеса', '8'], ['8 кг противовеса', '8']] },
   ] satisfies { file: string; exercise: Exercise; values: number[]; cells: string[][] }[]
   const exercises = variants.map(({ exercise }) => exercise)
   const workout = { ...program, items: exercises.map((exercise) => ({
