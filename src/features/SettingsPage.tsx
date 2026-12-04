@@ -8,7 +8,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { UserGuide } from './UserGuide'
 import { HomePanelSettings } from './library/HomePanelSettings'
 import { useCallback, useEffect, useState } from 'react'
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
 import { useTheme } from '../app/theme'
 import type { Theme } from '../data/model'
 import { AthleteProfilePanel } from './AthleteProfilePanel'
@@ -64,15 +64,15 @@ export function SettingsPage() {
               <div className="theme-options">
                 {options.map(({ value, label, icon: Icon }) => (
                   <label className="theme-option" key={value}>
-                    <input type="radio" name="theme" value={value} checked={theme === value} disabled={busy}
+                    <input type="radio" name="theme" value={value} aria-label={label} checked={theme === value} disabled={busy}
                       onChange={() => void changeTheme(value)} />
-                    <Icon size={18} aria-hidden="true" />
-                    <span>{label}</span>
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{value === 'system' ? 'По системе' : label}</span>
                   </label>
                 ))}
+                <button className="theme-option" type="button" aria-label="Сбросить оформление" disabled={busy || theme === 'system'}
+                  onClick={() => void changeTheme('system')}><RotateCcw size={16} aria-hidden="true" />Сбросить</button>
               </div>
-              {theme !== 'system' && <button className="data-button" type="button" disabled={busy}
-                onClick={() => void changeTheme('system')}>Сбросить оформление</button>}
               {themeNotice && <p className="data-feedback" role="status">{themeNotice}</p>}
             </fieldset>
           </section> },

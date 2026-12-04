@@ -105,6 +105,10 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .atlas-centered-disclosure > summary:has(> svg) { --disclosure-edge: var(--space-16); }
 .atlas-centered-disclosure > summary:has(> svg)::before { display: none; }
 .atlas-centered-disclosure > summary > svg { grid-area: 1 / 1; justify-self: center; }
+.surface.atlas-panel.cycle-comparison:not([open]) {
+  display: block;
+  padding-block: var(--space-4);
+}
 
 .theme-option,
 .starter-actions {
@@ -517,6 +521,7 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 
 .program-browse { --browse-size: calc((100% - 2 * var(--space-8)) / 3); }
 .program-browse .horizontal-browse-toolbar .horizontal-browse-controls { display: flex; }
+.program-browse .horizontal-browse-track { padding-block-end: 0; }
 @media (width < 1280px) {
   .program-browse { --browse-size: calc((100% - var(--space-8)) / 2); }
 }

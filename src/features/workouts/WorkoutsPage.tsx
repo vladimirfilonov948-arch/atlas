@@ -1,3 +1,4 @@
+import { ContextHelp } from '../wellness/ContextHelp'
 import { PassportLink } from '../passport/PassportLink'
 import type { MemoryChoice } from '../../domain/memory'
 import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
@@ -457,6 +458,7 @@ export function WorkoutsPage() {
           )}
         </>
       )}
+      {section !== 'ready' && <ContextHelp path="/workouts" />}
       {libraryExercise && <LibraryExerciseDialog exercise={libraryExercise} onEditState={reportEditState} onClose={() => setLibraryExercise(undefined)} onSaved={(saved) => {
         addCreatedExercise(saved)
         setLibraryExercise(undefined)

@@ -94,6 +94,7 @@ export function AnalyticsPage() {
       <Field label="Тренировочный цикл"><Choices options={{ '': 'Автоматически', ...Object.fromEntries(cycles.map(({ id, name }) => [id, name])) }}
         value={cycleId} onChange={(event) => updateFilter('cycle', event.target.value)} /></Field>
     </div>
+    <div className="panel-stack">
     <CycleComparison data={data} measurements={measurements} nutrition={nutrition} />
     <PersonalizedCards layout={layout} stackBeforeWideCard={!layout.positions.length} cards={[
       { id: 'profile', title: 'Тренировочный профиль', optional: true, content: <TrainingProfilePanel data={data} /> },
@@ -145,5 +146,6 @@ export function AnalyticsPage() {
       </section> },
       { id: 'strength', sizes: ['M', 'L'], defaultSize: 'L', title: 'Выполненные упражнения', content: <ExerciseIndex data={data} /> },
     ]} />
+    </div>
   </>
 }

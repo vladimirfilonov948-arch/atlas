@@ -1,3 +1,4 @@
+import { ContextHelp } from '../wellness/ContextHelp'
 import type { MemoryChoice } from '../../domain/memory'
 import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
 import { catalogById } from '../../domain/exerciseCatalog'
@@ -98,6 +99,8 @@ export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; o
         </article>
       })}
     </HorizontalBrowse>
-    <Link className="data-button" to="/start">Подобрать программу и расписание</Link>
+    <ContextHelp path="/workouts" action={<Link className="data-button" aria-label="Подобрать программу и расписание" to="/start">
+      Подобрать программу
+    </Link>} />
   </section>
 }

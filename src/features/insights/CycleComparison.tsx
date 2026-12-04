@@ -67,7 +67,7 @@ export function CycleComparison({ data, measurements, nutrition }: {
   const metricNames = new Map(measurements?.metrics.map(metric => [metric.id, metric]))
   const volumeKeys = new Set(results?.flatMap(result => Object.keys(result.counts.volume)))
 
-  return <details className="surface atlas-panel workout-disclosure passport-panel" id="cycle-comparison"
+  return <details className="surface atlas-panel workout-disclosure passport-panel atlas-centered-disclosure cycle-comparison" id="cycle-comparison"
     open={params.get('compare') === '1' ? true : undefined}>
     <summary>Сравнение циклов</summary>
     {ordered.length < 2 ? <p className="data-description">Для сравнения нужны два тренировочных цикла.</p> : <>

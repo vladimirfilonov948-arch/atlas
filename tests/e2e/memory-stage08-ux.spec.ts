@@ -23,7 +23,7 @@ test('08 · руководство открывается по главе, ищ�
 })
 
 test('08 · готовые программы сохраняют ширину карточек и управление с компьютера', async ({ page }) => {
-  for (const width of [320, 1440]) {
+  for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/workouts?view=ready')
     const catalog = page.getByRole('region', { name: 'Каталог готовых программ' })
@@ -48,5 +48,52 @@ test('08 · готовые программы сохраняют ширину к
     }
     await page.getByRole('button', { name: 'Прокрутить вправо' }).click()
     await expect.poll(() => catalog.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
+    const row = page.locator('.context-help-actions')
+    const pick = row.getByRole('link', { name: 'Подобрать программу и расписание' })
+    const help = row.getByRole('button', { name: 'Подсказки', exact: true })
+    const [left, right, track] = await Promise.all([pick.boundingBox(), help.boundingBox(), catalog.boundingBox()])
+    expect(Math.abs(left!.y - right!.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(left!.width - right!.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(right!.x - left!.x - left!.width - 8)).toBeLessThanOrEqual(1)
+    expect(left!.height).toBe(right!.height)
+    expect(right!.height).toBeGreaterThanOrEqual(44)
+    expect(Math.abs(left!.y - track!.y - track!.height - 8)).toBeLessThanOrEqual(1)
+    await help.click()
+    await expect(page.getByRole('link', { name: 'Открыть руководство', exact: true })).toBeVisible()
+    await expect(help).toHaveAttribute('aria-expanded', 'true')
+  }
+})
+
+test('08 · подсказки компактны, переключатели оформления образуют матрицу', async ({ page }) => {
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/settings')
+    const intro = page.locator('.context-intro')
+    await expect(intro.locator('.context-tip > p')).toHaveCSS('font-size', '11px')
+    expect((await intro.getByRole('button', { name: 'Закрыть подсказку' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const themes = page.locator('.theme-options')
+    const cells = await themes.locator('.theme-option').evaluateAll(elements =>
+      elements.map(element => {
+        const { x, y, width, height, bottom, right } = element.getBoundingClientRect()
+        return { x, y, width, height, bottom, right }
+      }))
+    expect(cells).toHaveLength(4)
+    for (const cell of cells) {
+      expect(Math.abs(cell.width - cells[0]!.width)).toBeLessThanOrEqual(1)
+      expect(cell.height).toBe(cells[0]!.height)
+      expect(cell.height).toBeGreaterThanOrEqual(44)
+    }
+    const [system, light, dark, reset] = cells
+    expect(Math.abs(system!.y - light!.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(dark!.y - reset!.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(dark!.y - system!.bottom - 8)).toBeLessThanOrEqual(1)
+    expect(Math.abs(light!.x - system!.right - 8)).toBeLessThanOrEqual(1)
+    await expect(themes.getByRole('button', { name: 'Сбросить оформление' })).toBeDisabled()
+    const darkOption = themes.getByRole('radio', { name: 'Тёмная', exact: true })
+    await darkOption.click()
+    await expect(darkOption).toBeChecked()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await themes.getByRole('button', { name: 'Сбросить оформление' }).click()
+    await expect(themes.getByRole('radio', { name: 'Как в системе', exact: true })).toBeChecked()
   }
 })
