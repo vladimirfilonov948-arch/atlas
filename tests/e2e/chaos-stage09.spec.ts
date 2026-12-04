@@ -65,7 +65,7 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']] as const) {
   })
 }
 
-test('09 · производительность и сохранность истории за пять лет на сборке', async ({ page }, info) => {
+test('09 · производительность и сохранность истории за пять лет на сборке', async ({ page, context }, info) => {
   test.setTimeout(75_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.setFixedTime(new Date(now))
@@ -121,13 +121,17 @@ test('09 · производительность и сохранность ис�
   await page.screenshot({ path: info.outputPath('Паспорт с пятилетней историей.png'), animations: 'disabled' })
   await page.goBack()
   await expect(index.getByRole('link', { name: press.name, exact: true })).toBeVisible()
-  const heap = () => page.evaluate(() => (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0)
+  const renderer = await context.newCDPSession(page)
+  const heap = async () => (await renderer.send('Runtime.getHeapUsage')).usedSize
   measures.heapBeforeBytes = await heap()
-  for (const path of ['/calendar', '/nutrition', '/measurements', '/analytics', '/workouts?view=history', '/analytics']) {
-    await page.goto(path)
+  const routes = ['/calendar', '/nutrition', '/measurements', '/analytics', '/workouts', '/analytics']
+  for (const path of [...routes, ...routes, ...routes]) {
+    await page.locator('.sidebar-nav a[href="' + path + '"]').click()
+    await expect(page).toHaveURL(new RegExp(path + '$'))
     await expect(page.locator('main h1')).toBeVisible()
   }
   measures.heapAfterBytes = await heap()
+  await renderer.detach()
   await page.goto('/settings')
   await measure('exportMs', async () => {
     const [download] = await Promise.all([
