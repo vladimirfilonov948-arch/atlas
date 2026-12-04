@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createBackup } from '../../src/data/backup'
+import { createBackup, parseBackup } from '../../src/data/backup'
 import { plank, press, template } from '../session-fixtures'
 import { plan } from '../training-fixtures'
 
@@ -161,7 +161,10 @@ test('меняет состав, завершает досрочно и реда
   await page.goto('/settings')
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Экспорт' }).click()])
   const bytes = await readFile(await download.path())
-  expect(JSON.parse(bytes.toString())).toMatchObject({ version: 7, data: { sessions: [{ early: true, notes: 'После тренировки' }] } })
+  const exported = parseBackup(bytes.toString())
+  expect(exported).toMatchObject({ version: 16, data: { sessions: [{ early: true, notes: 'После тренировки' }] } })
+  expect(exported.data.progressionRecords?.find(row => row.exerciseId === plank.id)?.recommendation.proposed)
+    .toMatchObject({ workSets: 1, workGoals: [{ seconds: expect.any(Number) }] })
   await page.getByRole('button', { name: 'Удалить данные' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить всё' }).click()
   await expect(page.getByText(/Все локальные данные/)).toBeVisible()
