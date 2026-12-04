@@ -20,7 +20,25 @@ interface SetPlan {
   warmupSets: number
   warmupSetSeconds?: number
   warmupGoals?: WarmupGoal[]
+  workGoals?: WorkGoal[]
   restSeconds: number
+}
+
+export type WorkGoal =
+  | { reps: number; weight?: number; seconds?: never }
+  | { seconds: number; reps?: never; weight?: never }
+
+export function parseWorkGoals(value: unknown): WorkGoal[] {
+  if (!Array.isArray(value) || !value.length || value.length > 50) throw new Error('Проверьте число целей рабочих подходов.')
+  return Array.from(value, (entry: unknown): WorkGoal => {
+    const goal = record(entry)
+    if (goal.seconds !== undefined) {
+      if (goal.reps !== undefined || goal.weight !== undefined) throw new Error('У подхода на время должна быть только цель в секундах.')
+      return { seconds: number(goal.seconds, 'Целевое время подхода', 1, 3600, true) }
+    }
+    return { reps: number(goal.reps, 'Целевые повторения подхода', 1, 1000, true),
+      ...(goal.weight === undefined ? {} : { weight: number(goal.weight, 'Целевой вес подхода', 0, 2000) }) }
+  })
 }
 
 export interface WarmupGoal {
@@ -59,6 +77,27 @@ export type Prescription = SetPlan & (
   | (RepPlan & { kind: 'bodyweight' })
   | { kind: 'timed'; durationSeconds: number; progression: 'timed' | 'manual'; durationStep?: number }
 )
+
+export function defaultWorkGoal(plan: Prescription): WorkGoal {
+  if (plan.kind === 'timed') return { seconds: plan.durationSeconds }
+  return { reps: plan.minReps, ...('baseWeight' in plan ? { weight: plan.baseWeight } : {}) }
+}
+
+export function workGoalsFor(plan: Prescription, legacyReps?: number[]): WorkGoal[] {
+  if (plan.workGoals) return plan.workGoals
+  if (!Number.isInteger(plan.workSets) || plan.workSets < 1 || plan.workSets > 50) return []
+  return Array.from({ length: plan.workSets }, (_, index) => {
+    const fallback = defaultWorkGoal(plan)
+    const reps = legacyReps?.[index]
+    return fallback.reps !== undefined && reps !== undefined ? { ...fallback, reps } : fallback
+  })
+}
+
+export function withWorkSetCount(plan: Prescription, workSets: number): Prescription {
+  return { ...plan, workSets, ...(plan.workGoals ? {
+    workGoals: Array.from({ length: workSets }, (_, index) => plan.workGoals?.[index] ?? defaultWorkGoal(plan)),
+  } : {}) }
+}
 
 export interface ExerciseDraft {
   name: string
@@ -120,8 +159,15 @@ export function parsePrescription(value: unknown): Prescription {
     input.warmupSetSeconds !== undefined || warmupGoals.some(({ weight }) => (weight === undefined) !== (kind === 'bodyweight')))) {
     throw new Error('Цели разминки не соответствуют плану упражнения.')
   }
+  const workSets = number(input.workSets, 'Рабочие подходы', 1, 50, true)
+  const workGoals = input.workGoals === undefined ? undefined : parseWorkGoals(input.workGoals)
+  if (workGoals && (workGoals.length !== workSets || workGoals.some(goal => kind === 'timed'
+    ? goal.seconds === undefined : goal.reps === undefined || (kind === 'bodyweight') !== (goal.weight === undefined)))) {
+    throw new Error('Цели рабочих подходов не соответствуют типу нагрузки или числу подходов.')
+  }
   const sets = {
-    workSets: number(input.workSets, 'Рабочие подходы', 1, 50, true),
+    workSets,
+    ...(workGoals ? { workGoals } : {}),
     warmupSets,
     ...(warmupSets > 0 && input.warmupSetSeconds !== undefined
       ? { warmupSetSeconds: number(input.warmupSetSeconds, 'Время разминочного подхода', 1, 3600, true) } : {}),
@@ -130,7 +176,7 @@ export function parsePrescription(value: unknown): Prescription {
   }
   if (kind === 'timed') {
     const progression = option(input.progression, timeProgression, 'Режим прогрессии')
-    const durationSeconds = number(input.durationSeconds, 'Время подхода', 1, 3600, true)
+    const durationSeconds = workGoals?.[0]?.seconds ?? number(input.durationSeconds, 'Время подхода', 1, 3600, true)
     return {
       ...sets, kind, durationSeconds, progression,
       ...(progression === 'timed' ? { durationStep: number(input.durationStep, 'Шаг увеличения времени', 1, 3600, true) } : {}),
@@ -146,6 +192,9 @@ export function parsePrescription(value: unknown): Prescription {
     progression: option(input.progression, repProgression, 'Режим прогрессии'),
   }
   if (reps.minReps > reps.maxReps) throw new Error('Минимум повторений не может превышать максимум.')
+  if (workGoals?.some(goal => goal.reps! < reps.minReps || goal.reps! > reps.maxReps)) {
+    throw new Error('Цели подходов должны быть в диапазоне повторений.')
+  }
   if (kind === 'bodyweight') return { ...sets, ...reps, kind }
 
   const weightBasis = option(input.weightBasis, weightBases, 'Способ учёта веса')
@@ -153,7 +202,7 @@ export function parsePrescription(value: unknown): Prescription {
   return {
     ...sets, ...reps, kind, weightBasis,
     unit: option(input.unit, weightUnits, 'Единица веса'),
-    baseWeight: number(input.baseWeight, kind === 'assisted' ? 'Вес противовеса' : 'Базовый вес', 0, 2000),
+    baseWeight: workGoals?.[0]?.weight ?? number(input.baseWeight, kind === 'assisted' ? 'Вес противовеса' : 'Базовый вес', 0, 2000),
     weightStep: number(input.weightStep, 'Шаг изменения веса', 0.001, 500),
   }
 }

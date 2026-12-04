@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createBackup } from '../src/data/backup'
 import { fixture, at, exercises, longExercise, program } from './fixture'
@@ -6,6 +7,12 @@ import { fixture, at, exercises, longExercise, program } from './fixture'
 const output = process.env.ATLAS_AUDIT_EVIDENCE ?? 'audit-results/evidence'
 mkdirSync(output, { recursive: true })
 const report = (entry: object) => appendFileSync(`${output}/design-hotfix.jsonl`, JSON.stringify(entry) + '\n')
+
+async function openAdvancedSettings(editor: Locator) {
+  const summary = editor.getByText('Расширенные настройки', { exact: true })
+  await summary.click()
+  return summary.locator('..').locator(':scope > .prescription-options')
+}
 
 for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [1440, 'light'], [1440, 'dark']] as const) {
   test(`D151 · редактор, матрица и возврат · ${width} · ${theme}`, async ({ page }) => {
@@ -84,11 +91,10 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(weight).toHaveValue('37.125')
     await page.screenshot({ path: `${output}/d151-position-closed-${width}-${theme}.png`, animations: 'disabled' })
     await weight.fill('44.375')
-    await position.getByText('Расширенные настройки', { exact: true }).click()
-    const warmups = position.getByLabel('Разминочные подходы', { exact: true })
+    const advanced = await openAdvancedSettings(position)
+    const warmups = advanced.getByLabel('Разминочные подходы', { exact: true })
     const initialWarmups = await warmups.inputValue()
     await warmups.fill('2')
-    const advanced = position.locator('.prescription-options')
     const advancedBoxes = await advanced.evaluate((grid) => {
       const bounds = grid.getBoundingClientRect()
       const fields = Array.from(grid.querySelectorAll('input:not([type=hidden]), select'), (node) => {
@@ -141,8 +147,8 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     const templatePosition = template.getByRole('button', { name: '1. ' + longExercise, exact: true })
     await templatePosition.locator('.plan-position-metrics').click()
     await expect(position.getByText('Параметры позиции в шаблоне', { exact: true })).toBeVisible()
-    await position.getByText('Расширенные настройки', { exact: true }).click()
-    await expect(position.getByLabel('Способ учёта веса')).toBeVisible()
+    const templateAdvanced = await openAdvancedSettings(position)
+    await expect(templateAdvanced.getByLabel('Способ учёта веса')).toBeVisible()
     await position.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(templatePosition).toBeFocused()
 
@@ -150,10 +156,10 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
       const name = exercises[index]!.name
       await template.getByRole('button', { name: `${index + 1}. ${name}`, exact: true }).click()
       const editor = page.getByRole('dialog', { name, exact: true })
-      await editor.getByText('Расширенные настройки', { exact: true }).click()
-      await expect(editor.getByLabel(proof, { exact: true })).toBeVisible()
+      const options = await openAdvancedSettings(editor)
+      await expect(options.getByLabel(proof, { exact: true })).toBeVisible()
       await expect(editor.getByLabel('Единица веса')).toHaveCount(0)
-      expect(await editor.locator('.prescription-options').evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+      expect(await options.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
       await editor.getByRole('button', { name: 'Отмена', exact: true }).click()
     }
 

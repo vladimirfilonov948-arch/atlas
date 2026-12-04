@@ -84,7 +84,7 @@ export function SessionSetCard({
               </>}
             </div>
             {!history && set.kind === 'work' && set.status === 'pending' && 'baseWeight' in plan &&
-              <label className="starter-check"><input type="checkbox" checked={set.draft.onlyThisSet === true}
+              <label className="starter-check"><input type="checkbox" checked={set.draft.onlyThisSet ?? !!plan.workGoals}
                 onChange={(event) => onDraft({ onlyThisSet: event.currentTarget.checked })} />Только для этого подхода</label>}
             <button className="data-button session-extra" type="button" aria-expanded={extra} onClick={() => setExtra(!extra)}>
               Техника, самочувствие, заметки

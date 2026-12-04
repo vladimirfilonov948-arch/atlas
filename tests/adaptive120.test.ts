@@ -3,10 +3,10 @@ import { AtlasDatabase } from '../src/data/database'
 import { validateBackup, createBackup } from '../src/data/backup'
 import { AtlasRepository } from '../src/data/repository'
 import { dayNumber, dayString, todayDate } from '../src/domain/dates'
-import { activeWorkWeight, addSessionSet, changeStageLength, followSetWeight, gentleLoad, remainingTraining, reviewedWeights, withWorkingWeight } from '../src/domain/sessionChanges'
+import { activeWorkWeight, addSessionSet, changeStageLength, followSetWeight, gentleLoad, remainingTraining, withWorkingWeight } from '../src/domain/sessionChanges'
 import { createSession, exerciseVolume, finishSession, updateSet, workoutDate } from '../src/domain/sessions'
 import { parseWorkoutSession } from '../src/domain/sessionValidation'
-import { guidedRecommendation } from '../src/domain/guidedProgression'
+import { forecastProgression } from '../src/domain/guidedProgression'
 import { buildStarterPlan, defaultAnswers, fullKit, parseOnboarding, rankPrograms } from '../src/domain/starterPrograms'
 import { nutritionLogSummary, periodOn, wellnessDefaults } from '../src/domain/wellness'
 import { nutritionEvidence } from '../src/domain/nutritionEvidence'
@@ -53,7 +53,7 @@ it('пересчитывает остаток по подходам и этап�
   const gentle = gentleLoad(expanded, { sets: 1, percent: 15, rest: 30 })
   expect(gentle.exercises[0]).toMatchObject({ base: { baseWeight: 20 }, workingWeight: 17, adjusted: { restSeconds: 90 } })
   expect(gentle.initialStages).toEqual(session.flow?.plan)
-  expect(guidedRecommendation(gentle, gentle.exercises[0]!).kind).toBe('hold')
+  expect(forecastProgression(gentle, gentle.exercises[0]!).recommendation.kind).toBe('hold')
   expect(parseWorkoutSession(gentle)).toEqual(gentle)
 
   if (press.prescription.kind !== 'external') throw new Error('Нужен жим с отягощением')
@@ -68,8 +68,7 @@ it('собирает предварительную цель по факту с 
   const set = exercise.sets.find((row) => row.kind === 'work')!
   const updated = updateSet({ ...session, exercises: [exercise, session.exercises[1]!] }, exercise.id, set.id,
     (row) => ({ ...row, status: 'done', actual: { weight: 20.25, reps: 10, pain: false, notes: '' }, endedAt: now + 1 }))
-  expect(guidedRecommendation(updated, updated.exercises[0]!)).toMatchObject({ kind: 'reps', current: { weight: 20 }, proposed: { weight: 20.25, reps: [10, 8, 8] } })
-  expect(reviewedWeights(updated)).toHaveLength(0)
+  expect(forecastProgression(updated, updated.exercises[0]!).recommendation).toMatchObject({ kind: 'reps', current: { weight: 20 }, proposed: { workGoals: [{ weight: 20.25, reps: 11 }, { weight: 20.25, reps: 8 }, { weight: 20.25, reps: 8 }] } })
 })
 
 it('разрешает перенос проверенного веса на одно занятие или программу после явного выбора', async () => {
@@ -85,14 +84,15 @@ it('разрешает перенос проверенного веса на о�
     const result = finishSession({ ...session, exercises: [{ ...exercise, sets: exercise.sets.map((set) => set.kind === 'work'
       ? { ...set, status: 'done', actual: { weight: 20.25, reps: 8, pain: false, notes: '' }, endedAt: session.startedAt + 1 } : set) }, session.exercises[1]!] }, session.startedAt + 2)
     const saved = await repo.saveSession(result, session.revision)
-    await repo.carrySessionWeights(saved.id, saved.revision, ['item-press'], 'next')
+    await repo.carrySessionGoals(saved.id, saved.revision, ['item-press'], 'next')
     const focused = await repo.previewPlanned(upcoming.id)
-    expect(focused?.exercises[0]).toMatchObject({ workingWeight: 20.25, base: { baseWeight: 20 } })
-    expect(validateBackup(await repo.exportBackup()).version).toBe(12)
-    await repo.carrySessionWeights(saved.id, saved.revision, [], 'cancel-next')
+    expect(focused?.exercises[0]?.sets.filter(set => set.kind === 'work').map(set => set.target)).toMatchObject(Array.from({ length: 3 }, () => ({ weight: 20.25, goalReps: 9 })))
+    expect(validateBackup(await repo.exportBackup()).version).toBe(16)
+    await repo.carrySessionGoals(saved.id, saved.revision, [], 'cancel-next')
     expect((await repo.previewPlanned(upcoming.id))?.exercises[0]?.workingWeight).toBeUndefined()
-    expect((await repo.getScheduleData()).planned.find((row) => row.id === upcoming.id)?.manual).toBe(false)
-    await repo.carrySessionWeights(saved.id, saved.revision, ['item-press'], 'program')
+    expect((await repo.getScheduleData()).planned.find((row) => row.id === upcoming.id)).toMatchObject({ manual: false })
+    expect((await repo.getScheduleData()).planned.find((row) => row.id === upcoming.id)?.overrides).toBeUndefined()
+    await repo.carrySessionGoals(saved.id, saved.revision, ['item-press'], 'program')
     expect((await repo.getWorkoutLibrary()).templates[0]?.items[0]?.prescription).toMatchObject({ baseWeight: 20.25 })
     expect((await repo.getSession(saved.id))?.exercises[0]?.base).toMatchObject({ baseWeight: 20 })
     expect(workoutDate(saved)).toBe(day)

@@ -3,7 +3,7 @@ import { createBackup } from '../../src/data/backup'
 import { createSession } from '../../src/domain/sessions'
 import { press, template } from '../session-fixtures'
 
-test('O02 · Chromium показывает измеренный блок и подтверждает его вместо среднего веса', async ({ page }, info) => {
+test('O02 · Chromium переносит индивидуальные цели рабочей пирамиды', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 })
   const at = Date.parse('2026-12-03T11:00:00Z')
   await page.clock.setFixedTime(new Date(at + 100_000))
@@ -35,25 +35,26 @@ test('O02 · Chromium показывает измеренный блок и по
   await expect(forecast.locator('.guide-forecast-change')).toContainText('46/42 повт.')
   await expect(forecast.locator('.guide-forecast-change')).toContainText('+9,5%')
   await forecast.getByRole('button', { name: /^Следующая цель/ }).click()
-  await expect(forecast.getByText('30 кг · 10/10/10/10 повт.', { exact: true })).toBeVisible()
-  await expect(forecast.getByText(/На 30 кг выполнено 3 из 4/)).toBeVisible()
-  await forecast.getByText('Почему такая цель', { exact: true }).click()
-  await expect(forecast.getByText(/Средний вес.*27,39/)).toBeVisible()
+  const rows = forecast.getByRole('table').getByRole('row')
+  for (const [index, [weight, reps]] of [[20, 12], [30, 12], [30, 12], [30, 11]].entries()) {
+    await expect(rows.nth(index + 1).getByRole('cell').first()).toHaveText(weight + ' кг')
+    await expect(rows.nth(index + 1).getByRole('cell').last()).toHaveText(String(reps))
+  }
   await forecast.evaluate(panel => panel.scrollIntoView({ block: 'center' }))
-  await forecast.screenshot({ path: info.outputPath('o02-stable-block.png') })
+  await forecast.screenshot({ path: info.outputPath('o02-work-goals.png') })
 
   await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
   const recommendation = page.locator('.result-goal')
   await recommendation.locator('summary').first().click()
   await recommendation.getByRole('button', { name: 'Принять', exact: true }).click()
   const confirmation = page.getByRole('dialog')
-  await expect(confirmation).toContainText('30 кг · 10/10/10/10 повт. · 4 подх.')
+  await expect(confirmation).toContainText('20/30/30/30 кг · 12/12/12/11 повт. · 4 подх.')
   await confirmation.getByRole('button', { name: 'Подтвердить', exact: true }).click()
   await expect(recommendation.getByText('Принято.', { exact: true })).toBeVisible()
 })
 
 const singleRepCases = [
-  { title: 'двойная, один повтор ниже цели', progression: 'double', minReps: 8, maxReps: 12, nextWeight: '50' },
+  { title: 'двойная, один повтор ниже цели', progression: 'double', minReps: 8, maxReps: 12, nextWeight: '47,5' },
   { title: 'двойная, цель в один повтор достигнута', progression: 'double', minReps: 1, maxReps: 1, nextWeight: '52,5' },
   { title: 'линейная, цель в один повтор достигнута', progression: 'linear', minReps: 1, maxReps: 12, nextWeight: '52,5' },
 ] as const
@@ -96,12 +97,10 @@ for (const scenario of singleRepCases) {
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
     const result = page.locator('.result-goal')
     await expect(result.locator('summary').first()).toContainText(`${nextWeight} кг · ${minReps} повт.`)
-    if (nextWeight !== '50') {
-      await result.locator('summary').first().click()
-      await result.getByRole('button', { name: 'Принять', exact: true }).click()
-      await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
-      await expect(result.getByText('Принято.', { exact: true })).toBeVisible()
-    }
+    await result.locator('summary').first().click()
+    await result.getByRole('button', { name: 'Принять', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
+    await expect(result.getByText('Принято.', { exact: true })).toBeVisible()
     await page.clock.setFixedTime(new Date('2026-12-04T12:00:00'))
     await page.goto('/')
     await page.getByRole('region', { name: 'Сегодняшняя тренировка' }).getByRole('button', { name: 'Начать тренировку', exact: true }).click()

@@ -89,10 +89,13 @@ it('O05 · исправление принятого факта помечает
     const request = { key: 'oracle-next', positionId, templateId: program.id, exerciseId: lift.id, prescription: plan }
     const [memory] = await repo.getExerciseMemory([request])
     const candidate = memory!.view.candidates[0]!
-    expect(candidate).toMatchObject({ id: 'goal:' + row.id, mode: 'continue', reps: [11, 12, 12] })
-    const copy = await repo.copyTemplate(program.id, [{ request, candidate: candidate.id, signature: candidate.signature, replace: true }])
+    expect(candidate).toMatchObject({ id: 'goal:' + row.id, mode: 'continue', plan: { workGoals: [{ reps: 11 }, { reps: 12 }, { reps: 12 }] } })
+    const current = (await db.templates.get(program.id))!
+    const copyRequest = { ...request, prescription: current.items[0]!.prescription }
+    const copyCandidate = (await repo.getExerciseMemory([copyRequest]))[0]!.view.candidates[0]!
+    const copy = await repo.copyTemplate(program.id, [{ request: copyRequest, candidate: copyCandidate.id, signature: copyCandidate.signature, replace: true }])
     const copied = await repo.getPositionProgression(copy.id, copy.items[0]!.id)
-    expect(copied.state?.reps).toEqual([11, 12, 12])
+    expect(copied.item?.prescription.workGoals?.map(goal => goal.reps)).toEqual([11, 12, 12])
     await expect(repo.decideProgression([{ id: row.id, action: 'accept' }])).resolves.toBeUndefined()
 
     const next = await repo.startSession(program.id, now + 86400_000, true)

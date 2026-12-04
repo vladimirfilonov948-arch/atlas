@@ -1,6 +1,6 @@
 import { parsePolicy, progressionKey } from './progression'
 import type { ProgressionChange, ProgressionLoad, ProgressionRecord, ProgressionState, Recommendation } from './progression'
-import { parseWarmupGoals, weightBases, weightUnits } from './workouts'
+import { parseWarmupGoals, parseWorkGoals, weightBases, weightUnits } from './workouts'
 import { number, option, record, string } from './validation'
 
 const kinds = { increase: 1, reps: 1, hold: 1, warning: 1, insufficient: 1, manual: 1 }
@@ -22,7 +22,8 @@ function reps(value: unknown) {
 
 export function parseProgressionLoad(value: unknown): ProgressionLoad {
   const row = record(value)
-  return {
+  const load = {
+    ...(row.workGoals !== undefined ? { workGoals: parseWorkGoals(row.workGoals) } : {}),
     ...(row.weight !== undefined ? { weight: number(row.weight, 'Вес', 0, 2000) } : {}),
     ...(row.unit !== undefined ? { unit: option(row.unit, weightUnits, 'Единица веса') } : {}),
     ...(row.weightBasis !== undefined ? { weightBasis: option(row.weightBasis, weightBases, 'Способ учёта веса') } : {}),
@@ -31,6 +32,17 @@ export function parseProgressionLoad(value: unknown): ProgressionLoad {
     ...(row.workSets !== undefined ? { workSets: number(row.workSets, 'Рабочие подходы', 1, 50, true) } : {}),
     ...(row.warmupGoals !== undefined ? { warmupGoals: parseWarmupGoals(row.warmupGoals) } : {}),
   }
+  const goals = load.workGoals
+  const first = goals?.[0]
+  if (goals && first && (load.workSets !== undefined && load.workSets !== goals.length ||
+    goals.some(goal => (goal.seconds === undefined) !== (first.seconds === undefined) ||
+      (goal.weight === undefined) !== (first.weight === undefined)) ||
+    load.weight !== undefined && goals.some(goal => goal.weight !== load.weight) ||
+    load.seconds !== undefined && goals.some(goal => goal.seconds !== load.seconds) ||
+    load.reps && (load.reps.length !== goals.length || goals.some((goal, index) => goal.reps !== load.reps?.[index])))) {
+    throw new Error('Сводная нагрузка не соответствует целям по подходам.')
+  }
+  return load
 }
 
 export function parseProgressionState(value: unknown): ProgressionState {
@@ -40,7 +52,7 @@ export function parseProgressionState(value: unknown): ProgressionState {
   if (row.id !== progressionKey(templateId, positionId)) throw new Error('Некорректный ключ позиции.')
   return {
     id: row.id, templateId, positionId, exerciseId: id(row.exerciseId),
-    policy: parsePolicy(row.policy), generation: id(row.generation), basis: string(row.basis, 'Параметры', 1000),
+    policy: parsePolicy(row.policy), generation: id(row.generation), basis: string(row.basis, 'Параметры', 6000),
     ...(row.reps !== undefined ? { reps: reps(row.reps) } : {}),
   }
 }
@@ -74,7 +86,7 @@ export function parseProgressionRecord(value: unknown): ProgressionRecord {
     sourceStartedAt, sourceEndedAt,
     ...(row.modelVersion !== undefined ? { modelVersion: number(row.modelVersion, 'Версия ORACLE', 1, 1000, true) } : {}),
     evidence: string(row.evidence, 'Снимок результата', 30000),
-    basis: string(row.basis, 'Параметры', 1000),
+    basis: string(row.basis, 'Параметры', 6000),
     ...(row.generation !== undefined ? { generation: id(row.generation) } : {}),
     recommendation, ...(row.auto !== undefined ? { auto: id(row.auto) } : {}), ...(row.applied !== undefined ? { applied: parseProgressionLoad(row.applied) } : {}), status: option(row.status, statuses, 'Статус рекомендации'),
     needsReview: boolean(row.needsReview), sourceDeleted: boolean(row.sourceDeleted),

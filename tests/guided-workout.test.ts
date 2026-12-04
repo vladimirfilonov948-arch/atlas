@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBackup, parseBackup } from '../src/data/backup'
 import { AtlasDatabase } from '../src/data/database'
 import { AtlasRepository } from '../src/data/repository'
-import { comparePerformance, exercisePerformance, guidedRecommendation } from '../src/domain/guidedProgression'
+import { comparePerformance, exercisePerformance, forecastProgression } from '../src/domain/guidedProgression'
 import { defaultPolicy, progressionBasis } from '../src/domain/progression'
 import { parseWorkoutSession } from '../src/domain/sessionValidation'
 import { createSession, finishSession, pauseSession, resumeSession, sessionDuration } from '../src/domain/sessions'
@@ -37,16 +37,16 @@ describe('Тренировочный ассистент', () => {
   it('показывает +3 и +9,4%, обновляет цели без RIR и техники и учитывает частичные результаты', () => {
     const session = results(draft(), [10, 9, 8, 8])
     expect(exercisePerformance(session.exercises[0]!)).toMatchObject({ plan: 32, actual: 35, delta: 3, percent: 9.4 })
-    expect(guidedRecommendation(session, session.exercises[0]!)).toMatchObject({
+    expect(forecastProgression(session, session.exercises[0]!).recommendation).toMatchObject({
       kind: 'reps', proposed: { reps: [11, 10, 9, 9] }, confidence: 'предварительная',
     })
     const partial = results(draft(), [10, 9])
     expect(exercisePerformance(partial.exercises[0]!)).toMatchObject({ actual: 19, completed: 2, comparable: false })
-    expect(guidedRecommendation(partial, partial.exercises[0]!)).toMatchObject({
+    expect(forecastProgression(partial, partial.exercises[0]!).recommendation).toMatchObject({
       proposed: { reps: [11, 10, 8, 8] }, confidence: 'предварительная',
     })
     const closed = finishSession(partial, start + 3000)
-    expect(guidedRecommendation(closed, closed.exercises[0]!).kind).toBe('insufficient')
+    expect(forecastProgression(closed, closed.exercises[0]!).recommendation.proposed.reps).toEqual([11, 10, 8, 8])
   })
 
   it('сверяет рекорд со всей сопоставимой историей и исключает другое упражнение', () => {
@@ -109,7 +109,7 @@ describe('Тренировочный ассистент', () => {
       const done = await repo.saveSession(update, 0)
       expect((await repo.getPositionProgression(workout.id, item.id)).item?.prescription).toMatchObject({ baseWeight: 81.25 })
       const backup = parseBackup(JSON.stringify(await repo.exportBackup()))
-      expect(backup.version).toBe(6)
+      expect(backup.version).toBe(16)
       expect(backup.data.sessions?.[0]?.flow?.plan).toEqual(stages)
       await repo.importBackup(backup)
       expect((await repo.getProgression(done))[0]).toMatchObject({
@@ -154,7 +154,7 @@ it('автоматический шаг веса требует разрешен
       await repo.saveSession(finishSession(results(session, success, evidence), at + 2000), 0)
       expect((await current()).item?.prescription).toMatchObject({ baseWeight: index === 4 ? 81.25 : 80 })
     }
-    expect((await current()).state?.reps).toEqual([8, 8, 8, 8])
+    expect((await current()).item?.prescription.workGoals).toEqual(Array.from({ length: 4 }, () => ({ weight: 81.25, reps: 8 })))
   } finally {
     await db.delete()
   }

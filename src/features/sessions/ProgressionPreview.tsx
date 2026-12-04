@@ -5,7 +5,8 @@ import { forecastProgression } from '../../domain/guidedProgression'
 import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { weightUnits } from '../../domain/workouts'
 import { loadLabel } from '../progression/LoadFields'
-import { actualLabel, targetLabel, volumeLabel, weightLabel } from './sessionLabels'
+import { actualLabel, targetLabel, volumeLabel } from './sessionLabels'
+import { GoalSetTable } from '../progression/GoalSetTable'
 import { GoalExplanation } from './GoalExplanation'
 import { WarmupGoalDetails } from './WarmupDetails'
 
@@ -19,23 +20,27 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const [detail, setDetail] = useState<'fact' | 'next'>()
   const factId = useId()
   const nextId = useId()
-  const { recommendation, performance, originalPerformance, early, status, mixedCalculation, canAutoApply, analysis } = forecastProgression(session, exercise)
+  const { recommendation, performance, originalPerformance, early, status, canAutoApply, analysis } = forecastProgression(session, exercise)
   const { timed, completed, required, matched, matchedPlan, matchedActual, remainingPlan, liveMatched, livePlan, liveActual, recorded, total } = performance
   if (!recorded) return factActions ? <details className="guide-fields">
     <summary>Записанные подходы</summary>{factActions}
   </details> : null
 
   const unit = timed ? 'с' : 'повт.'
+  const displayedSetCount = early ? analysis.work.length : required
   const tonnage = analysis.volume
   const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
   const showBase = recommendation.kind === 'warning' || recommendation.kind === 'insufficient'
   const next = showBase ? recommendation.current : recommendation.proposed
-  const count = next?.workSets ?? next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
+  const count = next?.workGoals?.length ?? next?.workSets ?? next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
   const repetitions = next?.reps?.length
-    ? next.reps.every((amount) => amount === next.reps?.[0]) ? next.reps[0] : `${Math.min(...next.reps)}–${Math.max(...next.reps)}`
+    ? next.reps.every((amount) => amount === next.reps?.[0]) ? next.reps[0] :
+      next.reps.length <= 4 ? next.reps.join('/') : `${Math.min(...next.reps)}–${Math.max(...next.reps)}`
     : undefined
-  const nextValue = next?.weight !== undefined && next.unit
-    ? `${exactWeight.format(next.weight)} ${weightUnits[next.unit]}`
+  const individual = !!next?.workGoals && (next.weight === undefined && analysis.context.weightUnit !== undefined ||
+    timed && next.seconds === undefined)
+  const nextValue = individual ? 'По подходам' : next?.weight !== undefined && next.unit
+    ? `${exactWeight.format(next.weight)} ${weightUnits[next.unit]}${exercise.base.kind === 'assisted' ? ' помощи' : ''}`
     : next?.seconds !== undefined ? `${decimal.format(next.seconds)} с`
       : repetitions !== undefined ? `${repetitions} повт.` : '—'
   const context = showBase ? 'Базовая цель' : status === 'interim' ? 'Условно' :
@@ -43,17 +48,13 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const adjustedCount = performance.required !== originalPerformance.required
   const goalsChanged = originalPerformance.goalsChanged
   const compared = goalsChanged ? analysis.comparisons.currentPlan : analysis.comparisons.initialPlan
-  const full = !compared && !!mixedCalculation && completed === required ? analysis.comparisons.fullCurrentPlan : undefined
+  const full = !compared && analysis.mixedWeights && completed === required ? analysis.comparisons.fullCurrentPlan : undefined
   const change = full?.percent ?? (goalsChanged ? performance.liveRelativeChange : performance.relativeChange)
   const comparedActual = full?.actual ?? (goalsChanged ? liveActual : matchedActual)
   const comparedPlan = full?.reference ?? (goalsChanged ? livePlan : matchedPlan)
   const exactGoal = next ? loadLabel(next, exercise.base) : ''
   const varyingReps = next?.reps?.length && next.reps.some(amount => amount !== next.reps?.[0]) ? next.reps : undefined
-  const loadSummary = mixedCalculation && analysis.load.pattern === 'stable-block' && proposed
-    ? `На ${decimal.format(analysis.load.weight)} ${weightLabel(exercise.base)} выполнено ${analysis.load.supportedSets} из ${analysis.load.requiredSets} подходов.`
-    : mixedCalculation && analysis.load.pattern === 'planned-matrix' ? 'Плановая матрица выполнена.'
-      : mixedCalculation && recommendation.kind === 'hold' ? 'Базовая цель сохранена.'
-        : showBase ? recommendation.reason : undefined
+  const loadSummary = showBase ? recommendation.reason : undefined
   const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown
 
   return <section className="guide-forecast" aria-label="Прогноз следующей цели">
@@ -62,7 +63,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
         onClick={() => setDetail(detail === 'fact' ? undefined : 'fact')}>
         <span className="guide-forecast-label">Сделано <ChevronDown size={16} aria-hidden="true" /></span>
         <strong>{decimal.format(total)} {unit}</strong>
-        <span className="guide-forecast-subvalue">{recorded === completed ? `${completed} из ${required} подх.` : `${recorded} подх.`}</span>
+        <span className="guide-forecast-subvalue">{recorded === completed ? `${completed} из ${displayedSetCount} подх.` : `${recorded} подх.`}</span>
         {recorded !== completed && <span className="guide-forecast-status">{completed}/{required} по плану</span>}
       </button>
       <button type="button" className="guide-forecast-card guide-forecast-next" aria-expanded={detail === 'next'} aria-controls={nextId}
@@ -125,7 +126,8 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       </details>
     </div>
     <div className="guide-forecast-detail" id={nextId} hidden={detail !== 'next'}>
-      {next && <p className="guide-next-load">{varyingReps ? <>
+      {individual && next && <GoalSetTable goal={next} plan={exercise.base} showHeading={false} />}
+      {!individual && next && <p className="guide-next-load">{varyingReps ? <>
         {next.weight !== undefined && `${loadLabel({ ...next, reps: [] }, exercise.base)} · `}
         <span className="guide-next-reps">{varyingReps.map((amount, index) => <span key={index}>
           {index > 0 && <span className="guide-next-separator">/</span>}<b>{amount}</b>
@@ -137,9 +139,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
       </ul>}
       {next?.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={next.warmupGoals} suggested quiet />}
       <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={recorded}
-        fact={`${decimal.format(total)} ${unit}`} goal={exactGoal}>
-        {mixedCalculation && <p>Средний вес · {volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
-      </GoalExplanation>
+        fact={`${decimal.format(total)} ${unit}`} goal={exactGoal} />
     </div>
   </section>
 }

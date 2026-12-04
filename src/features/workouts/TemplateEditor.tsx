@@ -230,7 +230,7 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
     try {
       const form = new FormData(event.currentTarget)
       const prescription = readPrescription(form, true)
-      addPosition(sourceId, prescription, !formText(form, 'baseWeight'), readPositionContext(form))
+      addPosition(sourceId, prescription, !prescription.workGoals && !formText(form, 'baseWeight'), readPositionContext(form))
       nextCatalogItem()
     } catch (cause) { setItemError(errorMessage(cause)) }
   }
@@ -327,7 +327,7 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                 {method && <><p>{methods[method].reps} повторений · {methods[method].rest} отдыха</p>
                   {items.length > 0 && <button className="data-button" type="button" onClick={()=>{
                     const preset=methods[method]
-                    updateItems(items.map(item=>'order' in item || item.prescription.kind === 'timed' ? item : {...item,presetFields:[],prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
+                    updateItems(items.map(item=>'order' in item || item.prescription.kind === 'timed' || item.prescription.workGoals ? item : {...item,presetFields:[],prescription:{...item.prescription,method,tempo:preset.tempo,secondsPerRep:3,
                       minReps:preset.minReps,maxReps:preset.maxReps,workSets:preset.workSets,restSeconds:preset.restSeconds,rir:preset.targetRir}}))
                   }}>Применить к силовым упражнениям шаблона</button>}</>}
               </details>

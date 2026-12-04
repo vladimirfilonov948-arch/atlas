@@ -1,9 +1,9 @@
-import { activeWorkWeight } from './sessionChanges'
 import { exerciseVolume, workoutDate } from './sessions'
-import { sameWeight, workingLoadPattern } from './workingLoad'
-import { baseLoad, comparableSessions, defaultPolicy, evaluateProgression, initialProgressionLoad, progressionEvidence, revisedWorkSets, targetsEqual } from './progression'
+import { confirmedWorkGoal, goalFromTarget, proposeWorkGoals, sameWeight } from './workProgression'
+import { baseLoad, comparableSessions, defaultPolicy, initialProgressionLoad, loadFromWorkGoals, parsePolicy, progressionEvidence, targetsEqual } from './progression'
 import type { ProgressionLoad, Recommendation } from './progression'
 import type { SessionExercise, SetTarget, WorkoutSession } from './sessions'
+import { parsePrescription, workGoalsFor } from './workouts'
 import type { WarmupGoal } from './workouts'
 
 const goalAmount = (target: SetTarget, timed: boolean) =>
@@ -69,7 +69,9 @@ function nextWarmup(exercise: SessionExercise, workingGoal: ProgressionLoad): Wa
     last.reps += 1
   } else {
     const weight = Number((last.weight! + plan.weightStep).toFixed(3))
-    const limit = Math.min(plan.baseWeight, workingGoal.weight ?? plan.baseWeight)
+    const limit = Math.min(...workGoalsFor(plan).flatMap(row => row.weight === undefined ? [] : [row.weight]),
+      ...(workingGoal.workGoals?.flatMap(row => row.weight === undefined ? [] : [row.weight]) ?? []),
+      workingGoal.weight ?? plan.baseWeight)
     if (weight <= last.weight! || weight >= limit || goals.some(goal => goal.weight! >= limit)) return
     last.weight = weight
   }
@@ -81,223 +83,127 @@ function compareAmounts(actual: number, reference: number, actualSets: number, r
     ? { actual, reference, actualSets, referenceSets, percent: (actual - reference) * 100 / reference } : undefined
 }
 
-export const oracleModelVersion = 2
+export const oracleModelVersion = 3
 
-export function forecastProgression(session: WorkoutSession, original: SessionExercise, includeWarmup = true) {
-  const work = original.sets.filter(({ kind }) => kind === 'work')
-  const completedWork = original.finishedEarly ? work.filter(({ status }) => status === 'done') : []
-  const early = completedWork.length > 0 && completedWork.length <= 50 && completedWork.length < work.length &&
-    work.every(({ status }) => status !== 'pending')
-  const workSets = early ? completedWork.length : revisedWorkSets(original)
-  const exercise = workSets === undefined ? original : {
-    ...original,
-    base: { ...original.base, workSets },
-    ...(original.origin ? { origin: { ...original.origin, required: early ? completedWork : work } }
-      : early ? { sets: completedWork } : {}),
-  }
-  const originalPerformance = exercisePerformance(original)
-  // The strict evaluator remains the gate for automatic increases. The forecast
-  // can use confirmed evidence even when a session's load differs from its origin.
-  const strict = evaluateProgression({ ...session, endedAt: session.endedAt ?? session.startedAt }, exercise)
-  const performance = exercisePerformance(exercise)
-  const { rows, timed, completed, required } = performance
+export function forecastProgression(session: WorkoutSession, exercise: SessionExercise, includeWarmup = true) {
   const base = exercise.base
-  const manual = base.progression === 'manual'
-  const linked = exercise.origin !== undefined
   const policy = exercise.origin?.policy ?? defaultPolicy
-  const partial = session.endedAt === null && completed < required
-  const sourceNotice = linked ? '' : ' Ориентир для упражнения этого занятия. Перенос цели доступен в итогах тренировки.'
-  const done = rows.filter(({ amount }) => amount !== undefined)
-  const missingTechnique = done.filter(({ actual }) => !actual?.technique).map(({ id }) => id)
-  const missingRir = timed ? [] : done.filter(({ actual }) => actual?.rir === undefined).map(({ id }) => id)
-  const missingAssessments = [
-    ...(missingRir.length ? ['RIR'] : []),
-    ...(missingTechnique.length ? ['техника'] : []),
-  ]
-  const limited = missingAssessments.length > 0
-  const originalCount = original.origin?.required.length ?? original.base.workSets
+  const work = exercise.sets.filter(set => set.kind === 'work')
+  const baselineTargets = new Map(exercise.origin?.required.map(row => [row.id, row.target]))
+  const originalPerformance = exercisePerformance(exercise)
+  const completedWork = work.filter(row => row.status === 'done')
+  const early = !!exercise.finishedEarly && completedWork.length > 0 && completedWork.length < work.length
+  const rows = early ? completedWork : work
+  const performance = early || rows.length !== originalPerformance.required ? exercisePerformance(exercise, rows) : originalPerformance
+  const countChanged = rows.length !== base.workSets
+  const structureChanged = countChanged || !!exercise.origin &&
+    (baselineTargets.size !== rows.length || rows.some(row => !baselineTargets.has(row.id)))
+  const inputs = rows.map(set => {
+    const target = set.status === 'skipped' ? baselineTargets.get(set.id) ?? set.target : set.target
+    return { goal: goalFromTarget(base, target), fact: confirmedWorkGoal(base, set.status === 'done' ? set.actual : undefined) }
+  })
+  const observed = inputs.filter(({ fact }) => fact !== undefined)
+  const complete = observed.length === rows.length && rows.length > 0
+  const partial = session.endedAt === null && !complete
+  const missingTechnique = completedWork.filter(({ actual }) => !actual?.technique).map(({ id }) => id)
+  const missingRir = base.kind === 'timed' ? [] : completedWork.filter(({ actual }) => actual?.rir === undefined).map(({ id }) => id)
+  const missing = [...(missingRir.length ? ['RIR'] : []), ...(missingTechnique.length ? ['техника'] : [])]
+  const current = initialProgressionLoad(exercise)
+  const baselineGoals = workGoalsFor(base, current.reps)
+  const volume = exerciseVolume(exercise)
+  const mixedWeights = observed.length > 1 && observed.some(({ fact }) => !sameWeight(fact?.weight, observed[0]?.fact?.weight))
   const liveWork = work.filter(({ status }) => status !== 'skipped')
-  const baselineTargets = new Map(original.origin?.required.map(row => [row.id, row.target]))
-  const load = 'baseWeight' in base ? workingLoadPattern(base, rows.map(row => ({ ...row, baseline: baselineTargets.get(row.id) })))
-    : { pattern: 'unweighted' as const }
-  const volume = exerciseVolume(original)
   const comparisons = {
-    unit: timed ? 'seconds' as const : 'reps' as const,
-    initialPlan: linked ? compareAmounts(originalPerformance.matchedActual, originalPerformance.matchedPlan, originalPerformance.matched) : undefined,
+    unit: base.kind === 'timed' ? 'seconds' as const : 'reps' as const,
+    initialPlan: exercise.origin ? compareAmounts(originalPerformance.matchedActual, originalPerformance.matchedPlan, originalPerformance.matched) : undefined,
     currentPlan: compareAmounts(originalPerformance.liveActual, originalPerformance.livePlan, originalPerformance.liveMatched),
-    fullOriginalPlan: linked ? compareAmounts(originalPerformance.total, originalPerformance.plan, originalPerformance.recorded, originalCount) : undefined,
+    fullOriginalPlan: exercise.origin ? compareAmounts(originalPerformance.total, originalPerformance.plan, originalPerformance.recorded, baselineTargets.size) : undefined,
     fullCurrentPlan: compareAmounts(originalPerformance.total, originalPerformance.liveTotal, originalPerformance.recorded, liveWork.length),
   }
 
-  const mixedWeights = 'baseWeight' in base && done.length > 1 &&
-    done.some(({ actual }) => !sameWeight(actual?.weight, done[0]?.actual?.weight))
-  const mixedTonnage = mixedWeights && performance.actual > 0 && done.every(({ actual }) => actual?.weight !== undefined)
-    ? done.reduce((sum, { actual, amount }) => sum + actual!.weight! * amount!, 0) : undefined
-
-  function result(
-    kind: Recommendation['kind'], reason: string, proposed = strict.current, canAutoApply = false,
-    status: 'insufficient' | 'interim' | 'final' | 'limited' = kind === 'insufficient' ? 'insufficient' : kind === 'warning' ? 'limited' : partial ? 'interim' : 'final',
-  ) {
-    const transfersCount = workSets !== undefined && status !== 'limited' && status !== 'insufficient' && kind !== 'warning'
-    const warmupGoals = includeWarmup && status === 'final' && (kind === 'increase' || kind === 'reps' || (kind === 'hold' && !mixedWeights))
-      ? nextWarmup(original, proposed) : undefined
+  function result(kind: Recommendation['kind'], reason: string, proposal = current,
+    options: { limited?: boolean; warnings?: string[]; weightStep?: boolean } = {}) {
+    const status = options.limited ? 'limited' : kind === 'insufficient' ? 'insufficient' : partial ? 'interim' : 'final'
+    const warmupGoals = includeWarmup && status === 'final' && complete && kind !== 'manual'
+      ? nextWarmup(exercise, proposal) : undefined
+    const proposed = warmupGoals ? { ...proposal, warmupGoals } : proposal
+    const unchangedAtStart = rows.every((set, index) => {
+      const origin = baselineTargets.get(set.id)
+      return origin && targetsEqual(set.target, origin) && sameWeight(inputs[index]?.fact?.weight, origin.weight)
+    })
     const automaticBlockers = [
-      ...(!linked ? ['local-exercise' as const] : []),
+      ...(!exercise.origin ? ['local-exercise' as const] : []),
       ...(session.endedAt === null ? ['session-open' as const] : []),
-      ...(workSets !== undefined ? ['changed-volume' as const] : []),
-      ...(limited ? ['missing-assessment' as const] : []),
-      ...(warmupGoals ? ['warmup-goals' as const] : []),
+      ...(countChanged ? ['changed-volume' as const] : []),
       ...(mixedWeights ? ['mixed-load' as const] : []),
+      ...(missing.length ? ['missing-assessment' as const] : []),
+      ...(warmupGoals ? ['warmup-goals' as const] : []),
       ...(policy.autoWeight !== true ? ['manual-policy' as const] : []),
-      ...(!canAutoApply ? ['requires-manual-review' as const] : []),
+      ...(!complete || !unchangedAtStart || !options.weightStep || status !== 'final' ? ['requires-manual-review' as const] : []),
     ]
     const recommendation: Recommendation = {
-      ...strict, current: workSets === undefined ? strict.current : initialProgressionLoad(original),
-      kind: (transfersCount || warmupGoals) && kind === 'hold' ? 'reps' : kind,
-      reason: (early ? `Досрочное завершение. Выполнено ${completedWork.length} из ${work.length} рабочих подходов. ` : '') +
-        reason + (transfersCount ? ' Цель переносится только после подтверждения.' : '') +
-        (limited && (kind === 'reps' || kind === 'increase') ? ` Без оценки: ${missingAssessments.join(' и ')}.` : '') +
-        (linked || status === 'insufficient' || status === 'limited' ? '' : sourceNotice),
-      proposed: { ...proposed, ...(transfersCount ? { workSets } : {}), ...(warmupGoals ? { warmupGoals } : {}) },
-      confidence: limited || partial || status === 'insufficient' || status === 'limited' ? 'предварительная' : 'подтверждённая',
+      kind: warmupGoals && kind === 'hold' ? 'reps' : kind,
+      current, proposed, reason: (early ? `Досрочное завершение. Выполнено ${rows.length} из ${work.length} рабочих подходов. ` : '') + reason +
+        (missing.length && !options.limited && observed.length ? ` Без оценки: ${missing.join(' и ')}.` : ''),
+      warnings: options.warnings ?? [], sourceSessionId: session.id, requiresConfirmation: true,
+      confidence: status === 'final' && !missing.length ? 'подтверждённая' : 'предварительная',
     }
-    const evidence = { sessionId: session.id, exerciseId: original.id, revision: session.revision,
-      modelVersion: oracleModelVersion, signature: progressionEvidence(original, !!warmupGoals) }
-    return { recommendation, performance: early ? exercisePerformance(original, work) : performance, originalPerformance, early, status, evidence,
-      canAutoApply: automaticBlockers.length === 0,
-      mixedCalculation: mixedTonnage === undefined ? undefined :
-        { tonnage: mixedTonnage, reps: performance.actual, average: mixedTonnage / performance.actual },
-      analysis: {
-        load, comparisons, automaticBlockers, missingTechnique, missingRir,
-        volume, volumePartial: volume !== undefined && work.some(({ status, actual }) =>
-          status === 'done' && (actual?.weight === undefined || actual.reps === undefined)),
-        context: { kind: base.kind, progression: base.progression, role: original.role,
-          method: 'method' in base ? base.method : undefined,
-          weightUnit: 'unit' in base ? base.unit : undefined, weightBasis: 'weightBasis' in base ? base.weightBasis : undefined,
-          policy, week: session.week },
-        work: work.map(({ id, target, status, actual }) =>
-          ({ id, initialTarget: baselineTargets.get(id), target, status, actual: status === 'done' ? actual : undefined })),
-      } }
+    const evidence = { sessionId: session.id, exerciseId: exercise.id, revision: session.revision,
+      modelVersion: oracleModelVersion, signature: progressionEvidence(exercise, !!warmupGoals, true) }
+    const nextById = new Map(rows.map((row, index) => [row.id, proposed.workGoals?.[index]]))
+    return { recommendation, performance, originalPerformance, early, status, evidence, canAutoApply: automaticBlockers.length === 0,
+      analysis: { comparisons, automaticBlockers, missingTechnique, missingRir, mixedWeights, volume,
+        volumePartial: volume !== undefined && completedWork.some(({ actual }) => actual?.weight === undefined || actual.reps === undefined),
+        context: { kind: base.kind, progression: base.progression, role: exercise.role,
+          method: 'method' in base ? base.method : undefined, weightUnit: 'unit' in base ? base.unit : undefined,
+          weightBasis: 'weightBasis' in base ? base.weightBasis : undefined, policy, week: session.week },
+        work: work.map(({ id, target, status, actual }) => ({ id, initialTarget: baselineTargets.get(id), target, status,
+          actual: status === 'done' ? actual : undefined, next: nextById.get(id) })) },
+    }
   }
 
-  if (strict.kind === 'warning') return result('warning', strict.reason)
+  try {
+    parsePrescription(base)
+    parsePolicy(policy)
+  } catch {
+    return result('insufficient', 'Некорректные параметры базовой нагрузки.')
+  }
+  if (completedWork.some(({ actual }) => actual?.pain)) {
+    return result('warning', 'В рабочем подходе отмечена боль или дискомфорт.', current,
+      { limited: true, warnings: ['Повышение нагрузки заблокировано.'] })
+  }
   if (session.gentle || session.carryChanges === false) {
-    return result('hold', 'Изменения этой тренировки сохранены только в её результатах.', strict.current, false, 'limited')
+    return result('hold', 'Изменения этой тренировки сохранены в её результатах.', current, { limited: true })
   }
-  if (strict.reason.startsWith('Некорректные')) return result(strict.kind, strict.reason)
-  if (session.week?.type === 'light' || (session.week?.type === 'medium' && !policy.allowMedium)) {
-    return result('hold', session.week.type === 'light' ? 'Лёгкая неделя. Базовая нагрузка сохраняется.' :
-      'Средняя неделя отключена для оценки в этой позиции.', strict.current, false, 'limited')
+  const week = session.week
+  if (week && (week.type === 'light' || week.type === 'medium' && !policy.allowMedium ||
+    week.factors.setFactor !== 1 || 'baseWeight' in base && week.factors.weightFactor !== 1)) {
+    return result('hold', 'Нагрузка рассчитана для недели цикла. Базовые цели сохранены.', current, { limited: true })
   }
-  if (exercise.skipped || !completed || (linked && (required < base.workSets ||
-    rows.some(({ status }) => status !== 'pending' && status !== 'done') ||
-    done.length !== rows.filter(({ status }) => status === 'done').length || (!partial && completed < required)))) {
-    return result('insufficient', 'Для базовой цели нужны подтверждённые обязательные подходы исходной позиции.')
+  if (completedWork.some(({ id, actual, target }) => actual?.technique === 'poor' || actual?.technique === 'fair' ||
+    (actual?.rir !== undefined && actual.rir < Math.max(target.rir ?? 0, baselineTargets.get(id)?.rir ?? 0)))) {
+    return result('warning', 'Отмечены отклонения техники или низкий RIR. Действующая цель сохранена.', current, { limited: true })
   }
-  if (done.some(({ actual, baseline, target }) => actual?.technique === 'poor' || actual?.technique === 'fair' ||
-    (actual?.rir !== undefined && actual.rir < Math.max(baseline.rir ?? 0, target?.rir ?? 0)))) {
-    return result('warning', 'Нагрузка сохранена. Отмечены отклонения техники или низкий RIR.')
+  if (exercise.skipped || !observed.length || !rows.length || rows.length > 50) {
+    return result('insufficient', 'Для оценки нужны подтверждённые рабочие подходы.')
   }
 
-  if (session.week && (session.week.factors.setFactor !== 1 || ('baseWeight' in base && session.week.factors.weightFactor !== 1))) {
-    return result('hold', 'Рабочая нагрузка рассчитана для недели цикла. Базовая цель сохранена.', initialProgressionLoad(original), false, 'limited')
-  }
-
-  const explanation = partial ? 'Если оставшиеся обязательные подходы подтвердят этот результат. ' : ''
-  const samePlan = rows.every(({ baseline, target }) => target && targetsEqual(baseline, target))
-  if (base.kind === 'timed') {
-    if (manual) return result('manual', 'Ручной режим. Базовая длительность сохранена.')
-    const step = base.durationStep
-    if (!step || base.durationSeconds < policy.minSeconds || base.durationSeconds > policy.maxSeconds) {
-      return result('insufficient', 'Проверьте шаг и границы длительности.')
-    }
-    const seconds = Math.min(policy.maxSeconds, base.durationSeconds + step)
-    if (seconds > base.durationSeconds && done.every(({ amount, target }) =>
-      amount! >= Math.max(base.durationSeconds, target?.seconds ?? 0))) {
-      return result('increase', explanation + 'Достигнута цель по времени.', { seconds })
-    }
-    return result('hold', 'Базовая длительность сохранена.')
-  }
-
-  const goals = linked ? strict.current.reps ?? [] :
-    Array.from({ length: Math.min(50, required) }, (_, index) => strict.current.reps?.[index] ?? base.minReps)
-  const weighted = 'baseWeight' in base
-  const linearGoals = weighted && base.progression === 'linear' ? goals.map((goal, index) => {
-    const target = rows[index]?.target
-    return Math.min(base.maxReps, Math.max(base.minReps, target?.goalReps ?? target?.minReps ?? goal))
-  }) : undefined
-  const changedGoals = linked && (
-    originalPerformance.goalsChanged || originalPerformance.extras.some(({ target }) => target.goalReps !== undefined)
-  )
-  const workingWeight = done[0]?.actual?.weight
-  if (weighted && done.some(({ actual }) => actual?.weight === undefined)) {
-    return result('insufficient', 'Вес указан не во всех подходах. Проверьте факты и задайте цель вручную.')
-  }
-  if (weighted && mixedWeights) {
-    const current = initialProgressionLoad(original)
-    if (load.pattern === 'incomplete') return result('insufficient', 'Для оценки смешанной нагрузки нужны все обязательные подходы.', current)
-    if (load.pattern === 'planned-matrix') {
-      return result('hold', 'Выполнена запланированная матрица весов. Для её изменения используйте ручную настройку.', current, false, 'limited')
-    }
-    if (load.pattern === 'stable-block' && load.supportsNewLevel &&
-      !early && (workSets === undefined || workSets <= original.base.workSets)) {
-      return result(manual ? 'manual' : 'reps',
-        `На ${load.weight.toLocaleString('ru-RU')} ${base.unit === 'kg' ? 'кг' : 'фунт.'} выполнено ${load.supportedSets} из ${load.requiredSets} подходов. Перенос этого веса на весь объём требует подтверждения.`,
-        { ...strict.current, weight: load.weight, reps: linearGoals ?? goals.map(() => base.minReps) })
-    }
-    return result('hold', load.pattern === 'stable-block'
-      ? 'Подтверждён рабочий блок. Отличающиеся подходы не подтверждают смену веса для всего объёма.'
-      : 'Единый рабочий вес не подтверждён. Базовая цель сохранена.', current, false, 'limited')
-  }
-
-  const observed = { ...strict.current, ...(weighted && workingWeight !== undefined ? { weight: workingWeight } : {}) }
-  const changedWeight = weighted && !sameWeight(workingWeight, base.baseWeight)
-  const reachesGoal = done.every(({ amount, target }) => {
-    const goal = target ? goalAmount(target, false) : base.minReps
-    const threshold = base.progression === 'linear' ? Math.max(base.minReps, goal)
-      : Math.max(base.maxReps, changedGoals ? goal : 0)
-    return amount! >= threshold
+  const { goals, increasedWeight, increasedTime } = proposeWorkGoals(base, inputs, policy, complete && !structureChanged)
+  const proposed = { ...loadFromWorkGoals(base, goals), ...(countChanged ? { workSets: goals.length } : {}) }
+  const changed = countChanged || goals.some((goal, index) => {
+    const before = baselineGoals[index]
+    return !before || goal.reps !== before.reps || goal.seconds !== before.seconds || !sameWeight(goal.weight, before.weight)
   })
-  if (!manual && weighted && !changedWeight && workSets === undefined && workingWeight !== undefined &&
-    reachesGoal && (partial || completed === required) && base.weightStep > 0) {
-    const raw = workingWeight + (base.kind === 'assisted' ? -base.weightStep : base.weightStep)
-    const weight = Math.min(2000, Math.max(0, Math.round(raw * 1e9) / 1e9))
-    if (weight !== workingWeight) {
-      const proposed = { ...observed, weight, reps: linearGoals ?? goals.map(() => base.minReps) }
-      return result('increase', explanation + 'Цель достигнута на подтверждённом рабочем весе.', proposed,
-        samePlan &&
-          strict.kind === 'increase' && strict.proposed.weight === weight)
-    }
+  const explanation = complete ? '' : 'Для незаписанных подходов остаются их цели. '
+  if (base.progression === 'manual') {
+    return result('manual', explanation + 'Ориентир по подтверждённым подходам в пределах плана.', proposed)
   }
-
-  const reps = linearGoals ?? goals.map((originalGoal, index) => {
-    const row = rows[index]
-    const goal = row?.target ? goalAmount(row.target, false) : originalGoal
-    const next = row?.amount !== undefined && row.amount >= goal ? row.amount + (manual ? 0 : 1) : goal
-    return Math.max(base.minReps, Math.min(base.maxReps, next))
-  })
-  if (weighted && workingWeight !== undefined && changedWeight) {
-    const harder = base.kind === 'assisted' ? workingWeight < base.baseWeight : workingWeight > base.baseWeight
-    if (harder && done.some(({ amount }) => amount! < base.minReps)) {
-      return result('hold', 'На более тяжёлой нагрузке есть подходы ниже диапазона. Базовая цель сохранена.',
-        initialProgressionLoad(original), false, 'limited')
-    }
+  if (increasedWeight || increasedTime) {
+    return result('increase', explanation + (increasedWeight ? 'Цели достигнуты. Вес меняется на заданный шаг для каждого подхода.'
+      : 'Время увеличено в подходах, достигших цели.'), proposed, { weightStep: increasedWeight })
   }
-  if (manual) return result('manual', explanation + 'Ручной режим. Ориентир рассчитан по подтверждённым подходам.',
-    { ...observed, reps })
-  const changedReps = reps.some((value, index) => value !== goals[index])
-  if (weighted && changedWeight && workingWeight !== undefined) {
-    const stableGoals = workSets === undefined || !linked ? goals.map((goal, index) =>
-      Math.min(base.maxReps, Math.max(goal, rows[index]?.amount ?? goal))) : goals
-    const newGoals = linearGoals ?? (changedGoals ? reps : stableGoals)
-    return result('reps', explanation + 'Цель опирается на фактический рабочий вес.' +
-      (workSets === undefined ? ' Для переноса требуется ручное подтверждение.' : ''), { ...observed, reps: newGoals })
-  }
-  if (changedReps || !linked && goals.length !== strict.current.reps?.length) {
-    return result('reps', explanation + 'Цели повторений уточнены по подтверждённым подходам.', { ...observed, reps })
-  }
-  return result('hold', explanation + 'Текущая цель сохраняется по подтверждённым подходам.',
-    linked ? strict.current : { ...observed, reps })
+  return result(changed ? 'reps' : 'hold', explanation + (changed ? 'Следующая цель рассчитана по факту каждого подхода.'
+    : 'Цели рабочих подходов сохранены.'), proposed)
 }
 
 export function oracleDecisionToken({ evidence, recommendation }: ReturnType<typeof forecastProgression>) {
@@ -305,20 +211,11 @@ export function oracleDecisionToken({ evidence, recommendation }: ReturnType<typ
     evidence.signature, recommendation.kind, recommendation.proposed])
 }
 
-export function guidedRecommendation(session: WorkoutSession, exercise: SessionExercise, includeWarmup = true) {
-  return forecastProgression(session, exercise, includeWarmup).recommendation
-}
-
-export const completionRecommendation = guidedRecommendation
-
 export function plannedExerciseGoal(exercise: SessionExercise) {
-  const work = exercise.sets.filter((set) => set.kind === 'work')
+  const work = exercise.sets.filter(set => set.kind === 'work')
   const plan = exercise.adjusted
-  const load = baseLoad(plan, plan.kind === 'timed' ? undefined :
-    work.map(({ target }) => target.goalReps ?? target.minReps ?? plan.minReps))
-  const weight = activeWorkWeight(exercise)
-  return { load: { ...load, ...(weight === undefined ? {} : { weight }),
-    ...(plan.warmupGoals ? { warmupGoals: plan.warmupGoals } : {}) }, count: work.length }
+  const load = work.length ? loadFromWorkGoals(plan, work.map(set => goalFromTarget(plan, set.target))) : baseLoad(plan)
+  return { load: { ...load, ...(plan.warmupGoals ? { warmupGoals: plan.warmupGoals } : {}) }, count: work.length }
 }
 
 export function comparableWorkingFacts(current: SessionExercise, previous: SessionExercise) {

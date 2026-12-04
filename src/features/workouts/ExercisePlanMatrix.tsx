@@ -7,12 +7,13 @@ type Metric = { label: string; value: string; warmup?: true }
 
 function planMetrics(prescription: Prescription, work: SetTarget[], workSets: number, warmupCount: number): Metric[] {
   const unique = (values: string[]) => [...new Set(values.filter(Boolean))].join(' / ')
-  const load = unique(work.flatMap(({ weight }) => weight === undefined ? [] : [targetLabel(prescription, { weight })]))
+  const sequence = (values: string[]) => new Set(values).size <= 1 ? values[0] ?? '' : values.join(' / ')
+  const load = sequence(work.flatMap(({ weight }) => weight === undefined ? [] : [targetLabel(prescription, { weight })]))
   const reps = work.length && work.every(({ goalReps }) => goalReps !== undefined)
     ? `${work.map(({ goalReps }) => goalReps).join('/')} повт.`
     : unique(work.map(({ goalReps, minReps, maxReps }) => goalReps !== undefined ? `${goalReps} повт.` :
     minReps !== undefined ? targetLabel(prescription, { minReps, maxReps: maxReps ?? minReps }) : ''))
-  const time = unique(work.flatMap(({ seconds }) => seconds === undefined ? [] : [targetLabel(prescription, { seconds })]))
+  const time = sequence(work.flatMap(({ seconds }) => seconds === undefined ? [] : [targetLabel(prescription, { seconds })]))
   const effort = unique(work.flatMap(({ rir }) => rir === undefined ? [] : [String(rir)]))
   const metrics: Metric[] = [
     { label: 'Подходы', value: String(workSets) }, { label: 'Нагрузка', value: load },
@@ -37,7 +38,10 @@ export function prescriptionMetrics(prescription: Prescription, pendingWeight = 
     ...(prescription.rir !== undefined ? { rir: prescription.rir } : {}),
     ...('baseWeight' in prescription && !pendingWeight ? { weight: prescription.baseWeight } : {}),
   }
-  const metrics = planMetrics(prescription, [target], prescription.workSets, prescription.warmupSets)
+  const work = prescription.workGoals?.map(goal => ({ ...target,
+    ...(goal.reps === undefined ? { seconds: goal.seconds } : { goalReps: goal.reps, ...(goal.weight === undefined ? {} : { weight: goal.weight }) }),
+  })) ?? [target]
+  const metrics = planMetrics(prescription, work, prescription.workSets, prescription.warmupSets)
   if (pendingWeight) metrics.splice(1, 0, { label: 'Нагрузка', value: 'Стартовый вес не задан' })
   return metrics
 }

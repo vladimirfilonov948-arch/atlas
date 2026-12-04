@@ -37,33 +37,34 @@ function sample(prescription: Prescription, values: number[], weights?: number[]
 }
 const cases = [
   { id:'M01', p:kg, actual:[12,12,12], kind:'increase', weight:37.5, plan:24, total:36 },
-  { id:'M02', p:kg, actual:[7,7,7], kind:'hold', weight:37.125, plan:24,total:21 },
+  { id:'M02', p:kg, actual:[7,7,7], kind:'reps', weight:36.75, plan:24,total:21 },
   { id:'M03', p:linear, actual:[8,8,8], kind:'increase', weight:37.5, plan:24,total:24 },
   { id:'M04', p:assisted, actual:[8,8,8], kind:'increase', weight:18.5, plan:24,total:24 },
   { id:'M05', p:manual, actual:[12,12,12], kind:'manual', weight:37.125,plan:24,total:36 },
   { id:'M06', p:seconds, actual:[95,95,95], kind:'increase', seconds:102, plan:285,total:285 },
-  { id:'M07', p:seconds, actual:[95,94,95], kind:'hold', seconds:95, plan:285,total:284 },
+  { id:'M07', p:seconds, actual:[95,94,95], kind:'increase', workGoals:[{seconds:102},{seconds:94},{seconds:102}], plan:285,total:284 },
   { id:'M08', p:body, actual:[8,8,8], kind:'reps', reps:[9,9,9], plan:24,total:24 },
   { id:'M09', p:body, actual:[9,10,11], kind:'reps', reps:[10,11,12], plan:24,total:30 },
-  { id:'M10', p:kg, actual:[12,12], kind:'insufficient', weight:37.125,plan:24,total:24 },
+  { id:'M10', p:kg, actual:[12,12], kind:'reps', weight:37.125, reps:[12,12,8],plan:24,total:24 },
 ]
-it.each(cases)('$id · независимый ожидаемый результат',({p,actual,kind,weight,seconds,reps,plan,total})=>{
+it.each(cases)('$id · независимый ожидаемый результат',({p,actual,kind,weight,seconds,reps,plan,total,workGoals})=>{
   const {session,exercise}=sample(p,actual)
   const forecast=forecastProgression(session,exercise)
   console.log('CONTROL',JSON.stringify({kind:forecast.recommendation.kind,goal:forecast.recommendation.proposed,plan:forecast.performance.plan,total:forecast.performance.total}))
   expect(forecast.recommendation.kind).toBe(kind)
   if(weight!==undefined) expect(forecast.recommendation.proposed.weight).toBe(weight)
   if(seconds!==undefined) expect(forecast.recommendation.proposed.seconds).toBe(seconds)
+  if(workGoals!==undefined) expect(forecast.recommendation.proposed.workGoals).toEqual(workGoals)
   if(reps!==undefined) expect(forecast.recommendation.proposed.reps).toEqual(reps)
   expect(forecast.performance).toMatchObject({plan,total})
 })
 
-it('M11 · смешанная нагрузка: 7×30 + 9×34 + 8×35 = 796, 796/24 = 33.166…, средний вес остаётся справочным',()=>{
+it('M11 · смешанная нагрузка: 7×30 + 9×34 + 8×35 = 796, индивидуальные цели без усреднения',()=>{
   const mixed={...kg,baseWeight:30,weightStep:1} as Prescription
   const {session,exercise}=sample(mixed,[7,9,8],[30,34,35])
   const result=forecastProgression(session,exercise)
-  expect(result.mixedCalculation).toEqual({tonnage:796,reps:24,average:796/24})
-  expect(result.recommendation).toMatchObject({ kind: 'hold', proposed: { weight: 30 } })
+  expect(result.analysis).toMatchObject({ volume: 796, mixedWeights: true })
+  expect(result.recommendation).toMatchObject({ kind: 'reps', proposed: { workGoals: [{ weight: 29, reps: 8 }, { weight: 34, reps: 10 }, { weight: 35, reps: 9 }] } })
   expect(result.canAutoApply).toBe(false)
   expect(result.performance.percent).toBeNull()
 })
@@ -83,12 +84,12 @@ it('M12–M15 · разгрузка, отсутствие истории, дин
   expect(comparePerformance(regressed.session,regressed.exercise,[history.session])).toEqual({previous:27,delta:-3,record:false})
 })
 
-it('M16 · лишний выполненный подход отражается в факте, удалённый обязательный блокирует перенос',()=>{
+it('M16 · новая строка отражается в факте и блокирует автошаг',()=>{
   const {session,exercise}=sample(kg,[12,12,12])
   exercise.sets.push({...exercise.sets[0]!,id:'extra',actual:{...exercise.sets[0]!.actual!,reps:19}})
   expect(exercisePerformance(exercise)).toMatchObject({plan:24,actual:36,total:55,recorded:4})
   exercise.sets.splice(1,1)
-  expect(forecastProgression(session,exercise).recommendation.kind).toBe('insufficient')
+  expect(forecastProgression(session,exercise)).toMatchObject({ recommendation: { kind: 'reps', proposed: { weight: 37.125, reps: [12,12,12] } }, canAutoApply: false })
 })
 
 it.each([[4,1],[8,2],[12,0]] as const)('M17 · %i недель и независимая валидация истории', (weeks,kind)=>{
