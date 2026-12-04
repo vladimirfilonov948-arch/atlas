@@ -177,6 +177,14 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
   const sourceKey = (source: Source) => JSON.stringify([source.session.id, source.exercise.id])
   const bySource = new Map(sources.map(source => [sourceKey(source), source]))
   const records = data.records.filter(({ exerciseId }) => exerciseId === request.exerciseId)
+  const recordedGoals = records.flatMap(row => {
+    const source = bySource.get(JSON.stringify([row.sourceId, row.sourceExerciseId]))
+    if (!source || row.status !== 'accepted' || row.needsReview || row.sourceDeleted || !row.applied ||
+      source.session.endedAt !== row.sourceEndedAt ||
+      progressionEvidence(source.exercise, !!row.recommendation.proposed.warmupGoals) !== row.evidence) return []
+    return [{ id: row.id, date: source.date, sessionId: source.session.id, sessionExerciseId: source.exercise.id,
+      load: row.applied, plan: source.exercise.base, program: row.templateName }]
+  })
   const accepted = records.flatMap(row => {
     const source = bySource.get(JSON.stringify([row.sourceId, row.sourceExerciseId]))
     const goal = source && checkedGoal(source, row, data)
@@ -200,7 +208,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
       return { id: row.id, program: row.templateName, at: row.at, load: row.after,
         status: valid ? 'Решение MEMORY' : 'Требует проверки' }
     })]
-  if (!destination || destination.archived) return { history, decisions, candidates: [], reason: 'Упражнение недоступно для наследования.' }
+  if (!destination || destination.archived) return { history, decisions, recordedGoals, candidates: [], reason: 'Упражнение недоступно для наследования.' }
 
   const compatible = (source: Source) => source.exercise.base.kind === request.prescription.kind &&
     (!source.equipment || !destination.equipment || source.equipment === destination.equipment)
@@ -255,7 +263,7 @@ export function readExerciseMemory(request: MemoryRequest, data: MemoryData, tod
         memoryEvidence(source.session, source.exercise), fit.plan, fit.reps]) }
   })
   return {
-    history, decisions, candidates, reason: candidates.length ? undefined :
+    history, decisions, recordedGoals, candidates, reason: candidates.length ? undefined :
       history.length ? 'Проверьте историю и задайте параметры вручную.' : 'Подтверждённых подходов пока нет.',
   }
 }

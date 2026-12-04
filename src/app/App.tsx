@@ -20,6 +20,9 @@ export const appRoutes: RouteObject[] = [{
     { path: '/start', lazy: async () => ({ Component: (await import('../features/starter/StarterPage')).StarterPage }) },
     { path: sections.calendar.path, lazy: async () => ({ Component: (await import('../features/calendar/CalendarPage')).CalendarPage }) },
     { path: sections.workouts.path, lazy: async () => ({ Component: (await import('../features/workouts/WorkoutsPage')).WorkoutsPage }) },
+    { path: '/workouts/exercises/:exerciseId', lazy: async () => ({
+      Component: (await import('../features/passport/ExercisePassportPage')).ExercisePassportPage,
+    }) },
     { path: '/workouts/session/:sessionId', lazy: async () => ({
       Component: (await import('../features/sessions/SessionPage')).SessionPage,
     }) },

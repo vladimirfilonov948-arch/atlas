@@ -118,6 +118,13 @@ export const emptySetDraft: SetDraft = {
   weight: '', reps: '', rir: '', seconds: '', technique: '', pain: false, notes: '',
 }
 
+export function draftFromActual(fact: SetActual): SetDraft {
+  return {
+    weight: String(fact.weight ?? ''), reps: String(fact.reps ?? ''), seconds: String(fact.seconds ?? ''),
+    rir: String(fact.rir ?? ''), technique: fact.technique ?? '', notes: fact.notes, pain: fact.pain,
+  }
+}
+
 export function weekAtStart(cycles: TrainingCycle[], now: number): SessionWeek | undefined {
   return weekAtDate(cycles, todayDate(new Date(now)))
 }

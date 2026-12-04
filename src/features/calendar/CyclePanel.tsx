@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useCardSize } from '../../components/PersonalizedCards'
 import { PanelEmpty } from '../../components/ui'
 import type { ReactNode } from 'react'
@@ -51,6 +52,7 @@ export function CyclePanel({ cycle, today, data, title = 'Текущий цик�
     </dl>
     {size === 'L' && cycle.notes && <p className="cycle-notes-text">{cycle.notes}</p>}
     {children}</>}
+    <Link className="return-link" to={'/analytics?compare=1&cycleA=' + encodeURIComponent(cycle.id) + '#cycle-comparison'}>Сравнить циклы</Link>
   </section>
 }
 

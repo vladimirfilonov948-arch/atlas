@@ -4,11 +4,13 @@ import { dayNumber, dayString, formatDay } from '../../domain/dates'
 export const insightNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 export const signedNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 
-export interface ChartPoint { date: string; value: number; note?: string }
+export interface ChartPoint { date: string; value: number; note?: string; breakBefore?: boolean }
 export interface ChartLine { name: string; tone: 'fact' | 'accent' | 'gold' | 'green' | 'muted'; points: ChartPoint[]; dashed?: boolean; interactive?: boolean }
+export type ChartMarker = { date: string; end?: string; label: string }
 
-export function InsightChart({ lines, label, compact = false, boundary, selectByDate = false, unit }: {
+export function InsightChart({ lines, label, compact = false, boundary, selectByDate = false, unit, markers = [], onDateChange }: {
   lines: ChartLine[]; label: string; compact?: boolean; boundary?: string | undefined; selectByDate?: boolean; unit?: string
+  markers?: ChartMarker[]; onDateChange?: (date: string) => void
 }) {
   const [picked, setPicked] = useState<{ point: ChartPoint; name: string }>()
   const [pickedDate, setPickedDate] = useState<string>()
@@ -63,10 +65,19 @@ export function InsightChart({ lines, label, compact = false, boundary, selectBy
   const activeDate = pickedDate && readingsByDate.has(pickedDate) ? pickedDate : ''
   const dateLabel = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`
   const dateReading = (date: string) => [dateLabel(date), ...readingsByDate.get(date)!.map(({ point, name }) =>
-    `${name}: ${insightNumber.format(point.value)}${unit ? ' ' + unit : ''}`)].join(' · ')
+    `${name}: ${insightNumber.format(point.value)}${unit ? ' ' + unit : ''}${point.note ? ' · ' + point.note : ''}`)].join(' · ')
+  const selectDate = (date: string) => { setPickedDate(date); onDateChange?.(date) }
+  const visibleMarkers = markers.filter(marker => dayNumber(marker.date) <= highDate && dayNumber(marker.end ?? marker.date) >= lowDate)
 
   return <div ref={container} className="insight-chart" data-compact={compact}>
     <svg viewBox={`0 0 ${canvasWidth} ${floor + (compact ? 10 : 43)}`} role={compact ? 'img' : 'group'} aria-label={label}>
+      {!compact && visibleMarkers.map(marker => {
+        const from = Math.max(left, x(marker.date))
+        const to = marker.end ? Math.min(right, x(marker.end)) : from
+        return <g key={marker.date + marker.label}><title>{marker.label}</title>{marker.end
+          ? <rect className="passport-deload" x={from} y={top} width={Math.max(3, to - from)} height={height} />
+          : <line className="insight-boundary" x1={from} x2={from} y1={top} y2={floor} />}</g>
+      })}
       {!compact && Array.from({ length: levels }, (_, i) => {
         const value = max - i * interval
         const level = y(value)
@@ -78,7 +89,7 @@ export function InsightChart({ lines, label, compact = false, boundary, selectBy
       {!compact && boundary && dayNumber(boundary) > lowDate && dayNumber(boundary) < highDate &&
         <line className="insight-boundary" x1={x(boundary)} x2={x(boundary)} y1={top} y2={floor} />}
       {series.map((line) => <g key={line.name} data-tone={line.tone}>
-        <polyline points={line.points.map((point) => `${x(point.date)},${y(point.value)}`).join(' ')} fill="none"
+        <path d={line.points.map((point, index) => `${index === 0 || point.breakBefore ? 'M' : 'L'}${x(point.date)},${y(point.value)}`).join(' ')} fill="none"
           className="insight-path" data-dashed={!!line.dashed} />
         {line.points.map((point, index) => {
           if (line.points.length > 1 && (!line.interactive || compact)) return null
@@ -102,9 +113,9 @@ export function InsightChart({ lines, label, compact = false, boundary, selectBy
         const start = Math.max(0, center - 22, previous ? (center + x(previous)) / 2 : 0)
         const end = Math.min(canvasWidth, center + 22, next ? (center + x(next)) / 2 : canvasWidth)
         return <rect key={date} className="insight-date-target" x={start} y={top - 6} width={end - start} height={height + 12}
-          fill="transparent" role="button" tabIndex={0} aria-label={dateReading(date)} onClick={() => setPickedDate(date)}
+          fill="transparent" role="button" tabIndex={0} aria-label={dateReading(date)} onClick={() => selectDate(date)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPickedDate(date) }
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectDate(date) }
           }} />
       })}
     </svg>
@@ -112,7 +123,7 @@ export function InsightChart({ lines, label, compact = false, boundary, selectBy
       <span key={line.name} data-tone={line.tone} data-dashed={!!line.dashed}>{line.name}</span>)}</div>}
     {dates.length > 0 && <>
       <label className="insight-date-picker"><span>Дата на графике</span>
-        <select className="data-button" value={activeDate} onChange={(event) => setPickedDate(event.currentTarget.value)}>
+        <select className="data-button" value={activeDate} onChange={(event) => selectDate(event.currentTarget.value)}>
           <option value="" disabled>Выберите дату</option>
           {[...dates].reverse().map((date) => <option key={date} value={date}>{dateLabel(date)}</option>)}
         </select>

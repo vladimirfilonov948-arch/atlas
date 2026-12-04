@@ -144,10 +144,10 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
       await expect(overview.locator('.warmup-mark')).toHaveText('Разминка 2 подх. · 20 повт.')
       await expect(overview.locator('.insight-kpis')).toContainText('Рабочих повторений 45')
       await capture('analytics-overview', overview.locator('.insight-kpis'))
-      const strength = page.getByRole('region', { name: 'Прогресс упражнения' })
-      await strength.getByText('Подходы и повторения', { exact: true }).click()
-      const recorded = strength.locator('.insight-exercise-log .warmup-details').first()
-      await expect(recorded.locator('li strong')).toHaveText(['5 кг × 10', '6 кг × 10'])
+      await page.getByRole('region', { name: 'Выполненные упражнения' }).getByRole('link', { name: exercise.name }).click()
+      await page.getByText('История подходов · 1', { exact: true }).click()
+      const recorded = page.locator('.passport-log > li').first()
+      await expect(recorded.locator('ol > li').filter({ hasText: 'Разминка' })).toHaveText([/5 кг.*10 повт/, /6 кг.*10 повт/])
       await capture('analytics-details', recorded)
     }
     if (state === 'rejected') {

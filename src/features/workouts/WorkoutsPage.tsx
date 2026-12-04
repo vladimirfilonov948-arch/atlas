@@ -1,3 +1,4 @@
+import { PassportLink } from '../passport/PassportLink'
 import type { MemoryChoice } from '../../domain/memory'
 import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
@@ -47,14 +48,14 @@ export function WorkoutsPage() {
   const params = new URLSearchParams(location.search)
   const [weights, setWeights] = useState<string | undefined>(() => params.get('weights') ?? undefined)
   const [section, setSection] = useState<'programs' | 'exercises' | 'history' | 'ready'>(
-    () => params.get('view') === 'history' ? 'history' : params.get('view') === 'ready' ? 'ready' : 'programs',
+    () => params.get('view') === 'history' ? 'history' : params.get('view') === 'ready' ? 'ready' : params.get('view') === 'exercises' ? 'exercises' : 'programs',
   )
   const { data: active } = useStoredData(loadActive)
-  const [chosenLibrary, setLibraryView] = useState<'catalog' | 'mine'>()
+  const [chosenLibrary, setLibraryView] = useState<'catalog' | 'mine' | undefined>(() => params.get('library') === 'mine' ? 'mine' : params.get('library') === 'catalog' ? 'catalog' : undefined)
   const [picked, setPicked] = useState<string[]>([])
   const [destination, setDestination] = useState('')
-  const [search, setSearch] = useState('')
-  const [archive, setArchive] = useState(false)
+  const [search, setSearch] = useState(() => params.get('q') ?? '')
+  const [archive, setArchive] = useState(() => params.get('archive') === '1')
   const [copy, setCopy] = useState<CopyDraft>()
   const [copyChoices, setCopyChoices] = useState<MemoryChoice[]>([])
   const [editorRevision, setEditorRevision] = useState(0)
@@ -309,7 +310,7 @@ export function WorkoutsPage() {
                 }}>Добавить выбранные ({picked.length})</button>
                 <button type="button" className="data-button" onClick={() => setPicked([])}>Очистить выбор</button>
               </div>}
-              <CatalogList selected={picked} onToggle={(row) => setPicked((current) => current.includes(row.id)
+              <CatalogList passport selected={picked} onToggle={(row) => setPicked((current) => current.includes(row.id)
                 ? current.filter((id) => id !== row.id)
                 : [...current.filter((id) => row.stage !== 'cardio' || catalogById.get(id)?.stage !== 'cardio'), row.id])}
                 canEdit={(source) => library.has(source.id)}
@@ -338,6 +339,7 @@ export function WorkoutsPage() {
                   <h2><button className="data-button exercise-position-link" type="button" aria-haspopup="dialog"
                     onClick={() => setLibraryExercise(exercise)}>{exercise.name}</button></h2>
                   <p className="data-description">{exercise.primaryMuscles.map((id) => muscles[id]).join(', ')}</p>
+                  <PassportLink id={exercise.id} from={'/workouts?' + new URLSearchParams({ view: 'exercises', library: 'mine', archive: archive ? '1' : '0', q: search })} />
                   <p className="data-description">{prescriptionLabel(exercise.prescription)}</p>
                   {exercise.prescription.warmupSets > 0 && <p className="data-description">
                     <span className="warmup-mark">Разминка · {exercise.prescription.warmupSets} подх.
@@ -396,13 +398,14 @@ export function WorkoutsPage() {
                     </ExerciseDialog>}
                     <p className="data-description">{!template.id.startsWith('starter:') && workoutCategories[template.category] + ' · '}Упражнений: {exerciseCount}</p>
                     <p className="data-description">Рабочих подходов: {duration.workSets + (template.pendingWeights?.reduce((sum, row) => sum + row.prescription.workSets, 0) ?? 0)} · {needWeights ? 'Рабочие веса уточняются' : durationLabel(duration.minSeconds, duration.maxSeconds)}</p>
-                    {(exerciseCount > 0 || template.notes) && <details className="workout-disclosure">
+                    {(exerciseCount > 0 || template.notes) && <details className="workout-disclosure" open={params.get('template') === template.id ? true : undefined}>
                       <summary>Состав шаблона</summary>
                       <ol className="plan-position-list">
                         {template.items.map((item, index) => <li key={item.id}>
                           <ExercisePlanMatrix name={`${index + 1}. ${library.get(item.exerciseId)?.name ?? 'Упражнение удалено'}`}
                             metrics={prescriptionMetrics(item.prescription)}
                             onEdit={() => openEditor({ kind: 'template', existing: template, positionId: item.id })} />
+                          <PassportLink id={item.exerciseId} from={'/workouts?template=' + encodeURIComponent(template.id)} label={'Паспорт · ' + (library.get(item.exerciseId)?.name ?? 'упражнение')} />
                         </li>)}
                         {template.pendingWeights?.map(({ id, exerciseId, prescription }, index) => <li key={id}>
                           <ExercisePlanMatrix name={`${template.items.length + index + 1}. ${library.get(exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}`}
