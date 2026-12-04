@@ -8,12 +8,12 @@ export interface ChartPoint { date: string; value: number; note?: string; breakB
 export interface ChartLine { name: string; tone: 'fact' | 'accent' | 'gold' | 'green' | 'muted'; points: ChartPoint[]; dashed?: boolean; interactive?: boolean }
 export type ChartMarker = { date: string; end?: string; label: string }
 
-export function InsightChart({ lines, label, compact = false, boundary, selectByDate = false, unit, markers = [], onDateChange }: {
+export function InsightChart({ lines, label, compact = false, boundary, selectByDate = false, unit, markers = [], initialDate, onDateChange }: {
   lines: ChartLine[]; label: string; compact?: boolean; boundary?: string | undefined; selectByDate?: boolean; unit?: string
-  markers?: ChartMarker[]; onDateChange?: (date: string) => void
+  markers?: ChartMarker[]; initialDate?: string; onDateChange?: (date: string) => void
 }) {
   const [picked, setPicked] = useState<{ point: ChartPoint; name: string }>()
-  const [pickedDate, setPickedDate] = useState<string>()
+  const [pickedDate, setPickedDate] = useState(initialDate)
   const series = lines.filter((line) => line.points.length)
   const points = series.flatMap((line) => line.points)
   const container = useRef<HTMLDivElement>(null)

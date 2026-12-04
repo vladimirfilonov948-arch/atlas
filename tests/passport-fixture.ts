@@ -1,3 +1,4 @@
+import { defaultLibraryPreferences, defaultPanels } from '../src/domain/libraryPreferences'
 import { createBackup } from '../src/data/backup'
 import { dayNumber, dayString } from '../src/domain/dates'
 import { createSession, finishSession } from '../src/domain/sessions'
@@ -64,7 +65,9 @@ export function passportFixture() {
     { id: 'waist-end', metric: 'waist', date: '2026-03-10', value: 82.4, createdAt: 4, notes: '' },
     { id: 'waist-summer', metric: 'waist', date: '2026-06-02', value: 84, createdAt: 5, notes: '' },
   ]
-  const data = { settings: {}, profile, cycles: passportCycles, exercises: passportLibrary, templates: [a, b, c], sessions,
+  const libraryPreferences = { ...defaultLibraryPreferences, panels: defaultPanels.map(panel =>
+    panel.id === 'strength' ? { ...panel, visible: true } : panel) }
+  const data = { settings: {}, libraryPreferences, profile, cycles: passportCycles, exercises: passportLibrary, templates: [a, b, c], sessions,
     measurements, planned, caloriesLog: [{ date: '2026-03-03', kcal: 2600, complete: true }] }
   return { ...data, first, backup: createBackup(data) }
 }

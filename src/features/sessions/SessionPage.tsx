@@ -16,7 +16,7 @@ import { PageHeading } from '../../components/ui'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
-  draftFromActual,   clearSetResult, exerciseVolume, finishSession, newSet, pauseSession, removeExercise, resumeSession,
+  draftFromActual, clearSetResult, exerciseVolume, finishSession, newSet, pauseSession, removeExercise, resumeSession,
   sessionDuration, sessionStats, sessionWeekLabel, snapshotExercise, startRest, updateExercise, updateSet, workoutDate,
 } from '../../domain/sessions'
 import type { SetDraft, SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
@@ -356,7 +356,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   return (
     <>
-      {passportBack && <Link className="return-link" to={passportBack}>Вернуться в паспорт</Link>}
+      {passportBack && <Link className="return-link" to={passportBack} state={{ passportFrom: passportPath(location.state?.passportOrigin) }}>Вернуться в паспорт</Link>}
       <PageHeading title={history ? "Тренировка завершена" : session.name} description={`${history ? session.name+" · " : ""}${sessionDate(session.startedAt, session.date)} · ${sessionWeekLabel(session.week)}`} />
       <AdaptiveCards className={history ? 'finished-layout' : 'session-control-layout'}>
       {history && <SessionResults session={session} onShowGoals={(exerciseId) => {

@@ -40,9 +40,9 @@ function SeriesCaption({ row }: { row: PassportRow }) {
 }
 
 function SessionSource({ row }: { row: PassportRow }) {
-  const { pathname, search } = useLocation()
+  const { pathname, search, state } = useLocation()
   return <Link className="return-link" to={'/workouts/session/' + encodeURIComponent(row.session.id)}
-    state={{ fromPassport: pathname + search }}>Открыть тренировку</Link>
+    state={{ fromPassport: pathname + search, passportOrigin: state?.passportFrom }}>Открыть тренировку</Link>
 }
 
 export function ExercisePassportPage() {
@@ -51,7 +51,7 @@ export function ExercisePassportPage() {
   const period = usePassportPeriod()
   const { data, error } = useScheduleData()
   const [page, setPage] = useState(1)
-  const [selectedDate, setSelectedDate] = useState('')
+  const selectedDate = period.params.get('chartDate') ?? ''
   const entries = useMemo(() => data ? performedExercises(data.sessions, data.exercises, data.planned) : [], [data])
   const entry = entries.find(value => value.id === exerciseId)
   const exercise = data?.exercises.find(value => value.id === exerciseId)
@@ -118,6 +118,8 @@ export function ExercisePassportPage() {
   })
   const sources = new Map(seriesRows.map(row => [row.key, row]))
   const confirmed = (memory?.recordedGoals ?? []).filter(goal => visible.some(row => row.session.id === goal.sessionId && row.exercise.id === goal.sessionExerciseId))
+  const recordedIds = new Set(memory?.recordedGoals.map(({ id }) => id))
+  const otherDecisions = memory?.decisions.filter(({ id }) => !recordedIds.has(id)) ?? []
   const goalPoints = confirmed.flatMap(goal => {
     if (!sources.has(JSON.stringify([goal.sessionId, goal.sessionExerciseId]))) return []
     const value = metric === 'weight' ? goal.load.weight : metric === 'time' ? goal.load.seconds :
@@ -175,21 +177,20 @@ export function ExercisePassportPage() {
       <summary>{nextGoal.date ? 'Цель занятия · ' + dateLabel(nextGoal.date) : 'Цель из шаблона'}</summary>
       <p className="analytics-next-goal"><strong>{loadLabel(nextGoal.load, nextGoal.plan)} · {nextGoal.count} подх.</strong></p>
     </details>}
-    {!!seriesRows.length && <details className="surface atlas-panel workout-disclosure passport-panel">
+    {!!seriesRows.length && <details className="surface atlas-panel workout-disclosure passport-panel" open={selectedDate ? true : undefined}>
       <summary>График и рекорды</summary>
       <div className="atlas-fields passport-filters">
         {groups.size > 1 && <Field label="Серия нагрузки"><select value={series} onChange={event => {
           period.update('series', event.target.value)
-          setSelectedDate('')
         }}>{[...groups.entries()].map(([key, row], index) => <option key={key} value={key}>
           {index + 1}. <SeriesCaption row={row} /> · {dateLabel(row.date)}
         </option>)}</select></Field>}
-        <Field label="Показатель"><select value={metric} onChange={event => { period.update('metric', event.target.value); setSelectedDate('') }}>
+        <Field label="Показатель"><select value={metric} onChange={event => period.update('metric', event.target.value)}>
           {available.map(metric => <option key={metric} value={metric}>{passportMetrics[metric]}</option>)}
         </select></Field>
       </div>
       <InsightChart key={JSON.stringify([series, metric, period.query])} label="Фактические результаты упражнения" lines={graph}
-        markers={markers} selectByDate unit={unit} onDateChange={setSelectedDate} />
+        markers={markers} selectByDate unit={unit} initialDate={selectedDate} onDateChange={date => period.update('chartDate', date)} />
       {markers.some(marker => marker.end && factPoints.some(point => point.date >= marker.date && point.date <= marker.end!)) &&
         <p className="data-description">Затенение — разгрузочные недели. Вертикальные линии — границы циклов.</p>}
       {selectedDate && seriesRows.filter(row => row.date === selectedDate).map(row =>
@@ -210,7 +211,7 @@ export function ExercisePassportPage() {
       </li>)}</ul>
       {visible.length > page * pageSize && <button type="button" className="data-button" onClick={() => setPage(page + 1)}>Показать ещё подходы</button>}
     </details>}
-    {(!!confirmed.length || !!future || !!memory?.decisions.length || !!journal?.length) && <details className="surface atlas-panel workout-disclosure passport-panel">
+    {(!!confirmed.length || !!future || !!otherDecisions.length || !!journal?.length) && <details className="surface atlas-panel workout-disclosure passport-panel">
       <summary>Цели ORACLE и прогноз</summary>
       {!!confirmed.length && <><h3>Подтверждённые цели</h3><ul className="passport-list">
         {confirmed.slice().sort((a, b) => b.date.localeCompare(a.date)).map(goal => <li key={goal.id}>
@@ -221,8 +222,8 @@ export function ExercisePassportPage() {
       {!!journal?.length && <details className="workout-disclosure insight-goal-history"><summary>Изменения цели</summary>
         <div className="insight-goal-entries">{journal.map(entry => <ExerciseGoalChange key={entry.id} entry={entry} />)}</div>
       </details>}
-      {!!memory?.decisions.length && <details className="workout-disclosure"><summary>Журнал решений</summary>
-        <ul className="passport-list">{memory.decisions.map(decision => <li key={decision.id}>
+      {!!otherDecisions.length && <details className="workout-disclosure"><summary>Журнал решений</summary>
+        <ul className="passport-list">{otherDecisions.map(decision => <li key={decision.id}>
           <span>{decision.program} · {decision.status}</span>{decision.load && <strong>{loadLabel(decision.load)}</strong>}
         </li>)}</ul></details>}
     </details>}

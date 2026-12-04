@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { isDate } from '../../domain/dates'
 import type { PassportRow } from '../../domain/exercisePassport'
 import type { TrainingCycle } from '../../domain/training'
@@ -6,15 +6,17 @@ import { Field } from '../formFields'
 
 export function usePassportPeriod() {
   const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
   const cycle = params.get('exerciseCycle') ?? ''
   const from = params.get('from') ?? ''
   const through = params.get('through') ?? ''
   const update = (key: string, value: string) => setParams(current => {
     const next = new URLSearchParams(current)
+    if (key !== 'chartDate') next.delete('chartDate')
     if (value) next.set(key, value)
     else next.delete(key)
     return next
-  }, { replace: true, preventScrollReset: true })
+  }, { replace: true, preventScrollReset: true, state })
   const includes = (row: PassportRow) => (!cycle || row.membership.id === cycle) &&
     (!isDate(from) || row.date >= from) && (!isDate(through) || row.date <= through)
   const query = new URLSearchParams([...params].filter(([key]) => ['exerciseCycle', 'from', 'through'].includes(key))).toString()

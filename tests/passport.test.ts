@@ -1,3 +1,7 @@
+import { forecastProgression } from '../src/domain/guidedProgression'
+import { readExerciseMemory } from '../src/domain/memory'
+import { progressionBasis } from '../src/domain/progression'
+import type { ProgressionRecord } from '../src/domain/progression'
 import { validateBackup } from '../src/data/backup'
 import { expect, it } from 'vitest'
 import { cycleExerciseChanges, cycleObservation } from '../src/domain/cycleComparison'
@@ -39,4 +43,28 @@ it('counts an interrupted cycle, aligned weeks, unknown observations, and confli
   expect(sessionMembership(conflicting)(data.first)).toEqual({ conflict: true })
   expect(cycleObservation(spring!, 2, { ...data, planned: conflicting }, data.measurements, undefined, passportToday))
     .toMatchObject({ conflicts: 1, completed: 4 })
+})
+
+it('displays a recorded ORACLE decision while the source evidence is current', () => {
+  const data = passportFixture()
+  const exercise = data.first.exercises[0]!
+  const { recommendation, evidence } = forecastProgression(data.first, exercise)
+  const record: ProgressionRecord = {
+    id: 'accepted', templateId: data.first.templateId, positionId: exercise.origin!.positionId,
+    exerciseId: exercise.exerciseId, exerciseName: exercise.name, templateName: data.first.name,
+    sourceId: data.first.id, sourceExerciseId: exercise.id,
+    sourceStartedAt: data.first.startedAt, sourceEndedAt: data.first.endedAt!,
+    recommendation, evidence: evidence.signature, modelVersion: evidence.modelVersion,
+    basis: progressionBasis(exercise.base), applied: recommendation.proposed,
+    status: 'accepted', needsReview: false, sourceDeleted: false,
+  }
+  const memory = (records: ProgressionRecord[]) => readExerciseMemory({
+    key: exercise.exerciseId, exerciseId: exercise.exerciseId, prescription: exercise.base,
+  }, { sessions: data.sessions, templates: data.templates, library: data.exercises, records, states: [], journal: [] },
+  passportToday, 'UTC')
+  expect(memory([record]).recordedGoals[0]?.load).toEqual(recommendation.proposed)
+  expect(memory([{ ...record, modelVersion: 1 }]).recordedGoals).toEqual([])
+  exercise.sets.find(set => set.kind === 'work')!.actual!.reps = 10
+  expect(memory([record]).recordedGoals).toEqual([])
+  expect(memory([record]).history.find(row => row.sessionId === data.first.id)?.sets[0]?.actual.reps).toBe(10)
 })
