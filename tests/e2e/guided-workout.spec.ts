@@ -61,13 +61,17 @@ test('ассистент восстанавливает этапы, подход
       await page.reload()
     }
     await guide.getByRole('button', { name: 'Закончить подход' }).click()
-    await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
+    if (reps === 10) {
+      await guide.getByRole('button', { name: 'Другое', exact: true }).click()
+      await guide.getByLabel('Фактические повторения', { exact: true }).fill('10')
+      await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
+    } else await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
     if (index === 0) {
       await expect(guide.getByText(/^Отдых перед подходом/)).toBeVisible()
       const goal = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
       await expect(goal).toHaveText('8 повт.')
       await expect(guide.getByRole('spinbutton', { name: /Точное значение: Цель по повторениям/ })).toHaveCount(0)
-      await expect(guide.locator('.guide-content > .guide-hero strong')).toHaveText('0:20')
+      await expect(guide.locator('.guide-approach > .guide-hero strong')).toHaveText('0:20')
 
       const controls = guide.getByRole('region', { name: 'Таймер отдыха' })
       const buttons = await Promise.all(['−30 с', 'Пауза отдыха', '+30 с'].map(name =>

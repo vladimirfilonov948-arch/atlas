@@ -242,7 +242,7 @@ export function WorkoutsPage() {
 
   return (
     <>
-      <PageHeading title={editor?.kind === "template" ? "Программы" : "Тренировки"} description={editor?.kind === "template" ? "Конструктор тренировочного шаблона" : "Тренировочные шаблоны и библиотека упражнений"} />
+      <PageHeading title={editor?.kind === "template" ? "Программы" : "Тренировки"} {...(editor?.kind === "template" ? { description: "Конструктор тренировочного шаблона" } : section !== "ready" ? { description: "Тренировочные шаблоны и библиотека упражнений" } : {})} />
       <div className="workout-tabs" role="group" aria-label="Разделы тренировок">
         {([['programs', 'Программы'], ['ready', 'Готовые программы'], ['exercises', 'Упражнения'], ['history', 'История']] as const).map(([value, label]) =>
           <button key={value} type="button" className="data-button" aria-pressed={section === value} onClick={() => {
@@ -425,7 +425,7 @@ export function WorkoutsPage() {
                       </div>
                     </details>}
                     {!active && ready && !needWeights && <details className="workout-disclosure">
-                      <summary>Режим запуска</summary>
+                      <summary>Другая дата или режим</summary>
                       <div className="workout-launch-options">
                         <Field label="Дата тренировки"><input type="date" value={launchDate} min="1900-01-01" max="9998-12-31"
                           onChange={(event) => {

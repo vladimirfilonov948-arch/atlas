@@ -73,7 +73,9 @@ for (const scenario of [
     const finishSet = async () => {
       await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
       await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
-      await guide.getByRole('button', { name: '15 повторений', exact: true }).click()
+      await guide.getByRole('button', { name: 'Другое', exact: true }).click()
+      await guide.getByLabel('Фактические повторения', { exact: true }).fill('15')
+      await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
     }
     await finishSet()
     if (scenario.id === 'added' || scenario.id === 'removed' || scenario.id === 'reduced') {

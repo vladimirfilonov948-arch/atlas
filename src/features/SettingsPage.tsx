@@ -4,9 +4,10 @@ import { HelpSettings } from "./wellness/ContextHelp"
 import { PeriodPanel } from './wellness/PeriodPanel'
 import { useWellness } from './wellness/useWellness'
 import { todayDate } from '../domain/dates'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { UserGuide } from './UserGuide'
 import { HomePanelSettings } from './library/HomePanelSettings'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { useTheme } from '../app/theme'
 import type { Theme } from '../data/model'
@@ -23,6 +24,12 @@ const options = [
 
 export function SettingsPage() {
   const layout = useCardLayout('settings')
+  const [search] = useSearchParams()
+  const guide = search.get('guide')
+  const profile = search.get('profile') === '1'
+  useEffect(() => {
+    if (profile) document.getElementById('athlete-heading')?.scrollIntoView()
+  }, [profile])
   const wellness = useWellness().data
   const today = todayDate()
   const { theme, setTheme, busy } = useTheme()
@@ -36,6 +43,11 @@ export function SettingsPage() {
     setThemeNotice(undefined)
     if (await setTheme(value)) setThemeNotice(value === 'system' ? 'Оформление сброшено к системному.' : 'Оформление сохранено.')
   }
+  if (guide !== null) return <>
+    <PageHeading title="Руководство пользователя" />
+    <UserGuide chapter={guide} />
+    {dialog}
+  </>
   return (
     <>
       <PageHeading title="Настройки" action={layout.action} />
@@ -70,7 +82,7 @@ export function SettingsPage() {
             setThemeNotice(undefined)
             setProfileRevision((value) => value + 1)
           }} /> },
-        { id: 'help', title: 'Обучение', column: 2, content: <HelpSettings /> },
+        { id: 'help', title: 'Руководство и подсказки', column: 2, content: <HelpSettings /> },
         { id: 'cycle', title: 'Менструальный цикл', column: 2, content: wellness ? <PeriodPanel data={wellness} today={today} date={today} /> : null },
         { id: 'athlete', title: 'Профиль спортсмена', column: 2, content: <AthleteProfilePanel key={profileRevision} onEditState={reportEditState} /> },
       ]} />

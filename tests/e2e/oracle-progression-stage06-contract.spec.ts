@@ -37,6 +37,7 @@ test('O02 · Chromium показывает измеренный блок и по
   await forecast.getByRole('button', { name: /^Следующая цель/ }).click()
   await expect(forecast.getByText('30 кг · 10/10/10/10 повт.', { exact: true })).toBeVisible()
   await expect(forecast.getByText(/На 30 кг выполнено 3 из 4/)).toBeVisible()
+  await forecast.getByText('Почему такая цель', { exact: true }).click()
   await expect(forecast.getByText(/Средний вес.*27,39/)).toBeVisible()
   await forecast.evaluate(panel => panel.scrollIntoView({ block: 'center' }))
   await forecast.screenshot({ path: info.outputPath('o02-stable-block.png') })

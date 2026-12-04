@@ -107,7 +107,7 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
       await page.goto('/workouts')
       const card = page.getByRole('article', { name: program.name, exact: true })
       await expect(card).toBeVisible()
-      const launch = card.getByText('Режим запуска', { exact: true })
+      const launch = card.getByText('Другая дата или режим', { exact: true })
       if (await launch.count()) {
         await launch.click()
         if (!baseline) {

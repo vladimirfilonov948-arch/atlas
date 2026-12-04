@@ -501,3 +501,29 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
 .insight-goal-pair dd { display: grid; gap: var(--space-4); font-size: var(--text-body); }
 .insight-goal-pair small { display: block; font-weight: 500; }
 .insight-exercise-log > strong > span { white-space: nowrap; }
+
+.record-browse { --browse-size: min(80%, 15rem); }
+.record-browse article {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  background: var(--tile);
+  border-radius: var(--control-radius);
+  text-align: center;
+}
+.record-browse a { display: grid; align-items: center; min-height: var(--control-height); }
+
+.program-browse { --browse-size: calc((100% - 2 * var(--space-8)) / 3); }
+.program-browse .horizontal-browse-toolbar .horizontal-browse-controls { display: flex; }
+@media (width < 1280px) {
+  .program-browse { --browse-size: calc((100% - var(--space-8)) / 2); }
+}
+@media (width < 900px) {
+  .program-browse { --browse-size: 100%; }
+}
+@media (width >= 1760px) {
+  .program-browse { --browse-size: calc((100% - 3 * var(--space-8)) / 4); }
+}
+.program-browse .horizontal-browse-track:has([aria-expanded="true"]) { align-items: start; }

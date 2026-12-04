@@ -1,0 +1,61 @@
+{
+  "scrollWidth": 1748,
+  "clientWidth": 288,
+  "visible": 1,
+  "cards": [
+    {
+      "name": "Атлант",
+      "x": 16,
+      "right": 300,
+      "y": 315.796875,
+      "width": 284,
+      "height": 344.578125,
+      "wrap": "normal"
+    },
+    {
+      "name": "Прометей",
+      "x": 308,
+      "right": 592,
+      "y": 315.796875,
+      "width": 284,
+      "height": 344.578125,
+      "wrap": "normal"
+    },
+    {
+      "name": "Геркулес",
+      "x": 600,
+      "right": 884,
+      "y": 315.796875,
+      "width": 284,
+      "height": 344.578125,
+      "wrap": "normal"
+    },
+    {
+      "name": "Ахилл",
+      "x": 892,
+      "right": 1176,
+      "y": 315.796875,
+      "width": 284,
+      "height": 344.578125,
+      "wrap": "normal"
+    },
+    {
+      "name": "Спартак",
+      "x": 1184,
+      "right": 1468,
+      "y": 315.796875,
+      "width": 284,
+      "height": 344.578125,
+      "wrap": "normal"
+    },
+    {
+      "name": "Аполлон",
+      "x": 1476,
+      "right": 1760,
+      "y": 315.796875,
+      "width": 284,
+      "height": 344.578125,
+      "wrap": "normal"
+    }
+  ]
+}
