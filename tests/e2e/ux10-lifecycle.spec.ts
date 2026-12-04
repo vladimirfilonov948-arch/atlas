@@ -170,10 +170,10 @@ test('U10 · своё упражнение от создания до повто
   await expect(row).toContainText('Нет данных о сопоставимой тренировке.')
   await row.getByRole('button', { name: 'Следующая цель ORACLE' }).click()
   const activeGoal = page.locator('.result-goal[open]').getByRole('table', { name: 'Цели по рабочим подходам' })
-  await expect(activeGoal.getByRole('cell')).toHaveText(['22 кг', '10', '22 кг', '11'])
+  await expect(activeGoal.getByRole('cell')).toHaveText(['22 кг', '11', '22 кг', '12'])
   await transfer(page, name, 'history')
   await expect(page.getByText('Результат сохранён в истории.', { exact: true })).toBeVisible()
-  await transfer(page, name, 'next', { path: info.outputPath('ux10-2-transfer.png'), cells: [['22 кг', '10'], ['22 кг', '11']] })
+  await transfer(page, name, 'next', { path: info.outputPath('ux10-2-transfer.png'), cells: [['22 кг', '11'], ['22 кг', '12']] })
   await expect(page.getByText('Цель добавлена в следующее занятие.', { exact: true })).toBeVisible()
 
   await page.goto('/calendar?date=' + thirdDay)
@@ -186,7 +186,7 @@ test('U10 · своё упражнение от создания до повто
   const upcoming = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
   await expect(upcoming.locator('.atlas-plan-preview')).toContainText(name)
   const nextMatrix = upcoming.locator('.atlas-plan-preview').getByRole('button', { name, exact: true })
-  await expect(nextMatrix.locator('.plan-position-metrics > span')).toContainText(['Подходы2', 'Нагрузка22 кг', 'Повторы10/11 повт.'])
+  await expect(nextMatrix.locator('.plan-position-metrics > span')).toContainText(['Подходы2', 'Нагрузка22 кг', 'Повторы11/12 повт.'])
   await upcoming.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   await record(guide, 8)
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
@@ -194,17 +194,17 @@ test('U10 · своё упражнение от создания до повто
   await expect(position).toBeVisible()
   const nextReps = guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
   await expect(weight).toContainText('22 кг')
-  await expect(nextReps).toHaveText('10 повт.')
+  await expect(nextReps).toHaveText('11 повт.')
   const activeUrl = page.url()
   await page.goto(firstResultUrl)
   await row.locator('summary').click()
   await row.getByRole('button', { name: 'Следующая цель ORACLE' }).click()
-  await expect(activeGoal.getByRole('cell')).toHaveText(['22 кг', '10', '22 кг', '11'])
+  await expect(activeGoal.getByRole('cell')).toHaveText(['22 кг', '11', '22 кг', '12'])
   await expect(page.getByRole('button', { name: 'Перенести цель', exact: true })).toHaveCount(0)
   await page.goto(activeUrl)
   await record(guide, 11)
   await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
-  await expect(nextReps).toHaveText('11 повт.')
+  await expect(nextReps).toHaveText('12 повт.')
   await record(guide, 12)
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Завершить тренировку' }).click()
@@ -239,7 +239,7 @@ test('U10 · своё упражнение от создания до повто
   await editor.getByText('Память упражнения', { exact: true }).click()
   await editor.getByLabel('Решение MEMORY').selectOption({ label: 'Адаптировать нагрузку' })
   await editor.getByLabel('Оборудование и вариант упражнения совпадают').check()
-  await expect(editor).toContainText('22 кг · 11/12 повт. · 2 подх.')
+  await expect(editor).toContainText('22 кг · 12/12 повт. · 2 подх.')
   await editor.getByRole('button', { name: 'Применить цель' }).click()
   await page.getByRole('button', { name: 'Сохранить занятие' }).click()
   await expect(page.getByText('Занятие сохранено.', { exact: true })).toBeVisible()
@@ -265,7 +265,7 @@ test('U10 · своё упражнение от создания до повто
   await record(guide, 8)
   await guide.getByRole('button', { name: 'Завершить упражнение' }).click()
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + name }).click()
-  await expect(nextReps).toHaveText('11 повт.')
+  await expect(nextReps).toHaveText('12 повт.')
   const tools = guide.locator('.live-more')
   await tools.locator('summary').first().click()
   await tools.getByRole('button', { name: 'Убрать упражнение из занятия', exact: true }).click()
@@ -277,12 +277,12 @@ test('U10 · своё упражнение от создания до повто
   await editor.getByText('Память упражнения', { exact: true }).click()
   await editor.getByLabel('Решение MEMORY').selectOption({ label: 'Адаптировать нагрузку' })
   await editor.getByLabel('Оборудование и вариант упражнения совпадают').check()
-  await expect(editor).toContainText('22 кг · 11/12 повт. · 2 подх.')
+  await expect(editor).toContainText('22 кг · 12/12 повт. · 2 подх.')
   await editor.screenshot({ path: info.outputPath('ux10-4-last-goal.png') })
   await editor.getByRole('button', { name: 'Применить цель' }).click()
   await expect(position).toBeVisible()
   await expect(weight).toContainText('22 кг')
-  await expect(nextReps).toHaveText('11 повт.')
+  await expect(nextReps).toHaveText('12 повт.')
 })
 
 test('U10 · встроенное упражнение из каталога добавляется в выбранную программу', async ({ page }, info) => {
@@ -321,7 +321,7 @@ test('U10 · встроенное упражнение из каталога д�
 
 test('U10 · матрица цели для времени, собственного веса и противовеса', async ({ page }, info) => {
   const variants = [
-    { file: 'timed', exercise: { ...plank, name: 'Планка на предплечьях' }, values: [30, 31], cells: [['35 с'], ['35 с']] },
+    { file: 'timed', exercise: { ...plank, name: 'Планка на предплечьях' }, values: [30, 31], cells: [['35 с'], ['36 с']] },
     { file: 'bodyweight', exercise: { ...press, id: 'body', name: 'Отжимания', prescription: {
       ...baseExercise.prescription, kind: 'bodyweight', progression: 'double', workSets: 3,
       minReps: 8, maxReps: 12, rir: 2, secondsPerRep: 3,

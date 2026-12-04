@@ -109,7 +109,16 @@ for (const s of scenarios) test('Индивидуальные цели · ' + s.
       const list = s.chosen[i]!.join('/')
       await expect(forecast.locator('.guide-next-load')).toContainText(list)
     }
-    if (!i) await info.attach('Первая следующая цель', {body: await forecast.screenshot(), contentType: 'image/png'})
+    if (!i) {
+      if (s.warmup) {
+        const row = await forecast.getByRole('table').getByRole('row').last().boundingBox()
+        const warmup = await forecast.locator('.warmup-details').boundingBox()
+        const toggle = await forecast.locator('.warmup-details > summary').boundingBox()
+        expect(Math.round(warmup!.y - row!.y - row!.height)).toBe(8)
+        expect(toggle!.height).toBeGreaterThanOrEqual(44)
+      }
+      await info.attach('Первая следующая цель', { body: await forecast.screenshot(), contentType: 'image/png' })
+    }
     await click(guide,'Завершить тренировку')
     await result.locator('summary').first().click()
     await click(result,s.id==='manual'?'Перенести факт':'Принять')

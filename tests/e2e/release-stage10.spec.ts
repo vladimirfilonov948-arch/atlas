@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
@@ -48,7 +49,7 @@ test('R10-01 · карточка рекордов не смешивает ист
   await expect(card.getByText('Последний личный рекорд')).toHaveCount(0)
 })
 
-test('1.6.0 · руководство открывает все главы, ищет и печатает офлайн', async ({ context, page }, info) => {
+test('Руководство открывает все главы, ищет и печатает офлайн', async ({ context, page }, info) => {
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/settings')
   await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
@@ -86,7 +87,7 @@ test('1.6.0 · руководство открывает все главы, ищ
   expect(await guide.getByRole('heading', { level: 2 }).evaluateAll(chapters => chapters.every(el => (el as HTMLElement).checkVisibility()))).toBe(true)
   const pdf = await page.pdf({ format: 'A4' })
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
-  await info.attach('Руководство 1.6.0', { body: pdf, contentType: 'application/pdf' })
+  await info.attach('Руководство АТЛАСА', { body: pdf, contentType: 'application/pdf' })
 })
 
 test('10 · двойная прогрессия переносит 51,25 кг в новую тренировку', async ({ page }) => {
@@ -99,7 +100,8 @@ test('10 · двойная прогрессия переносит 51,25 кг в
   const position = { id: 'release-double-position', exerciseId: press.id, prescription }
   const program = { ...template, items: [position] }
   await page.goto('/settings')
-  await expect(page.getByText('1.6.0', { exact: true })).toBeVisible()
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+  await expect(page.getByText(version, { exact: true })).toBeVisible()
   await page.getByLabel('Файл резервной копии').setInputFiles({
     name: 'release-double.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(createBackup({
