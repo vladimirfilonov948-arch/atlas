@@ -19,6 +19,8 @@ import type { ChartLine, ChartMarker } from '../insights/InsightChart'
 import { loadLabel } from '../progression/LoadFields'
 import { actualLabel, weightLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
+import { useUnsavedChanges } from '../useUnsavedChanges'
+import { LibraryExerciseDialog } from '../workouts/LibraryExerciseDialog'
 import { PassportFilters, usePassportPeriod } from './PassportFilters'
 import { passportPath } from './PassportLink'
 
@@ -51,6 +53,10 @@ export function ExercisePassportPage() {
   const period = usePassportPeriod()
   const { data, error } = useScheduleData()
   const [page, setPage] = useState(1)
+  const [editingLibrary, setEditingLibrary] = useState(false)
+  const [libraryEdit, setLibraryEdit] = useState({ dirty: false, busy: false })
+  const reportEdit = useCallback((dirty: boolean, busy: boolean) => setLibraryEdit({ dirty, busy }), [])
+  const leaving = useUnsavedChanges(libraryEdit.dirty, libraryEdit.busy)
   const selectedDate = period.params.get('chartDate') ?? ''
   const entries = useMemo(() => data ? performedExercises(data.sessions, data.exercises, data.planned) : [], [data])
   const entry = entries.find(value => value.id === exerciseId)
@@ -150,7 +156,11 @@ export function ExercisePassportPage() {
 
   return <div className="passport-page">
     <Link className="return-link" to={back ?? '/analytics'}>{back ? 'Назад к источнику' : 'К аналитике'}</Link>
-    <PageHeading title={name ?? 'Паспорт упражнения'} />
+    <PageHeading title={name ?? 'Паспорт упражнения'} action={exercise && <button type="button" className="data-button"
+      aria-haspopup="dialog" onClick={() => setEditingLibrary(true)}>Настройки в библиотеке</button>} />
+    {editingLibrary && exercise && <LibraryExerciseDialog exercise={exercise}
+      onClose={() => setEditingLibrary(false)} onSaved={() => setEditingLibrary(false)} onEditState={reportEdit} />}
+    {leaving.dialog}
     {(error || memoryError || planError || journalError) && <p role="alert" className="storage-error">{error ?? memoryError ?? planError ?? journalError}</p>}
     {data && !name && <p>Упражнение не найдено. <Link className="return-link" to="/workouts?view=exercises">Открыть библиотеку</Link></p>}
     {name && <section className="surface atlas-panel insight-panel passport-panel" aria-label="Паспорт упражнения">
