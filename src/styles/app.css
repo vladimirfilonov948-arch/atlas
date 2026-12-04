@@ -1342,6 +1342,7 @@
 :root[data-theme=dark]{--action:#803c50;--tile:#29252c}
 .clear-metric{border:0;background:none;color:var(--muted)}
 
+.dashboard-exercise-link { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
 .passport-page { display: grid; gap: var(--space-16); min-width: 0; }
 .passport-page > .return-link { justify-self: start; }
 .passport-panel, .passport-latest { display: grid; gap: var(--space-12); min-width: 0; }

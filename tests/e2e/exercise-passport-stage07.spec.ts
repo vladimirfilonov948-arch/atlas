@@ -162,7 +162,8 @@ test('07 · библиотека, программа, дашборд и асси
   await page.goto('/dashboard')
   const widget = page.locator('details.dashboard-panel').filter({ has: page.getByText('Силовой прогресс', { exact: true }) })
   await widget.locator(':scope > summary').click()
-  await widget.getByRole('link', { name: 'Паспорт упражнения' }).click()
+  await expect(widget.getByRole('link', { name: 'Открыть аналитику' })).toHaveAttribute('href', '/analytics')
+  await widget.getByRole('link', { name: 'Паспорт · ' + passportExercise.name }).click()
   await expect(page).toHaveURL(/\/workouts\/exercises\/press$/)
 
   await page.goto('/workouts')
