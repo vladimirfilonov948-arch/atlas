@@ -48,19 +48,19 @@ export function SessionSetCard({
   }
 
   return (
-    <article className="surface session-set" data-kind={set.kind} aria-label={title}>
+    <article className={inline ? 'surface session-set session-set-inline' : 'surface session-set'} data-kind={set.kind} aria-label={title}>
       <div className="session-line">
         <h3>{title}</h3>
-        <span className="session-state" data-state={set.status}>{status}</span>
+        {!inline && <span className="session-state" data-state={set.status}>{status}</span>}
       </div>
-      <p className="data-description">План · {targetLabel(plan, set.target)}</p>
+      {!inline && <p className="data-description">План · {targetLabel(plan, set.target)}</p>}
       {set.status === 'pending' && 'baseWeight' in plan && <details><summary>Вес только для этого подхода</summary>
         <Field label="Индивидуальный вес подхода"><input key={set.target.weight} type="number" min="0" max="2000" step="any" disabled={disabled}
           defaultValue={set.target.weight} onBlur={event=>{const n=event.currentTarget.valueAsNumber;if(Number.isFinite(n) && n>=0 && n<=2000 && n!==set.target.weight) onTargetWeight(n)}} /></Field></details>}
-      {set.actual && <p className="data-description">Факт · {actualLabel(plan, set.actual)}</p>}
+      {!inline && set.actual && <p className="data-description">Факт · {actualLabel(plan, set.actual)}</p>}
       {set.status === 'done' && set.endedAt !== undefined && <p className="data-description">{sessionDate(set.endedAt)}</p>}
-      {set.actual?.notes && <p className="data-description cycle-notes-text">{set.actual.notes}</p>}
-      <div className="data-actions">
+      {!inline && set.actual?.notes && <p className="data-description cycle-notes-text">{set.actual.notes}</p>}
+      {(!inline || !open) && <div className="data-actions">
         {!inline && canEdit && <button type="button" className="data-button data-button-accent" disabled={disabled}
           aria-expanded={open} onClick={() => { if (!open) setOriginal({ ...set.draft }); onOpen() }}>
           {set.status === 'done' ? 'Изменить результат' : 'Ввести результат'}
@@ -72,7 +72,7 @@ export function SessionSetCard({
         </button>}
         <button type="button" className="data-button data-button-danger" disabled={disabled} onClick={onRemove}>Удалить подход</button>
         </>}
-      </div>
+      </div>}
       {open && canEdit && (
         <form className="atlas-form" onSubmit={submit}>
           <fieldset disabled={disabled}>
@@ -100,14 +100,14 @@ export function SessionSetCard({
                 onChange={(event) => onDraft({ notes: event.currentTarget.value })} /></Field>
             </div>}
             {error && <p className="storage-error" role="alert">{error}</p>}
-            <div className="data-actions">
+            <div className={inline ? 'guide-rep-actions' : 'data-actions'}>
               <button className="data-button data-button-accent">{set.status === 'done' ? 'Сохранить результат' : 'Подтвердить подход'}</button>
               {inline && <button type="button" className="data-button" onClick={onOpen}>Отмена</button>}
-              {allowInlineRemove && <button type="button" className="data-button data-button-danger" onClick={onRemove}>Удалить подход</button>}
               {original && <button className="data-button" type="button" onClick={() => {
                 onDraft({...original,onlyThisSet:original.onlyThisSet === true});onOpen()
               }}>Отменить ввод</button>}
             </div>
+            {allowInlineRemove && <button type="button" className="data-button data-button-danger session-remove-fact" onClick={onRemove}>Удалить подход</button>}
           </fieldset>
         </form>
       )}

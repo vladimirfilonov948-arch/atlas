@@ -6,6 +6,7 @@ import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { weightUnits } from '../../domain/workouts'
 import { loadLabel } from '../progression/LoadFields'
 import { actualLabel, targetLabel, volumeLabel, weightLabel } from './sessionLabels'
+import { GoalExplanation } from './GoalExplanation'
 import { WarmupGoalDetails } from './WarmupDetails'
 
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
@@ -46,6 +47,13 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const change = full?.percent ?? (goalsChanged ? performance.liveRelativeChange : performance.relativeChange)
   const comparedActual = full?.actual ?? (goalsChanged ? liveActual : matchedActual)
   const comparedPlan = full?.reference ?? (goalsChanged ? livePlan : matchedPlan)
+  const exactGoal = next ? loadLabel(next, exercise.base) : ''
+  const varyingReps = next?.reps?.length && next.reps.some(amount => amount !== next.reps?.[0]) ? next.reps : undefined
+  const loadSummary = mixedCalculation && analysis.load.pattern === 'stable-block' && proposed
+    ? `На ${decimal.format(analysis.load.weight)} ${weightLabel(exercise.base)} выполнено ${analysis.load.supportedSets} из ${analysis.load.requiredSets} подходов.`
+    : mixedCalculation && analysis.load.pattern === 'planned-matrix' ? 'Плановая матрица выполнена.'
+      : mixedCalculation && recommendation.kind === 'hold' ? 'Базовая цель сохранена.'
+        : showBase ? recommendation.reason : undefined
   const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown
 
   return <section className="guide-forecast" aria-label="Прогноз следующей цели">
@@ -97,26 +105,41 @@ export function ProgressionPreview({ session, exercise, factActions }: {
           <p>Факт к полному актуальному плану · {analysis.comparisons.fullCurrentPlan.actual}/{analysis.comparisons.fullCurrentPlan.reference} {unit} · {signed.format(analysis.comparisons.fullCurrentPlan.percent)}%</p>}
         {tonnage !== undefined && <p>Тоннаж — сумма веса × повторы подтверждённых рабочих подходов.</p>}
         <ol>
-          {originalPerformance.rows.map((row, index) => <li key={row.id}>
-            <strong>Рабочий подход {index + 1}</strong>
-            <p>Исходный план · {targetLabel(exercise.base, row.baseline)}</p>
-            {row.target && <p>План сессии · {targetLabel(exercise.adjusted, row.target)}</p>}
-            <p>{row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
-              : row.status === 'pending' ? 'Ожидает выполнения' : row.status === 'skipped' ? 'Пропущен' : 'Убран из занятия'}</p>
-          </li>)}
+          {originalPerformance.rows.map((row, index) => {
+            const baseline = targetLabel(exercise.base, row.baseline)
+            const target = row.target && targetLabel(exercise.adjusted, row.target)
+            return <li key={row.id}>
+              <strong>Рабочий подход {index + 1}</strong>
+              <p>{target === baseline ? 'План' : 'Исходный план'} · {baseline}</p>
+              {target && target !== baseline && <p>План сессии · {target}</p>}
+              {(!row.actual || !factActions) && <p>{row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
+                : row.status === 'pending' ? 'Ожидает выполнения' : row.status === 'skipped' ? 'Пропущен' : 'Убран из занятия'}</p>}
+            </li>
+          })}
           {originalPerformance.extras.map((row) => <li key={row.id}><strong>Дополнительный рабочий подход</strong>
             <p>План сессии · {targetLabel(exercise.adjusted, row.target)}</p>
-            <p>{row.status === 'done' && row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
-              : row.status === 'skipped' ? 'Пропущен' : 'Ожидает выполнения'}</p>
+            {(!row.actual || !factActions) && <p>{row.status === 'done' && row.actual ? 'Факт · ' + actualLabel(exercise.adjusted, row.actual)
+              : row.status === 'skipped' ? 'Пропущен' : 'Ожидает выполнения'}</p>}
           </li>)}
         </ol>
       </details>
     </div>
     <div className="guide-forecast-detail" id={nextId} hidden={detail !== 'next'}>
-      {next && <p>{loadLabel(next, exercise.base)}</p>}
-      {next?.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={next.warmupGoals} suggested />}
-      <p>{recommendation.reason}</p>
-      {mixedCalculation && <p>Средний вес · {volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
+      {next && <p className="guide-next-load">{varyingReps ? <>
+        {next.weight !== undefined && `${loadLabel({ ...next, reps: [] }, exercise.base)} · `}
+        <span className="guide-next-reps">{varyingReps.map((amount, index) => <span key={index}>
+          {index > 0 && <span className="guide-next-separator">/</span>}<b>{amount}</b>
+        </span>)}</span>{' повт.'}
+      </> : exactGoal}</p>}
+      {loadSummary && <p className="data-description">{loadSummary}</p>}
+      {recommendation.warnings.length > 0 && <ul className="guide-forecast-warnings">
+        {recommendation.warnings.map(warning => <li key={warning}>{warning}</li>)}
+      </ul>}
+      {next?.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={next.warmupGoals} suggested quiet />}
+      <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={recorded}
+        fact={`${decimal.format(total)} ${unit}`} goal={exactGoal}>
+        {mixedCalculation && <p>Средний вес · {volumeLabel(exercise, mixedCalculation.tonnage)} ÷ {mixedCalculation.reps} повт. ≈ {decimal.format(mixedCalculation.average)} {weightLabel(exercise.base)}</p>}
+      </GoalExplanation>
     </div>
   </section>
 }

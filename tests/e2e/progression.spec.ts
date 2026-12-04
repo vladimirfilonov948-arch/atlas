@@ -13,7 +13,7 @@ test('рассчитывает две рекомендации, атомарно
   await page.getByRole('dialog', { name: 'Заменить данные?' }).getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
   await page.goto('/workouts')
-  await page.getByText('Режим запуска', { exact: true }).click()
+  await page.getByText('Другая дата или режим', { exact: true }).click()
   await page.getByRole('button', { name: 'Начать в расширенном режиме' }).click()
   const workout = page.getByRole('region', { name: 'Жим гантелей', exact: true })
   for (let index = 1; index <= 3; index += 1) {

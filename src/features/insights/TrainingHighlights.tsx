@@ -1,6 +1,5 @@
 import { CollapsiblePanel } from '../../components/CollapsiblePanel'
 import { PanelEmpty } from '../../components/ui'
-import { Link } from 'react-router-dom'
 import { PassportLink } from '../passport/PassportLink'
 import { exerciseHistory, personalRecords, recordLabels } from '../../domain/analytics'
 import { comparePerformance } from '../../domain/guidedProgression'
@@ -28,7 +27,6 @@ export function TrainingHighlights({ sessions, kind }: { sessions: WorkoutSessio
           `К прошлому сопоставимому занятию · ${signedNumber.format(comparison.delta)} ${result.exercise.base.kind === 'timed' ? 'с' : 'повт.'}` :
           'Сопоставимого результата пока нет'}</dd>}
       </dl>
-      <Link className="return-link" to="/analytics">Открыть аналитику</Link>
     </div> : <PanelEmpty description="Подтверждённых результатов пока нет." to="/" action="Открыть ассистент" />}
   </CollapsiblePanel>
 }

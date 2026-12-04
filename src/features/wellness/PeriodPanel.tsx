@@ -1,7 +1,6 @@
 import { CollapsiblePanel } from '../../components/CollapsiblePanel'
 import { useRef, useState } from 'react'
 import { CalendarHeart } from 'lucide-react'
-import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository } from '../../data/repository'
 import { formatDay } from '../../domain/dates'
@@ -12,7 +11,7 @@ import type { PeriodEntry, WellnessSettings } from '../../domain/wellness'
 import { Choices, Field, errorMessage } from '../formFields'
 import type { WellnessData } from './useWellness'
 
-export function PeriodPanel({ data, today, date, sessions = [] }: { data: WellnessData; today: string; date: string; sessions?: WorkoutSession[] }) {
+export function PeriodPanel({ data, today, date, sessions = [], calendar = false }: { data: WellnessData; today: string; date: string; sessions?: WorkoutSession[]; calendar?: boolean }) {
   const { settings, periods } = data
   const [editing, setEditing] = useState<PeriodEntry | 'new'>()
   const [deleting, setDeleting] = useState<PeriodEntry | 'all'>()
@@ -41,14 +40,12 @@ export function PeriodPanel({ data, today, date, sessions = [] }: { data: Wellne
   const others = observed.filter((session) => !marked.includes(session))
   const average = (items: WorkoutSession[]) => (items.reduce((sum, session) => sum + sessionStats(session).work, 0) / items.length).toFixed(1)
   return <CollapsiblePanel className="surface atlas-panel period-panel" title={<><CalendarHeart size={18} aria-hidden="true" /> Менструальный цикл</>}>
-    <p className="data-description">Записи остаются на этом устройстве. Настройка доступна независимо от пола в профиле.</p>
+    {!calendar && <><p className="data-description">Записи остаются на этом устройстве. Настройка доступна независимо от пола в профиле.</p>
     <label className="starter-check"><input type="checkbox" checked={settings.periods} disabled={busy}
-      onChange={(event) => { const periods = event.currentTarget.checked; void act(() => atlasRepository.saveWellness({ periods })) }} /> Включить учёт менструального цикла</label>
+      onChange={(event) => { const periods = event.currentTarget.checked; void act(() => atlasRepository.saveWellness({ periods })) }} /> Включить учёт менструального цикла</label></>}
     {settings.periods && <>
       {status && <p className="starter-inset">{formatDay(date)} · {status.kind === 'actual' ? 'Подтверждённый день' : 'Предполагаемый день'}</p>}
-      <p className="data-description">Выполняй обычную тренировку, если хорошо себя чувствуешь. В ассистенте можно сократить подходы, снизить нагрузку, настроить отдых или заменить упражнение. Перенос доступен в календаре.</p>
-      <Link className="return-link" to={'/calendar?date=' + date}>Открыть занятие в календаре</Link>
-      {date <= today && <button className="data-button" type="button" onClick={() => setEditing('new')}>Добавить запись цикла</button>}
+      {calendar && date <= today && <button className="data-button" type="button" onClick={() => setEditing('new')}>Добавить запись цикла</button>}
       {editing && <form className="atlas-form" key={row?.id ?? 'new'} onSubmit={(event) => {
         event.preventDefault()
         const input = new FormData(event.currentTarget)
@@ -71,7 +68,7 @@ export function PeriodPanel({ data, today, date, sessions = [] }: { data: Wellne
             <button className="data-button" type="button" onClick={() => setEditing(undefined)}>Отмена</button></div>
         </fieldset>
       </form>}
-      <details className="starter-options"><summary>Длительность и предпочтения по нагрузке</summary>
+      {!calendar && <details className="starter-options"><summary>Длительность и предпочтения по нагрузке</summary>
         <form className="atlas-form" onSubmit={(event) => {
           event.preventDefault()
           const input = new FormData(event.currentTarget)
@@ -91,8 +88,8 @@ export function PeriodPanel({ data, today, date, sessions = [] }: { data: Wellne
             <button className="data-button" type="submit">Сохранить предпочтения</button>
           </fieldset>
         </form>
-      </details>
-      {sorted.length > 0 && <details className="starter-options"><summary>История отметок</summary>
+      </details>}
+      {calendar && sorted.length > 0 && <details className="starter-options"><summary>История отметок</summary>
         {sorted.map((entry) => <div className="log-row" key={entry.id}>
           <div><strong>{formatDay(entry.start)}{entry.end && ' – ' + formatDay(entry.end)}</strong>
             {entry.feeling && <p>{entry.checkedOn && formatDay(entry.checkedOn) + ' · '}{feelings[entry.feeling]}</p>}
@@ -113,7 +110,7 @@ export function PeriodPanel({ data, today, date, sessions = [] }: { data: Wellne
         </> : <p className="data-description">Для сравнения нужно хотя бы по три завершённых занятия в подтверждённые и остальные дни.</p>}
       </details>}
     </>}
-    {(settings.periods || periods.length > 0) && <button className="data-button data-button-danger" type="button" onClick={() => setDeleting('all')}>Удалить данные менструального цикла</button>}
+    {!calendar && (settings.periods || periods.length > 0) && <button className="data-button data-button-danger" type="button" onClick={() => setDeleting('all')}>Удалить данные менструального цикла</button>}
     {error && !deleting && <p className="storage-error" role="alert">{error}</p>}
     <ConfirmDialog open={deleting !== undefined} title={deleting === 'all' ? 'Удалить данные менструального цикла?' : 'Удалить отметку?'}
       confirmLabel="Удалить" busy={busy} error={error} danger onCancel={() => { setDeleting(undefined); setError(undefined) }} onConfirm={() => {

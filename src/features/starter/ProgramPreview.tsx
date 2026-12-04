@@ -3,12 +3,12 @@ import { Dumbbell } from 'lucide-react'
 import { equipmentNames } from '../../domain/workouts'
 import type { prepareProgram } from '../../domain/starterPrograms'
 
-export function ProgramPreview({ program }: { program: ReturnType<typeof prepareProgram> }) {
+export function ProgramPreview({ program, showHeading = true }: { program: ReturnType<typeof prepareProgram>; showHeading?: boolean }) {
   const [selected, setSelected] = useState(0)
   const day = program.days[selected] ?? program.days[0]
   return <div className="starter-preview">
-    <div className="starter-preview-head"><h3>{program.name}</h3>
-      <p>{program.focus} · {program.format}</p></div>
+    {showHeading && <div className="starter-preview-head"><h3>{program.name}</h3>
+      <p>{program.focus} · {program.format}</p></div>}
     <div className="catalog-chips" role="group" aria-label="Тренировочные дни">{program.days.map(({ title }, index) =>
       <button type="button" key={title} aria-pressed={selected === index} onClick={() => setSelected(index)}>{title}</button>)}</div>
     <ol className="starter-exercise-list">

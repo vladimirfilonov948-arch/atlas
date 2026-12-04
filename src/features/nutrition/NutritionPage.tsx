@@ -198,7 +198,7 @@ export function NutritionPage() {
         {result.partial.manualMaintenance !== undefined && <p>Поддержание из настроек · {fmt.format(result.partial.manualMaintenance)} ккал</p>}
       </div>}
       <p className="data-description">{result.problem}</p>
-      {'profileMissing' in result && <Link className="data-button" to="/settings">Открыть профиль спортсмена</Link>}
+      {'profileMissing' in result && <Link className="data-button" to="/settings?profile=1">Открыть профиль спортсмена</Link>}
     </section>}
     {valid && <>
       {valid.past && <p className="data-description nutrition-past">Оценка на прошедшую дату по нынешним настройкам, профилю и сохранённым тренировкам.</p>}

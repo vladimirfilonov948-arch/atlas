@@ -1,3 +1,4 @@
+import { HorizontalBrowse } from '../components/HorizontalBrowse'
 import { IntakePanel } from './wellness/IntakePanel'
 import { useNutrition } from './nutrition/useNutrition'
 import { calculateNutrition } from '../domain/nutrition'
@@ -50,9 +51,8 @@ export function HomePage() {
   const calendar = <Link className="data-button" to={sections.calendar.path}>Посмотреть календарь <ArrowUpRight size={13} aria-hidden="true" /></Link>
   const panels = {
     cycle: cycle ? <CyclePanel cycle={cycle} today={today} data={data} showPlan={false}>
-      <div className="atlas-split-actions">
-        {calendar}
-        <Link className="data-button" to={`/calendar?cycle=${encodeURIComponent(cycle.id)}&schedule=1`}>Расписание</Link>
+      <div className="atlas-center">
+        <Link className="data-button" to={`/calendar?cycle=${encodeURIComponent(cycle.id)}&schedule=1`}>Расписание цикла</Link>
       </div>
     </CyclePanel> : <section className="dashboard-empty" aria-label="Текущий тренировочный цикл">
       {data && <p className="data-description">Активного цикла нет.</p>}{calendar}
@@ -65,11 +65,10 @@ export function HomePage() {
     recovery: <IntakePanel date={today} today={today} training={training} home="recovery" duration={[...doneToday, ...(active && workoutDate(active) === today ? [active] : [])]
       .reduce((sum, item) => sum + (item.manualDurationSeconds ?? sessionDuration(item, Date.now()) / 1000), 0)} />,
     nextGoals: <section className="surface atlas-panel"><h2>Цели следующей тренировки</h2>
-      {upcoming?.exercises.length ? <div className="plan-position-list">
+      {upcoming?.exercises.length ? <HorizontalBrowse label="Упражнения следующей тренировки">
         {upcoming.exercises.slice(0, 5).map((item) => <ExercisePlanMatrix key={item.id} name={item.name}
           metrics={sessionPlanMetrics(item)} />)}
-        {calendar}
-      </div> : <div className="dashboard-empty"><p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>{calendar}</div>}
+      </HorizontalBrowse> : <div className="dashboard-empty"><p className="data-description">Добавь занятие в календарь и укажи рабочие веса, если они нужны.</p>{calendar}</div>}
     </section>,
     weight: <WeightHome />,
     completion: <CyclePlanHome cycle={cycle} data={data} />,

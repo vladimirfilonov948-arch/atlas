@@ -395,7 +395,7 @@ export function CalendarPage() {
                 <Link className="data-button" to={`/nutrition?date=${day}`}>Открыть питание на выбранный день</Link>
               </section> },
             { id: 'period', title: 'Менструальный цикл', optional: true, content: wellness?.settings.periods ?
-              <PeriodPanel data={wellness} today={today} date={day} sessions={schedule?.sessions ?? []} /> : null },
+              <PeriodPanel data={wellness} today={today} date={day} sessions={schedule?.sessions ?? []} calendar /> : null },
             { id: 'week', title: 'Параметры тренировочной недели', content: chosenWeek ? <details className="atlas-calendar-settings atlas-calendar-week">
             <summary>Параметры тренировочной недели</summary>
             <WeekPanel key={`${chosenWeek.cycle.id}:${chosenWeek.week.monday}:${chosenWeek.week.type}:${chosenWeek.week.manual}:${weekRevision}`}

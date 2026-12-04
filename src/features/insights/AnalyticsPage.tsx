@@ -1,3 +1,4 @@
+import { HorizontalBrowse } from '../../components/HorizontalBrowse'
 import { CycleComparison } from './CycleComparison'
 import { ExerciseIndex } from '../passport/ExerciseIndex'
 import { PassportLink } from '../passport/PassportLink'
@@ -8,7 +9,7 @@ import { calculateNutrition } from '../../domain/nutrition'
 import { NutritionPeriodPanel } from './NutritionPeriodPanel'
 import { workoutDate } from '../../domain/sessions'
 import { TrainingProfilePanel } from './TrainingProfilePanel'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarCheck, Dumbbell, Timer, Trophy } from 'lucide-react'
 import { PageHeading } from '../../components/ui'
@@ -36,8 +37,16 @@ export function AnalyticsPage() {
   useEffect(() => { if (hash === "#training-profile" || hash === "#cycle-comparison") document.getElementById(hash.slice(1))?.scrollIntoView() }, [hash])
   const { data, error } = useScheduleData()
   const { data: measurements } = useMeasurements()
-  const [period, setPeriod] = useState<keyof typeof periods>('cycle')
-  const [cycleId, setCycle] = useState('')
+  const [search, setSearch] = useSearchParams()
+  const requestedPeriod = search.get('period') ?? 'cycle'
+  const period = Object.hasOwn(periods, requestedPeriod) ? requestedPeriod as keyof typeof periods : 'cycle'
+  const cycleId = search.get('cycle') ?? ''
+  const updateFilter = (key: 'period' | 'cycle', value: string) => setSearch(current => {
+    const next = new URLSearchParams(current)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    return next
+  }, { replace: true, preventScrollReset: true })
   const [muscleMode, setMuscleMode] = useState<'direct' | 'indirect'>('direct')
   const today = todayDate()
   const cycles = data?.cycles ?? []
@@ -78,13 +87,14 @@ export function AnalyticsPage() {
     { label: 'Личных рекордов', value: stats.records.length, hint: 'По сопоставимым результатам', icon: Trophy },
   ]
   return <>
-    <PageHeading title="Аналитика" description={cycle ? '' : 'Тренировки и прогресс'} action={layout.action} />
+    <PageHeading title="Аналитика" action={layout.action} />
     {error && <p className="storage-error" role="alert">{error}</p>}
     <div className="insight-filters atlas-fields">
-      <Field label="Период аналитики"><Choices options={periods} value={period} onChange={(event) => setPeriod(event.target.value as keyof typeof periods)} /></Field>
+      <Field label="Период аналитики"><Choices options={periods} value={period} onChange={(event) => updateFilter('period', event.target.value)} /></Field>
       <Field label="Тренировочный цикл"><Choices options={{ '': 'Автоматически', ...Object.fromEntries(cycles.map(({ id, name }) => [id, name])) }}
-        value={cycleId} onChange={(event) => setCycle(event.target.value)} /></Field>
+        value={cycleId} onChange={(event) => updateFilter('cycle', event.target.value)} /></Field>
     </div>
+    <div className="panel-stack">
     <CycleComparison data={data} measurements={measurements} nutrition={nutrition} />
     <PersonalizedCards layout={layout} stackBeforeWideCard={!layout.positions.length} cards={[
       { id: 'profile', title: 'Тренировочный профиль', optional: true, content: <TrainingProfilePanel data={data} /> },
@@ -123,11 +133,19 @@ export function AnalyticsPage() {
           {weights.length > 0 && <p>Последний вес <strong>{fmt.format(weights.at(-1)!.value)} кг</strong>
             {trend.rate !== undefined && ' · ' + signedNumber.format(trend.rate) + ' кг/нед.'}</p>}
           {stats.records.length > 0 && <details className="workout-disclosure"><summary>Последние личные рекорды</summary>
-            {stats.records.slice(-8).reverse().map(({ result, kind, value }, index) =>
-              <p key={index}>{formatDay(result.date)} · <PassportLink id={result.exercise.exerciseId}>{result.exercise.name}</PassportLink> · {recordLabels[kind]} {fmt.format(value)}</p>)}</details>}
+            <HorizontalBrowse label="Недавние рекорды" className="record-browse">
+              {stats.records.slice(-8).reverse().map(({ result, kind, value }) =>
+                <article key={JSON.stringify([result.session.id, result.exercise.id, kind])}>
+                  <p className="data-description">{formatDay(result.date)} · {recordLabels[kind]}</p>
+                  <strong>{fmt.format(value)}</strong>
+                  <PassportLink id={result.exercise.exerciseId}>{result.exercise.name}</PassportLink>
+                </article>)}
+            </HorizontalBrowse>
+          </details>}
         </div>}
       </section> },
       { id: 'strength', sizes: ['M', 'L'], defaultSize: 'L', title: 'Выполненные упражнения', content: <ExerciseIndex data={data} /> },
     ]} />
+    </div>
   </>
 }

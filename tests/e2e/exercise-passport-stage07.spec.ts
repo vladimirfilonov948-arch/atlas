@@ -139,6 +139,20 @@ test('07 · сравнивает разную длительность, разг
   expect(gap).toBe(8)
   await page.setViewportSize({ width: 390, height: 1280 })
   await panel.screenshot({ path: info.outputPath('cycle-comparison-mobile.png') })
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const expanded of [true, false]) {
+      await panel.evaluate((element: HTMLDetailsElement, open) => { element.open = open }, expanded)
+      const { gap, height, summary } = await panel.evaluate(element => {
+        const bounds = element.getBoundingClientRect()
+        return { gap: element.nextElementSibling!.getBoundingClientRect().top - bounds.bottom,
+          height: bounds.height, summary: element.querySelector('summary')!.getBoundingClientRect().height }
+      })
+      expect(Math.abs(gap - 8)).toBeLessThanOrEqual(1)
+      expect(summary).toBeGreaterThanOrEqual(44)
+      if (!expanded) expect(height - summary).toBeLessThanOrEqual(10)
+    }
+  }
 })
 
 test('07 · библиотека, программа, дашборд и ассистент открывают один адрес паспорта', async ({ page }) => {
@@ -163,7 +177,8 @@ test('07 · библиотека, программа, дашборд и асси
   await page.goto('/dashboard')
   const widget = page.locator('details.dashboard-panel').filter({ has: page.getByText('Силовой прогресс', { exact: true }) })
   await widget.locator(':scope > summary').click()
-  await expect(widget.getByRole('link', { name: 'Открыть аналитику' })).toHaveAttribute('href', '/analytics')
+  await expect(page.getByRole('link', { name: 'Аналитика и прогнозы' })).toHaveAttribute('href', '/analytics')
+  await expect(widget.getByRole('link', { name: 'Открыть аналитику' })).toHaveCount(0)
   await widget.getByRole('link', { name: 'Паспорт · ' + passportExercise.name }).click()
   await expect(page).toHaveURL(/\/workouts\/exercises\/press$/)
 

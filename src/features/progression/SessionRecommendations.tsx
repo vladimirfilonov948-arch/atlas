@@ -16,6 +16,7 @@ import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
 import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
 import { GoalSetTable } from './GoalSetTable'
+import { GoalExplanation } from '../sessions/GoalExplanation'
 import { WarmupGoalDetails, warmupCountLabel } from '../sessions/WarmupDetails'
 
 function SetTrend({ previous, current, target }: { previous?: number | undefined; current: number; target?: number | undefined }) {
@@ -218,6 +219,9 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
             ? 'Подтверждённая нагрузка сохранена.'
             : available ? 'Фактический результат изменён.' : 'Позиция уже изменена или удалена. Для нового расчёта нужна следующая тренировка.'}
         </p>}
+        {recommendation.warnings.length > 0 && <ul className="guide-forecast-warnings">
+          {recommendation.warnings.map(warning => <li key={warning}>{warning}</li>)}
+        </ul>}
         {id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
           {suggested && <button className="data-button data-button-accent" type="button" disabled={busy}
             onClick={() => propose([{ id, action: 'accept' }])}>Принять</button>}
@@ -232,13 +236,10 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         </div>}
         {!compact && manualEditor}
         {compact && comparison}
-        {showMethod && <details className="progression-method"><summary>Как рассчитано</summary>
-          <p className="data-description">{recommendation.reason}</p>
-          {recommendation.confidence && <p className="data-description">Оценка · {recommendation.confidence}</p>}
-          <p className="data-description">Подтверждённых рабочих подходов {facts.length}{facts.length > 0 && ` · ${facts.join(' / ')}`}</p>
-          {previous && <p className="data-description">Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
-          {recommendation.warnings.map((warning) => <p key={warning} className="data-description">{warning}</p>)}
-        </details>}
+        {showMethod && <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={facts.length} goal={loadLabel(goal, exercise.base)}>
+          {facts.length > 0 && <p>Подтверждённые результаты · {facts.join(' / ')}</p>}
+          {previous && <p>Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
+        </GoalExplanation>}
       </article>
       return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>
         <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :

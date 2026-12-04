@@ -1,0 +1,1565 @@
+[
+  {
+    "id": "D02-warmup",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 299.78125,
+      "width": 288,
+      "height": 706.59375,
+      "right": 304,
+      "bottom": 1006.375
+    },
+    "controls": 15,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Жим ногами",
+      "Детали подхода · RIR, техника, боль",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D02-warmup",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 251.78125,
+      "width": 358,
+      "height": 626.59375,
+      "right": 374,
+      "bottom": 878.375
+    },
+    "controls": 15,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Жим ногами",
+      "Детали подхода · RIR, техника, боль",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D02-warmup",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 258,
+      "y": 224.59375,
+      "width": 675.875,
+      "height": 633.59375,
+      "right": 933.875,
+      "bottom": 858.1875
+    },
+    "controls": 15,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Жим ногами",
+      "Детали подхода · RIR, техника, боль",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-fast-warmup",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 299.78125,
+      "width": 288,
+      "height": 851.5,
+      "right": 304,
+      "bottom": 1151.28125
+    },
+    "controls": 20,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [
+      {
+        "x": 29,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 90,
+        "bottom": 631.28125
+      },
+      {
+        "x": 96,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 157,
+        "bottom": 631.28125
+      },
+      {
+        "x": 163,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 224,
+        "bottom": 631.28125
+      },
+      {
+        "x": 230,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 291,
+        "bottom": 631.28125
+      },
+      {
+        "x": 29,
+        "y": 637.28125,
+        "width": 61,
+        "height": 54,
+        "right": 90,
+        "bottom": 691.28125
+      },
+      {
+        "x": 96,
+        "y": 637.28125,
+        "width": 61,
+        "height": 54,
+        "right": 157,
+        "bottom": 691.28125
+      },
+      {
+        "x": 163,
+        "y": 637.28125,
+        "width": 61,
+        "height": 54,
+        "right": 224,
+        "bottom": 691.28125
+      },
+      {
+        "x": 29,
+        "y": 697.28125,
+        "width": 262,
+        "height": 54,
+        "right": 291,
+        "bottom": 751.28125
+      }
+    ],
+    "back": [],
+    "measure": [
+      {
+        "x": 113.3125,
+        "y": 381.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 206.6875,
+        "bottom": 400.171875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-fast-warmup",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 251.78125,
+      "width": 358,
+      "height": 771.5,
+      "right": 374,
+      "bottom": 1023.28125
+    },
+    "controls": 20,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [
+      {
+        "x": 29,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 107.5,
+        "bottom": 531.28125
+      },
+      {
+        "x": 113.5,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 192,
+        "bottom": 531.28125
+      },
+      {
+        "x": 198,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 276.5,
+        "bottom": 531.28125
+      },
+      {
+        "x": 282.5,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 361,
+        "bottom": 531.28125
+      },
+      {
+        "x": 29,
+        "y": 537.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 107.5,
+        "bottom": 591.28125
+      },
+      {
+        "x": 113.5,
+        "y": 537.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 192,
+        "bottom": 591.28125
+      },
+      {
+        "x": 198,
+        "y": 537.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 276.5,
+        "bottom": 591.28125
+      },
+      {
+        "x": 29,
+        "y": 597.28125,
+        "width": 332,
+        "height": 54,
+        "right": 361,
+        "bottom": 651.28125
+      }
+    ],
+    "back": [],
+    "measure": [
+      {
+        "x": 148.3125,
+        "y": 333.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 241.6875,
+        "bottom": 352.171875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-fast-warmup",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 258,
+      "y": 224.59375,
+      "width": 675.875,
+      "height": 767.5,
+      "right": 933.875,
+      "bottom": 992.09375
+    },
+    "controls": 20,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [
+      {
+        "x": 271,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 428.96875,
+        "bottom": 504.09375
+      },
+      {
+        "x": 434.96875,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 592.9375,
+        "bottom": 504.09375
+      },
+      {
+        "x": 598.9375,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 756.90625,
+        "bottom": 504.09375
+      },
+      {
+        "x": 762.90625,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 920.875,
+        "bottom": 504.09375
+      },
+      {
+        "x": 271,
+        "y": 510.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 428.96875,
+        "bottom": 564.09375
+      },
+      {
+        "x": 434.96875,
+        "y": 510.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 592.9375,
+        "bottom": 564.09375
+      },
+      {
+        "x": 598.9375,
+        "y": 510.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 756.90625,
+        "bottom": 564.09375
+      },
+      {
+        "x": 271,
+        "y": 570.09375,
+        "width": 649.875,
+        "height": 54,
+        "right": 920.875,
+        "bottom": 624.09375
+      }
+    ],
+    "back": [],
+    "measure": [
+      {
+        "x": 549.25,
+        "y": 305.984375,
+        "width": 93.375,
+        "height": 19,
+        "right": 642.625,
+        "bottom": 324.984375
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D01-running",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 299.78125,
+      "width": 288,
+      "height": 835.0625,
+      "right": 304,
+      "bottom": 1134.84375
+    },
+    "controls": 15,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 94.21875,
+        "y": 381.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 187.59375,
+        "bottom": 400.171875
+      },
+      {
+        "x": 29,
+        "y": 409.28125,
+        "width": 262,
+        "height": 65.78125,
+        "right": 291,
+        "bottom": 475.0625
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D01-running",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 251.78125,
+      "width": 358,
+      "height": 749.28125,
+      "right": 374,
+      "bottom": 1001.0625
+    },
+    "controls": 15,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 129.21875,
+        "y": 333.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 222.59375,
+        "bottom": 352.171875
+      },
+      {
+        "x": 29,
+        "y": 361.28125,
+        "width": 332,
+        "height": 65.78125,
+        "right": 361,
+        "bottom": 427.0625
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D01-running",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 258,
+      "y": 224.59375,
+      "width": 675.875,
+      "height": 764.1875,
+      "right": 933.875,
+      "bottom": 988.78125
+    },
+    "controls": 15,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 530.15625,
+        "y": 305.984375,
+        "width": 93.375,
+        "height": 19,
+        "right": 623.53125,
+        "bottom": 324.984375
+      },
+      {
+        "x": 271,
+        "y": 334.09375,
+        "width": 649.875,
+        "height": 84.6875,
+        "right": 920.875,
+        "bottom": 418.78125
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-fast-work",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 299.78125,
+      "width": 288,
+      "height": 963.5,
+      "right": 304,
+      "bottom": 1263.28125
+    },
+    "controls": 22,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [
+      {
+        "x": 29,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 90,
+        "bottom": 631.28125
+      },
+      {
+        "x": 96,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 157,
+        "bottom": 631.28125
+      },
+      {
+        "x": 163,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 224,
+        "bottom": 631.28125
+      },
+      {
+        "x": 230,
+        "y": 577.28125,
+        "width": 61,
+        "height": 54,
+        "right": 291,
+        "bottom": 631.28125
+      },
+      {
+        "x": 29,
+        "y": 637.28125,
+        "width": 61,
+        "height": 54,
+        "right": 90,
+        "bottom": 691.28125
+      },
+      {
+        "x": 96,
+        "y": 637.28125,
+        "width": 61,
+        "height": 54,
+        "right": 157,
+        "bottom": 691.28125
+      },
+      {
+        "x": 163,
+        "y": 637.28125,
+        "width": 61,
+        "height": 54,
+        "right": 224,
+        "bottom": 691.28125
+      },
+      {
+        "x": 29,
+        "y": 697.28125,
+        "width": 262,
+        "height": 54,
+        "right": 291,
+        "bottom": 751.28125
+      }
+    ],
+    "back": [],
+    "measure": [
+      {
+        "x": 94.21875,
+        "y": 381.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 187.59375,
+        "bottom": 400.171875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-fast-work",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 251.78125,
+      "width": 358,
+      "height": 883.5,
+      "right": 374,
+      "bottom": 1135.28125
+    },
+    "controls": 22,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [
+      {
+        "x": 29,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 107.5,
+        "bottom": 531.28125
+      },
+      {
+        "x": 113.5,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 192,
+        "bottom": 531.28125
+      },
+      {
+        "x": 198,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 276.5,
+        "bottom": 531.28125
+      },
+      {
+        "x": 282.5,
+        "y": 477.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 361,
+        "bottom": 531.28125
+      },
+      {
+        "x": 29,
+        "y": 537.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 107.5,
+        "bottom": 591.28125
+      },
+      {
+        "x": 113.5,
+        "y": 537.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 192,
+        "bottom": 591.28125
+      },
+      {
+        "x": 198,
+        "y": 537.28125,
+        "width": 78.5,
+        "height": 54,
+        "right": 276.5,
+        "bottom": 591.28125
+      },
+      {
+        "x": 29,
+        "y": 597.28125,
+        "width": 332,
+        "height": 54,
+        "right": 361,
+        "bottom": 651.28125
+      }
+    ],
+    "back": [],
+    "measure": [
+      {
+        "x": 129.21875,
+        "y": 333.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 222.59375,
+        "bottom": 352.171875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-fast-work",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 258,
+      "y": 224.59375,
+      "width": 675.875,
+      "height": 879.5,
+      "right": 933.875,
+      "bottom": 1104.09375
+    },
+    "controls": 22,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [
+      {
+        "x": 271,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 428.96875,
+        "bottom": 504.09375
+      },
+      {
+        "x": 434.96875,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 592.9375,
+        "bottom": 504.09375
+      },
+      {
+        "x": 598.9375,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 756.90625,
+        "bottom": 504.09375
+      },
+      {
+        "x": 762.90625,
+        "y": 450.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 920.875,
+        "bottom": 504.09375
+      },
+      {
+        "x": 271,
+        "y": 510.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 428.96875,
+        "bottom": 564.09375
+      },
+      {
+        "x": 434.96875,
+        "y": 510.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 592.9375,
+        "bottom": 564.09375
+      },
+      {
+        "x": 598.9375,
+        "y": 510.09375,
+        "width": 157.96875,
+        "height": 54,
+        "right": 756.90625,
+        "bottom": 564.09375
+      },
+      {
+        "x": 271,
+        "y": 570.09375,
+        "width": 649.875,
+        "height": 54,
+        "right": 920.875,
+        "bottom": 624.09375
+      }
+    ],
+    "back": [],
+    "measure": [
+      {
+        "x": 530.15625,
+        "y": 305.984375,
+        "width": 93.375,
+        "height": 19,
+        "right": 623.53125,
+        "bottom": 324.984375
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-manual",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 299.78125,
+      "width": 288,
+      "height": 959.5,
+      "right": 304,
+      "bottom": 1259.28125
+    },
+    "controls": 16,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 94.21875,
+        "y": 381.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 187.59375,
+        "bottom": 400.171875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-manual",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 251.78125,
+      "width": 358,
+      "height": 879.5,
+      "right": 374,
+      "bottom": 1131.28125
+    },
+    "controls": 16,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 129.21875,
+        "y": 333.171875,
+        "width": 93.375,
+        "height": 19,
+        "right": 222.59375,
+        "bottom": 352.171875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D03-manual",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 258,
+      "y": 224.59375,
+      "width": 675.875,
+      "height": 875.5,
+      "right": 933.875,
+      "bottom": 1100.09375
+    },
+    "controls": 16,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 530.15625,
+        "y": 305.984375,
+        "width": 93.375,
+        "height": 19,
+        "right": 623.53125,
+        "bottom": 324.984375
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Сколько повторений?",
+      "Детали подхода · RIR, техника, боль",
+      "Записанные подходы",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D01-rest",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 299.78125,
+      "width": 288,
+      "height": 1012.765625,
+      "right": 304,
+      "bottom": 1312.546875
+    },
+    "controls": 18,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 29,
+        "y": 452.890625,
+        "width": 262,
+        "height": 65.78125,
+        "right": 291,
+        "bottom": 518.671875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Точная настройка отдыха",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D01-rest",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 251.78125,
+      "width": 358,
+      "height": 876.8125,
+      "right": 374,
+      "bottom": 1128.59375
+    },
+    "controls": 18,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 29,
+        "y": 404.890625,
+        "width": 332,
+        "height": 65.78125,
+        "right": 361,
+        "bottom": 470.671875
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Точная настройка отдыха",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D01-rest",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 258,
+      "y": 224.59375,
+      "width": 675.875,
+      "height": 904.296875,
+      "right": 933.875,
+      "bottom": 1128.890625
+    },
+    "controls": 18,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [
+      {
+        "x": 271,
+        "y": 377.703125,
+        "width": 649.875,
+        "height": 84.6875,
+        "right": 920.875,
+        "bottom": 462.390625
+      }
+    ],
+    "snippets": [
+      "Жим ногами",
+      "Точная настройка отдыха",
+      "Настроить занятие"
+    ]
+  },
+  {
+    "id": "D04-1of3",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 769.078125,
+      "width": 262,
+      "height": 251.46875,
+      "right": 291,
+      "bottom": 1020.546875
+    },
+    "controls": 2,
+    "minButtonHeight": 151.46875,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D04-1of3",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 669.078125,
+      "width": 332,
+      "height": 191.515625,
+      "right": 361,
+      "bottom": 860.59375
+    },
+    "controls": 2,
+    "minButtonHeight": 115.515625,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D04-1of3",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 421.796875,
+      "width": 649.875,
+      "height": 204.09375,
+      "right": 920.875,
+      "bottom": 625.890625
+    },
+    "controls": 2,
+    "minButtonHeight": 125.09375,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D06-rest-precise",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 343.671875,
+      "width": 262,
+      "height": 685.875,
+      "right": 291,
+      "bottom": 1029.546875
+    },
+    "controls": 10,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Точная настройка отдыха"
+    ]
+  },
+  {
+    "id": "D06-rest-precise",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 291.671875,
+      "width": 332,
+      "height": 573.921875,
+      "right": 361,
+      "bottom": 865.59375
+    },
+    "controls": 10,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Точная настройка отдыха"
+    ]
+  },
+  {
+    "id": "D06-rest-precise",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 165.390625,
+      "width": 649.875,
+      "height": 512.5,
+      "right": 920.875,
+      "bottom": 677.890625
+    },
+    "controls": 10,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Точная настройка отдыха"
+    ]
+  },
+  {
+    "id": "D06-edit-record",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 230.8125,
+      "width": 262,
+      "height": 450.953125,
+      "right": 291,
+      "bottom": 681.765625
+    },
+    "controls": 4,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Рабочий подход 1"
+    ]
+  },
+  {
+    "id": "D06-edit-record",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 230.859375,
+      "width": 332,
+      "height": 439.171875,
+      "right": 361,
+      "bottom": 670.03125
+    },
+    "controls": 4,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Рабочий подход 1"
+    ]
+  },
+  {
+    "id": "D06-edit-record",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 383.15625,
+      "width": 649.875,
+      "height": 295.171875,
+      "right": 920.875,
+      "bottom": 678.328125
+    },
+    "controls": 4,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Рабочий подход 1"
+    ]
+  },
+  {
+    "id": "D04-2of3",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 394.078125,
+      "width": 262,
+      "height": 251.46875,
+      "right": 291,
+      "bottom": 645.546875
+    },
+    "controls": 2,
+    "minButtonHeight": 151.46875,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D04-2of3",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 342.078125,
+      "width": 332,
+      "height": 191.515625,
+      "right": 361,
+      "bottom": 533.59375
+    },
+    "controls": 2,
+    "minButtonHeight": 115.515625,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D04-2of3",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 421.796875,
+      "width": 649.875,
+      "height": 204.09375,
+      "right": 920.875,
+      "bottom": 625.890625
+    },
+    "controls": 2,
+    "minButtonHeight": 125.09375,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": []
+  },
+  {
+    "id": "D02-forecast",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 258.28125,
+      "width": 262,
+      "height": 513.15625,
+      "right": 291,
+      "bottom": 771.4375
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Цель разминки2 подхода"
+    ]
+  },
+  {
+    "id": "D02-forecast",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 210.28125,
+      "width": 332,
+      "height": 449.78125,
+      "right": 361,
+      "bottom": 660.0625
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Цель разминки2 подхода"
+    ]
+  },
+  {
+    "id": "D02-forecast",
+    "viewport": 1440,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 198.09375,
+      "width": 649.875,
+      "height": 442.9375,
+      "right": 920.875,
+      "bottom": 641.03125
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Цель разминки2 подхода"
+    ]
+  },
+  {
+    "id": "D02-forecast-open",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 353.28125,
+      "width": 262,
+      "height": 417.15625,
+      "right": 291,
+      "bottom": 770.4375
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Цель разминки2 подхода"
+    ]
+  },
+  {
+    "id": "D02-forecast-open",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 305.28125,
+      "width": 332,
+      "height": 361.78125,
+      "right": 361,
+      "bottom": 667.0625
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Цель разминки2 подхода"
+    ]
+  },
+  {
+    "id": "D02-forecast-open",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 265.09375,
+      "width": 649.875,
+      "height": 354.9375,
+      "right": 920.875,
+      "bottom": 620.03125
+    },
+    "controls": 3,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Цель разминки2 подхода"
+    ]
+  },
+  {
+    "id": "D07-facts",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": -104.71875,
+      "width": 262,
+      "height": 1081.0625,
+      "right": 291,
+      "bottom": 976.34375
+    },
+    "controls": 8,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Сравнение по подходам"
+    ]
+  },
+  {
+    "id": "D07-facts",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": -104.71875,
+      "width": 332,
+      "height": 965.84375,
+      "right": 361,
+      "bottom": 861.125
+    },
+    "controls": 8,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Сравнение по подходам"
+    ]
+  },
+  {
+    "id": "D07-facts",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": -59.90625,
+      "width": 649.875,
+      "height": 939.578125,
+      "right": 920.875,
+      "bottom": 879.671875
+    },
+    "controls": 8,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Сравнение по подходам"
+    ]
+  },
+  {
+    "id": "D04-finished",
+    "viewport": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 840.40625,
+      "width": 262,
+      "height": 803.46875,
+      "right": 291,
+      "bottom": 1643.875
+    },
+    "controls": 6,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Жим ногами50 кг · 11/12/12 повт. · к подтверждению",
+      "Разминка2 подхода",
+      "Как рассчитано"
+    ]
+  },
+  {
+    "id": "D04-finished",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 29,
+      "y": 706.828125,
+      "width": 332,
+      "height": 767.1875,
+      "right": 361,
+      "bottom": 1474.015625
+    },
+    "controls": 6,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Жим ногами50 кг · 11/12/12 повт. · к подтверждению",
+      "Разминка2 подхода",
+      "Как рассчитано"
+    ]
+  },
+  {
+    "id": "D04-finished",
+    "viewport": 1440,
+    "theme": "light",
+    "overflow": 0,
+    "scope": {
+      "x": 271,
+      "y": 133.984375,
+      "width": 545,
+      "height": 639.203125,
+      "right": 816,
+      "bottom": 773.1875
+    },
+    "controls": 6,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Жим ногами50 кг · 11/12/12 повт. · к подтверждению",
+      "Разминка2 подхода",
+      "Как рассчитано"
+    ]
+  }
+]

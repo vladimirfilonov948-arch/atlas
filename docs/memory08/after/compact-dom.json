@@ -1,0 +1,146 @@
+[
+  {
+    "width": 320,
+    "theme": "dark",
+    "analytics": {
+      "width": 320,
+      "comparison": 54,
+      "summary": 44,
+      "profile": 269.21875,
+      "comparisonGap": 8,
+      "emptyGap": 4,
+      "periodHeights": [
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    "workouts": {
+      "width": 320,
+      "cardHeight": 330.578125,
+      "actions": 44,
+      "footerGap": 8
+    }
+  },
+  {
+    "width": 320,
+    "theme": "light",
+    "analytics": {
+      "width": 320,
+      "comparison": 54,
+      "summary": 44,
+      "profile": 269.21875,
+      "comparisonGap": 8,
+      "emptyGap": 4,
+      "periodHeights": [
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    "workouts": {
+      "width": 320,
+      "cardHeight": 330.578125,
+      "actions": 44,
+      "footerGap": 8
+    }
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "analytics": {
+      "width": 390,
+      "comparison": 54,
+      "summary": 44,
+      "profile": 228.71875,
+      "comparisonGap": 8,
+      "emptyGap": 4,
+      "periodHeights": [
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    "workouts": {
+      "width": 390,
+      "cardHeight": 306.578125,
+      "actions": 44,
+      "footerGap": 8
+    }
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "analytics": {
+      "width": 390,
+      "comparison": 54,
+      "summary": 44,
+      "profile": 228.71875,
+      "comparisonGap": 8,
+      "emptyGap": 4,
+      "periodHeights": [
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    "workouts": {
+      "width": 390,
+      "cardHeight": 306.578125,
+      "actions": 44,
+      "footerGap": 8
+    }
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "analytics": {
+      "width": 1440,
+      "comparison": 54,
+      "summary": 44,
+      "profile": 155.609375,
+      "comparisonGap": 8,
+      "emptyGap": 4,
+      "periodHeights": [
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    "workouts": {
+      "width": 1440,
+      "cardHeight": 306.578125,
+      "actions": 44,
+      "footerGap": 8
+    }
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "analytics": {
+      "width": 1440,
+      "comparison": 54,
+      "summary": 44,
+      "profile": 155.609375,
+      "comparisonGap": 8,
+      "emptyGap": 4,
+      "periodHeights": [
+        44,
+        44,
+        44,
+        44
+      ]
+    },
+    "workouts": {
+      "width": 1440,
+      "cardHeight": 306.578125,
+      "actions": 44,
+      "footerGap": 8
+    }
+  }
+]

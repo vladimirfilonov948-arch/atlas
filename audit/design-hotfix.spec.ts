@@ -165,6 +165,8 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(reading).toContainText('К прошлому сопоставимому занятию')
     await reading.scrollIntoViewIfNeeded()
     await page.screenshot({ path: `${output}/d151-strength-${width}-${theme}.png`, animations: 'disabled' })
-    await expect(strength.getByRole('link', { name: 'Открыть аналитику' })).toHaveAttribute('href', '/analytics')
+    await expect(reading.getByRole('link', { name: /^Паспорт · / })).toHaveAttribute('href', /^\/workouts\/exercises\//)
+    await expect(page.getByRole('link', { name: 'Аналитика и прогнозы' })).toHaveAttribute('href', '/analytics')
+    await expect(strength.getByRole('link', { name: 'Открыть аналитику' })).toHaveCount(0)
   })
 }

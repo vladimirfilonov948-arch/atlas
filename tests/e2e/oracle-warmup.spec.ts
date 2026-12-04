@@ -64,13 +64,9 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     const finishSet = async (reps: number) => {
       await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
       await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
-      if (reps === 10) {
-        await guide.getByRole('button', { name: 'Другое', exact: true }).click()
-        await guide.getByLabel('Фактические повторения', { exact: true }).fill('10')
-        await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
-      } else {
-        await guide.getByRole('button', { name: reps + ' повторений', exact: true }).click()
-      }
+      await guide.getByRole('button', { name: 'Другое', exact: true }).click()
+      await guide.getByLabel('Фактические повторения', { exact: true }).fill(String(reps))
+      await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
     }
     const saveWeight = async (weight: string) => {
       await guide.getByRole('button', { name: 'Изменить фактический вес', exact: true }).click()

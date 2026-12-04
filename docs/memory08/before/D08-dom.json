@@ -1,0 +1,51 @@
+[
+  {
+    "id": "D08-cycle-calendar",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 98.359375,
+      "width": 358,
+      "height": 957,
+      "right": 374,
+      "bottom": 1055.359375
+    },
+    "controls": 6,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Менструальный цикл",
+      "Длительность и предпочтения по нагрузке",
+      "Тренировки и самочувствие"
+    ]
+  },
+  {
+    "id": "D08-cycle-settings",
+    "viewport": 390,
+    "theme": "dark",
+    "overflow": 0,
+    "scope": {
+      "x": 16,
+      "y": 423.28125,
+      "width": 358,
+      "height": 902,
+      "right": 374,
+      "bottom": 1325.28125
+    },
+    "controls": 5,
+    "minButtonHeight": 44,
+    "smallControls": [],
+    "fast": [],
+    "back": [],
+    "measure": [],
+    "snippets": [
+      "Менструальный цикл",
+      "Длительность и предпочтения по нагрузке"
+    ]
+  }
+]

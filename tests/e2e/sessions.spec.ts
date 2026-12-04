@@ -22,7 +22,7 @@ async function seed(page: Page, cycle = false) {
     ...(cycle ? { cycles: [{ ...plan, id: 'cycle', overrides: {} }] } : {}),
   }))))
   await page.goto('/workouts')
-  await page.getByText('Режим запуска', { exact: true }).click()
+  await page.getByText('Другая дата или режим', { exact: true }).click()
   await page.getByRole('button', { name: 'Начать в расширенном режиме' }).click()
   await expect(page.getByRole('heading', { name: 'Верх А', exact: true })).toBeVisible()
 }
@@ -223,7 +223,7 @@ test('отмена тренировки требует подтверждени�
   await page.reload()
   await expect(page.getByRole('link', { name: 'Продолжить тренировку' })).toHaveCount(0)
   await page.goto('/workouts')
-  await page.getByText('Режим запуска', { exact: true }).click()
+  await page.getByText('Другая дата или режим', { exact: true }).click()
   await page.getByRole('button', { name: 'Начать в расширенном режиме' }).click()
   await expect(page.getByRole('heading', { name: 'Активная тренировка' })).toBeVisible()
 })

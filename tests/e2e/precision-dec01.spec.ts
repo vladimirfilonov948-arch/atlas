@@ -100,14 +100,18 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
       }
       await guide.getByRole('button', { name: 'Начать подход' }).click()
       await expect(guide.getByRole('button', { name: 'Закончить подход' })).toBeVisible()
-      if (!baseline) await expect(guide.locator('.guide-set-target')).toContainText('Цель')
-      await snap('A-running', ['.guide-content', '.guide-exercise-heading p', '.guide-hero strong', '.set-strip', '.guide-primary', '.guide-fields summary'])
+      if (!baseline) {
+        const target = guide.getByRole('group', { name: 'Цель по повторениям', exact: true })
+        await expect(target.getByText('Повторения', { exact: true })).toBeVisible()
+        await expect(target.locator('b')).toHaveText(/^\d+ повт\.$/)
+      }
+      await snap('A-running', ['.guide-content', '.guide-exercise-heading p', '.guide-approach > *', '.guide-hero strong', '.set-strip', '.guide-primary', '.guide-fields summary'])
 
       await prepare(page, width, theme)
       await page.goto('/workouts')
       const card = page.getByRole('article', { name: program.name, exact: true })
       await expect(card).toBeVisible()
-      const launch = card.getByText('Режим запуска', { exact: true })
+      const launch = card.getByText('Другая дата или режим', { exact: true })
       if (await launch.count()) {
         await launch.click()
         if (!baseline) {
