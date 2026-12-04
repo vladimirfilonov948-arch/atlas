@@ -12,7 +12,7 @@
 
 Регрессии используют три цикла, 22 упражнения и 18 записей жима. [Доменная проверка](tests/passport.test.ts) · [Сценарии Chromium](tests/e2e/exercise-passport-stage07.spec.ts). ATLAS Code Quality применён к границам модулей, CLI deslop-please отсутствует. Unslop UI применён к новым панелям и графику.
 
-В Chromium пройдены семь сценариев паспорта и редактора сессии. Скрины с синтетическими данными показывают [паспорт](docs/passport07/passport-mobile.png), [график с выбранной точкой](docs/passport07/passport-graph.png), [сравнение циклов](docs/passport07/cycle-comparison.png) и [его мобильную компоновку в тёмной теме](docs/passport07/cycle-comparison-mobile.png). Измерено 16 CSS px над и под сеткой сравнения, 8 CSS px между карточками.
+В Chromium пройдены 24 сценария паспорта, редактора сессии, ORACLE, разминки, библиотеки и пользовательских упражнений. Vitest проверил 354 случая. Скрины с синтетическими данными показывают [паспорт](docs/passport07/passport-mobile.png), [график с выбранной точкой](docs/passport07/passport-graph.png), [сравнение циклов](docs/passport07/cycle-comparison.png) и [его мобильную компоновку в тёмной теме](docs/passport07/cycle-comparison-mobile.png). Измерено 16 CSS px над и под сеткой сравнения, 8 CSS px между карточками.
 
 # Этап 06 · Завершение ORACLE 2.0
 

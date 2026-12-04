@@ -140,6 +140,10 @@ export function ExercisePassportPage() {
   const delta = current && comparison ? passportComparison(current, comparison) : undefined
   const back = passportPath(location.state?.passportFrom)
   const plans = current?.fact && forecastProgression(current.session, current.exercise).analysis.comparisons
+  const originalPlan = plans && plans.fullOriginalPlan
+  const actualPlan = plans && plans.fullCurrentPlan
+  const samePlan = originalPlan && actualPlan && originalPlan.reference === actualPlan.reference &&
+    originalPlan.referenceSets === actualPlan.referenceSets
   const comparisonUnit = current?.exercise.base.kind === 'timed' ? 'с' : 'повт.'
   const workAmount = current?.fact?.sets.length
   const lastResult = current?.fact
@@ -163,8 +167,10 @@ export function ExercisePassportPage() {
             {lastResult?.seconds !== undefined && ' · ' + fmt.format(lastResult.seconds) + ' с (лучший)'}
             {lastResult && current.exercise.base.kind !== 'timed' && ' · ' + fmt.format(lastResult.reps) + ' повт.'}</strong>
           {(plans || delta) && <div className="passport-plan-line">
-            {plans?.fullOriginalPlan && <span>Факт к исходному плану {plans.fullOriginalPlan.actual}/{plans.fullOriginalPlan.reference} {comparisonUnit}</span>}
-            {plans?.fullCurrentPlan && <span>Факт к актуальному плану {plans.fullCurrentPlan.actual}/{plans.fullCurrentPlan.reference} {comparisonUnit}</span>}
+            {originalPlan && <span>{samePlan ? 'Факт к обоим планам' : 'Факт к исходному плану'} {originalPlan.actual}/{originalPlan.reference} {comparisonUnit}
+              {originalPlan.actualSets !== originalPlan.referenceSets && ` · ${originalPlan.actualSets}/${originalPlan.referenceSets} подх.`}</span>}
+            {actualPlan && !samePlan && <span>Факт к актуальному плану {actualPlan.actual}/{actualPlan.reference} {comparisonUnit}
+              {actualPlan.actualSets !== actualPlan.referenceSets && ` · ${actualPlan.actualSets}/${actualPlan.referenceSets} подх.`}</span>}
             {delta && comparison && <span>К {dateLabel(comparison.date)} {signedNumber.format(delta.delta)} {comparisonUnit}
               {delta.percent === undefined ? '' : ' · ' + signedNumber.format(delta.percent) + '%'}</span>}
           </div>}

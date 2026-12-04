@@ -31,6 +31,7 @@ test('07 · поиск по прежнему имени, полный паспо
   await expect(page).toHaveURL(/\/workouts\/exercises\/press$/)
   const passport = page.getByRole('region', { name: 'Паспорт упражнения' })
   await expect(passport.getByText('18', { exact: true })).toBeVisible()
+  await expect(passport.getByText('Факт к обоим планам 36/24 повт.')).toBeVisible()
   const history = page.locator('details').filter({ has: page.getByText('История подходов · 18', { exact: true }) })
   await history.locator(':scope > summary').click()
   await expect(history.locator('.passport-log > li')).toHaveCount(15)
