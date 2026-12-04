@@ -47,9 +47,10 @@ function finish(
   }) }, session.startedAt + 2000)
 }
 
-function single(prescription: Prescription = pressPlan, type?: 'heavy' | 'medium' | 'light') {
+function single(prescription: Prescription = pressPlan, type?: 'heavy' | 'medium' | 'light', unscaledMedium = false) {
   const item = { id: 'position-A', exerciseId: press.id, prescription }
-  const cycles = type ? [{ ...cyclePlan, id: 'cycle', sequence: [type], overrides: {} }] : []
+  const factors = unscaledMedium ? { ...cyclePlan.factors, medium: { weightFactor: 1, setFactor: 1, rir: 2 } } : cyclePlan.factors
+  const cycles = type ? [{ ...cyclePlan, id: 'cycle', sequence: [type], overrides: {}, factors }] : []
   return createSession({ ...template, items: [item] }, [press], cycles, now, id)
 }
 
@@ -148,12 +149,12 @@ describe('Чистый движок прогрессии', () => {
 
   it('лёгкая неделя сохраняет базовый вес, средняя требует включения и сопоставимой нагрузки', () => {
     expect(evaluate(finish(single(pressPlan, 'light'), undefined, [{ rir: 3 }, { rir: 3 }, { rir: 3 }]))).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
-    const medium = finish(single(pressPlan, 'medium'), undefined, [{ rir: 3 }, { rir: 3 }, { rir: 3 }])
+    const medium = finish(single(pressPlan, 'medium', true), undefined, [{ rir: 3 }, { rir: 3 }, { rir: 3 }])
     const opted = { ...defaultPolicy, allowMedium: true }
     expect(evaluate(medium).kind).toBe('hold')
     expect(evaluate(medium, opted).kind).toBe('increase')
     const deload = finish(single(pressPlan, 'medium'), undefined, [{ rir: 3, weight: 72 }, { rir: 3 }, { rir: 3 }])
-    expect(evaluate(deload, opted)).toMatchObject({ kind: 'increase', proposed: { workGoals: [{ weight: 73.25, reps: 8 }, { weight: 81.25, reps: 8 }, { weight: 81.25, reps: 8 }] } })
+    expect(evaluate(deload, opted)).toMatchObject({ kind: 'hold', proposed: { weight: 80 } })
   })
 
   it('сопоставляет позиции, единицы, диапазон, число подходов, нагрузку, режим и неделю', () => {

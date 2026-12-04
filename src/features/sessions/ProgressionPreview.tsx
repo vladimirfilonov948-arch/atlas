@@ -27,6 +27,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   </details> : null
 
   const unit = timed ? 'с' : 'повт.'
+  const displayedSetCount = early ? analysis.work.length : required
   const tonnage = analysis.volume
   const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
   const showBase = recommendation.kind === 'warning' || recommendation.kind === 'insufficient'
@@ -62,7 +63,7 @@ export function ProgressionPreview({ session, exercise, factActions }: {
         onClick={() => setDetail(detail === 'fact' ? undefined : 'fact')}>
         <span className="guide-forecast-label">Сделано <ChevronDown size={16} aria-hidden="true" /></span>
         <strong>{decimal.format(total)} {unit}</strong>
-        <span className="guide-forecast-subvalue">{recorded === completed ? `${completed} из ${required} подх.` : `${recorded} подх.`}</span>
+        <span className="guide-forecast-subvalue">{recorded === completed ? `${completed} из ${displayedSetCount} подх.` : `${recorded} подх.`}</span>
         {recorded !== completed && <span className="guide-forecast-status">{completed}/{required} по плану</span>}
       </button>
       <button type="button" className="guide-forecast-card guide-forecast-next" aria-expanded={detail === 'next'} aria-controls={nextId}

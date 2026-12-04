@@ -209,7 +209,10 @@ for (const scenario of scenarios) {
     else await expect(weight).toHaveCount(0)
     await record(scenario.nextGoals[0])
     await expect(goal).toHaveText(scenario.nextGoals[1] + ' ' + unit)
-    if (scenario.secondNextWeight !== undefined) await expect(weight).toContainText(scenario.secondNextWeight + ' кг')
+    if (scenario.secondNextWeight !== undefined) {
+      await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
+      await expect(weight).toContainText(scenario.secondNextWeight + ' кг')
+    }
     await goal.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath('next-workout.png') })
   })
