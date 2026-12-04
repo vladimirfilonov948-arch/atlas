@@ -54,13 +54,14 @@ async function choose(repo: AtlasRepository, request: MemoryRequest, replace = t
 }
 
 describe('MEMORY', () => {
-  it('проверяет цель по исходному факту, границу 180/181, конфликт и совместимость', async () => {
+  it('проверяет цель по исходному факту, границу 179/180/181, конфликт и совместимость', async () => {
     const db = new AtlasDatabase('memory-provenance')
     try {
       const { repo, completed } = await fixture(db, 180)
       const [entry] = await repo.getProgression(completed)
       await repo.decideProgression([{ id: entry!.record!.id, action: 'accept' }])
-      const [fresh, old] = await repo.getExerciseMemory([request(), { ...request(), date: shift(1) }])
+      const [younger, fresh, old] = await repo.getExerciseMemory([{ ...request(), date: shift(-1) }, request(), { ...request(), date: shift(1) }])
+      expect(younger!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22 }, reps: [8, 8] }])
       expect(fresh!.view.candidates).toMatchObject([{ mode: 'continue', plan: { baseWeight: 22 }, reps: [8, 8] }])
       expect(old!.view.candidates).toMatchObject([{ mode: 'adapt' }])
       expect(old!.view.history).toEqual(fresh!.view.history)

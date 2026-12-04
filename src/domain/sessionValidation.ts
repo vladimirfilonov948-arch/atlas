@@ -7,7 +7,7 @@ import { parseLoad, weekTypes } from './training'
 import { number, option, record, string } from './validation'
 import { parseExerciseDraft, parsePrescription } from './workouts'
 import type { Prescription } from './workouts'
-import { techniques } from './sessions'
+import { maxSessionSets, techniques } from './sessions'
 import type { RestTimer, SessionExercise, SessionSet, SetActual, SetDraft, SetStatus, SetTarget, WorkoutSession } from './sessions'
 
 const kinds = { warmup: 'разминочный', work: 'рабочий' }
@@ -161,15 +161,15 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
       ...(entry.role === undefined ? {} : { role: option(entry.role, trainingRoles, 'Роль упражнения') }),
       ...(entry.beforeGentle === undefined ? {} : {beforeGentle: (() => {
         const saved = record(entry.beforeGentle)
-        if (!Array.isArray(saved.removed) || saved.removed.length > 120) throw new Error('Некорректная разгрузка.')
+        if (!Array.isArray(saved.removed) || saved.removed.length > maxSessionSets) throw new Error('Некорректная разгрузка.')
         return {rest:number(saved.rest,'Отдых',0,3600,true), removed:saved.removed.map(id),
-          sets:uniqueRows(saved.sets,120,s => parseSet(s,adjusted,startedAt,null)),
+          sets:uniqueRows(saved.sets,maxSessionSets,s => parseSet(s,adjusted,startedAt,null)),
           ...(saved.weight === undefined ? {} : {weight:number(saved.weight,'Вес',0,2000)})}
       })()}),
       ...(entry.workingWeight !== undefined && 'unit' in adjusted ? { workingWeight: number(entry.workingWeight, 'Текущий вес', 0, 2000) } : {}),
       ...(entry.finishedEarly === true ? { finishedEarly: true as const } : {}),
       ...(entry.origin !== undefined ? { origin: parseOrigin(entry.origin, base) } : {}),
-      skipped: bool(entry.skipped), sets: uniqueRows(entry.sets, 120, (set) => parseSet(set, adjusted, startedAt, endedAt)),
+      skipped: bool(entry.skipped), sets: uniqueRows(entry.sets, maxSessionSets, (set) => parseSet(set, adjusted, startedAt, endedAt)),
     }
   })
   const ids = exercises.flatMap((exercise) => exercise.sets.map((set) => set.id))

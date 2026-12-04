@@ -9,6 +9,8 @@ import type { LoadFactors, TrainingCycle, WeekType } from './training'
 import { parsePrescription } from './workouts'
 import type { Exercise, Prescription, WorkoutTemplate } from './workouts'
 
+export const maxSessionSets = 120
+
 export const techniques = { good: 'Хорошая', fair: 'С отклонениями', poor: 'Плохая' } as const
 export type SetKind = 'warmup' | 'work'
 export type SetStatus = 'pending' | 'done' | 'skipped'
@@ -246,6 +248,10 @@ export function changeExercisePlan(
   const adjusted = parsePrescription({ ...plan, workSets: Math.max(1, count) })
   const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
   if (count < workDone) throw new Error('Количество рабочих подходов меньше числа уже отмеченных подходов.')
+  const warmupCount = exercise.sets.filter((set) => set.kind === 'warmup').length
+  if (warmupCount + count + (exercise.beforeGentle?.removed.length ?? 0) > maxSessionSets) {
+    throw new Error(`В упражнении может быть не больше ${maxSessionSets} подходов с учётом разминки и восстановленного плана.`)
+  }
   const pending = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'pending')
   const remaining = count - workDone
   // Retain entered results and ids. Removing a draft with entered facts must be explicit.

@@ -1,7 +1,7 @@
 import type { MemoryChoice } from '../../domain/memory'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { StepCounter } from '../../components/StepCounter'
-import { removableSet, restoreGentle, removeStageItem } from '../../domain/sessionChanges'
+import { canAddSessionSet, canRestoreGentle, removableSet, restoreGentle, removeStageItem } from '../../domain/sessionChanges'
 import { profileAxes, profileGroups, trainingProfile } from '../../domain/trainingProfile'
 import { exerciseVolume, sessionStats } from '../../domain/sessions'
 import { volumeLabel } from './sessionLabels'
@@ -87,16 +87,16 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         const removable = [...rows].reverse().find(s => removableSet(session,s))
         return <div key={kind} data-kind={kind}><StepCounter label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} unit="подх." disabled={blocked}
           note={'Выполнено ' + rows.filter(s => s.status === 'done').length + (!removable && rows.length ? ' · записанные и начатые защищены' : '')}
-          plus={current.sets.length < 120 ? () => addSet(kind,current.id) : undefined}
+          plus={canAddSessionSet(current) ? () => addSet(kind,current.id) : undefined}
           minus={removable ? () => {
             setUndo({exerciseId:current.id,row:removable,index:current.sets.indexOf(removable),added:false})
             change(latest => removePendingSet(latest,current.id,removable.id,false,Date.now()))
           } : undefined} /></div>
       })}
       {undo && undo.exerciseId === current.id && <div className="session-line" role="status">Количество подходов изменено
-        <button className="data-button" type="button" disabled={blocked || (undo.added ? !current.sets.some(s => s.id === undo.row.id && removableSet(session,s)) : current.sets.length >= 120)} onClick={() => {
+        <button className="data-button" type="button" disabled={blocked || (undo.added ? !current.sets.some(s => s.id === undo.row.id && removableSet(session,s)) : !canAddSessionSet(current))} onClick={() => {
           change(latest => undo.added ? removePendingSet(latest,current.id,undo.row.id,false,Date.now()) : updateExercise(latest,current.id,e => {
-            if (e.sets.some(s => s.id === undo.row.id) || e.sets.length >= 120) return e
+            if (e.sets.some(s => s.id === undo.row.id) || !canAddSessionSet(e)) return e
             const sets = [...e.sets]; sets.splice(undo.index,0,undo.row)
             return undo.row.kind === 'work' ? withWorkCount(e, sets) : { ...e, sets }
           })); setUndo(undefined)
@@ -105,7 +105,11 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
     </div>}
     {feeling === 'severe' && <p className="starter-inset">При выраженных или необычных симптомах отложи интенсивную нагрузку и обратись за медицинской консультацией. <Link to={'/calendar?date=' + workoutDate(session)}>К календарю</Link></p>}
     {suggestGentle && !session.gentle && <p className="starter-inset">Ориентируйся на самочувствие. Обычная программа остаётся доступна. Щадящий режим можно выбрать в настройках занятия.</p>}
-    {session.gentle && <p className="data-description">Щадящий режим на это занятие {session.exercises.some(e => e.beforeGentle) && <button className="data-button" disabled={blocked || !!flow?.setRun} onClick={() => change(restoreGentle)}>Восстановить оставшийся план</button>}</p>}
+    {session.gentle && <p className="data-description">Щадящий режим на это занятие {session.exercises.some(e => e.beforeGentle) && <>
+      <button className="data-button" disabled={blocked || !!flow?.setRun || !canRestoreGentle(session)}
+        onClick={() => change(restoreGentle)}>Восстановить оставшийся план</button>
+      {!canRestoreGentle(session) && <span> Убери лишние подходы, чтобы восстановить план.</span>}
+    </>}</p>}
     <details className="guide-fields live-more"><summary><Settings2 size={16} aria-hidden="true" /> Настроить занятие</summary>
           <p className="data-description" aria-label="Осталось по плану">{estimate.exercises} упр. · {estimate.work} раб. · {estimate.warmup} разм. · ≈ {timeLabel(estimate.seconds * 1000)} · {estimate.progress}%</p>
     {fact.work > 0 && <details className="guide-fields"><summary>Нагрузка · {fact.reps} повторений</summary>
