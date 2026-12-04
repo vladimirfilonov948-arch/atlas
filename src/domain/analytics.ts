@@ -41,7 +41,7 @@ export function personalRecords(history: ExerciseResult[]) {
   const firstSessions = new Map<string, string>()
   for (const result of history) {
     const { exercise, sets, load, seconds, volume } = result
-    const key = JSON.stringify([exercise.exerciseId, result.key, result.session.week?.type ?? 'outside'])
+    const key = JSON.stringify([exercise.exerciseId, result.key, exercise.equipment, result.session.week?.type ?? 'outside'])
     const first = firstSessions.get(key)
     if (!first) firstSessions.set(key, result.session.id)
     const candidates: Array<[keyof typeof recordLabels, string, number]> = []

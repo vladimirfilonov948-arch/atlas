@@ -27,6 +27,7 @@ export function TrainingHighlights({ sessions, kind }: { sessions: WorkoutSessio
           `К прошлому сопоставимому занятию · ${signedNumber.format(comparison.delta)} ${result.exercise.base.kind === 'timed' ? 'с' : 'повт.'}` :
           'Сопоставимого результата пока нет'}</dd>}
       </dl>
-    </div> : <PanelEmpty description="Подтверждённых результатов пока нет." to="/" action="Открыть ассистент" />}
+    </div> : <PanelEmpty description={kind === 'records' ? 'Личных рекордов пока нет.' : 'Подтверждённых результатов пока нет.'}
+      to="/" action="Открыть ассистент" />}
   </CollapsiblePanel>
 }

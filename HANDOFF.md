@@ -1,3 +1,9 @@
+# Этап 10 · АТЛАС 1.6.0 MEMORY
+
+База кандидата `a3eb430da9ea3de4b76d87e55b1f269800d6f03a` содержит принятый [PR №31](https://github.com/vladimirfilonov948-arch/atlas/pull/31). Production 1.5.1 опубликован с `2b9230a39b001a6efebcdc852fde5352d9b56a44`. Кандидат исправляет сравнение рекордов при смене снаряда. Включено обновлённое автономное руководство.
+
+В [RELEASE_AUDIT.md](RELEASE_AUDIT.md) зафиксированы измерения, результаты обновления, проверка 18 ID и условия выпуска. Архивные O01, O03, O04 и D04 требуют решения владельца. Ручной сценарий на установленном PWA выполняется на [физическом iPhone](MANUAL_TEST_IPHONE.md). Владелец принимает PR, согласует архивные случаи и запускает выпуск по [DEPLOY.md](DEPLOY.md).
+
 # Этап 09 · Chaos Test
 
 База `develop` — `3f10ab6a90cdc238b95497a716423f19155ea249` с принятым [PR №30 этапа 08](https://github.com/vladimirfilonov948-arch/atlas/pull/30). Исправлены четыре воспроизводимые регрессии щадящей нагрузки, текущего плана и сравнения по оборудованию. Массовый набор вынесен в `npm run test:chaos`. [Отчёт, сценарии и доказательства](CHAOS_AUDIT.md) · [ATLAS Studio](https://github.com/vladimirfilonov948-arch/atlas-studio/blob/main/tasks/09-chaos.md)

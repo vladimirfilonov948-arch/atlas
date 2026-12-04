@@ -125,12 +125,16 @@ test('09 · производительность и сохранность ис�
   const heap = async () => (await renderer.send('Runtime.getHeapUsage')).usedSize
   measures.heapBeforeBytes = await heap()
   const routes = ['/calendar', '/nutrition', '/measurements', '/analytics', '/workouts', '/analytics']
-  for (const path of [...routes, ...routes, ...routes]) {
-    await page.locator('.sidebar-nav a[href="' + path + '"]').click()
-    await expect(page).toHaveURL(new RegExp(path + '$'))
-    await expect(page.locator('main h1')).toBeVisible()
+  for (let round = 1; round <= 3; round++) {
+    for (const path of routes) {
+      await page.locator('.sidebar-nav a[href="' + path + '"]').click()
+      await expect(page).toHaveURL(new RegExp(path + '$'))
+      await expect(page.locator('main h1')).toBeVisible()
+    }
+    measures[`heapRound${round}Bytes`] = await heap()
+    await renderer.send('HeapProfiler.collectGarbage')
+    measures[`heapRound${round}AfterGcBytes`] = await heap()
   }
-  measures.heapAfterBytes = await heap()
   await renderer.detach()
   await page.goto('/settings')
   await measure('exportMs', async () => {
