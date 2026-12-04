@@ -527,3 +527,15 @@ details > summary:focus-visible { outline: 2px solid var(--accent); outline-offs
   .program-browse { --browse-size: calc((100% - 3 * var(--space-8)) / 4); }
 }
 .program-browse .horizontal-browse-track:has([aria-expanded="true"]) { align-items: start; }
+
+.starter-program-equipment {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.starter-program .starter-program-equipment > button {
+  min-height: var(--control-height);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: normal;
+}

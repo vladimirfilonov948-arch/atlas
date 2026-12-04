@@ -53,7 +53,7 @@ export function SettingsPage() {
       <PageHeading title="Настройки" action={layout.action} />
       <PersonalizedCards layout={layout} cards={[
         { id: 'starter', title: 'Персональный старт', column: 1, content:
-          <section className="surface atlas-panel settings-starter">
+          <section className="surface atlas-panel atlas-center">
             <h2>Персональный старт</h2>
             <Link className="data-button" to="/start">Открыть мастер настройки</Link>
           </section> },

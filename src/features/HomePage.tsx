@@ -51,7 +51,9 @@ export function HomePage() {
   const calendar = <Link className="data-button" to={sections.calendar.path}>Посмотреть календарь <ArrowUpRight size={13} aria-hidden="true" /></Link>
   const panels = {
     cycle: cycle ? <CyclePanel cycle={cycle} today={today} data={data} showPlan={false}>
-      <Link className="data-button" to={`/calendar?cycle=${encodeURIComponent(cycle.id)}&schedule=1`}>Расписание цикла</Link>
+      <div className="atlas-center">
+        <Link className="data-button" to={`/calendar?cycle=${encodeURIComponent(cycle.id)}&schedule=1`}>Расписание цикла</Link>
+      </div>
     </CyclePanel> : <section className="dashboard-empty" aria-label="Текущий тренировочный цикл">
       {data && <p className="data-description">Активного цикла нет.</p>}{calendar}
     </section>,

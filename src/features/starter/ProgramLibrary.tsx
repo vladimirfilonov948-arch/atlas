@@ -83,14 +83,14 @@ export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; o
               onClick={() => ['spartacus','apollo','hercules'].includes(id) && selected !== id ? setSelected(id) : void useProgram(id, min)}>Использовать</button>
           </div>
           {selected === id && <div className="starter-program-details">
-            {(id === 'spartacus' || id === 'apollo') && <div className="catalog-chips" role="group" aria-label="Комплект оборудования">
+            {(id === 'spartacus' || id === 'apollo') && <div className="catalog-chips starter-program-equipment" role="group" aria-label="Комплект оборудования">
               {Object.entries(kits).map(([key, label]) => <button type="button" key={key} aria-pressed={kit === key}
                 onClick={() => { setInheritance([]); setKit(key as keyof typeof kits) }}>{label}</button>)}
             </div>}
             {id === 'hercules' && <label className="starter-check">
               <input type="checkbox" checked={practiced} onChange={(event) => { setInheritance([]); setPracticed(event.target.checked) }} />Освоена техника базовых упражнений
             </label>}
-            <ProgramPreview program={source} />
+            <ProgramPreview program={source} showHeading={false} />
             {!source.reason && <MemoryPanel positions={templateMemoryPositions(starterTemplates(id, options(id, min)),
               Object.fromEntries([...catalogById].map(([key, item]) => [key, item.name])))}
               choices={inheritance} onChange={setInheritance} />}
@@ -98,6 +98,6 @@ export function ProgramLibrary({ onCopied, onCreate }: { onCopied: () => void; o
         </article>
       })}
     </HorizontalBrowse>
-    <Link className="return-link" to="/start">Подобрать программу и расписание</Link>
+    <Link className="data-button" to="/start">Подобрать программу и расписание</Link>
   </section>
 }

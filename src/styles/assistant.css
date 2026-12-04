@@ -55,3 +55,11 @@
 @media (width < 560px) {
   .assistant-day .atlas-workout-heading h3 { font-size: var(--text-panel); line-height: 1.25; }
 }
+
+@media (width < 360px) {
+  .assistant-day > .data-actions button {
+    font-size: 11px;
+    padding-inline: var(--space-2);
+    white-space: nowrap;
+  }
+}

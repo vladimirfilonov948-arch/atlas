@@ -630,7 +630,7 @@
 .workout-arrow { min-width: 44px; justify-content: center; }
 
 .confirm-dialog .dialog-actions .data-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.theme-panel .data-button { margin-block-start: var(--space-8); }
+.theme-panel > fieldset > .data-button { display: flex; margin: var(--space-8) auto 0; }
 .session-line, .session-summary, .session-continue { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .session-line { justify-content: space-between; }
 .session-continue { margin-block: 0 12px; overflow-wrap: anywhere; }
@@ -960,7 +960,15 @@
 .insight-block-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px; }
 .insight-block-head > h2 { flex: 1 1 120px; }
 .insight-block-head .atlas-field { max-width: 155px; }
-.insight-block-head .atlas-field select { min-height: 39px; }
+.insight-block-head .atlas-field select { min-height: var(--control-height); }
+@media (width < 450px) {
+  .insight-block-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+}
 .insight-weight-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .insight-weight-grid > div { min-width: 0; }
 .insight-weight-grid dt, .insight-weight-grid small, .insight-kpis small { color: var(--muted); font-size: 11px; }
@@ -1300,6 +1308,7 @@
 }
 .starter-program-level { margin-block-start: 0; }
 .starter-program-details { text-align: start; }
+.starter-library > .data-button { justify-self: center; }
 .starter-preview-head h3 { font-size: 1.1rem; }
 .starter-exercise-list { display: grid; margin: 0; padding: 0; list-style: none; counter-reset: starter-exercises; }
 .starter-exercise-list li {
@@ -1450,7 +1459,7 @@
   gap: var(--space-8);
   overflow-x: auto;
   scroll-snap-type: x proximity;
-  padding: 2px 2px var(--space-8);
+  padding-block-end: var(--space-8);
 }
 .horizontal-browse-track > * { scroll-snap-align: start; min-inline-size: 0; }
 @media (hover: none) {

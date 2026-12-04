@@ -230,6 +230,7 @@ details[open] > summary.goal-set-heading::after { transform: rotate(180deg); }
 .exercise-result-metrics dt { color: var(--muted); font-size: var(--text-caption); }
 .exercise-result-metrics dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
 
+.workout-template-actions { justify-content: center; }
 @media (width < 560px) {
   .workout-card > h2, .catalog-row h3 { font-size: var(--text-body); line-height: 18px; }
   :is(.workout-card > h2, .catalog-row h3) .exercise-position-link { line-height: 18px; }
