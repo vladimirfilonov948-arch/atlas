@@ -61,7 +61,7 @@ test('новый цикл после завершения и прерывани�
   expect(snapshots(after.data.sessions)).toEqual(snapshots(baseline.data.sessions))
   const last = backup.data.sessions!.at(-1)!
   await page.goto('/workouts/session/' + last.id)
-  await expect(page.getByRole('heading', { name: 'Тренировка завершена', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
   await appendFile(root + '/cycle-lifecycle.jsonl', JSON.stringify({
     case: 'прерывание и цикл-преемник', cycleEnds: after.data.cycles?.map(c => c.end),
     preservedSessions: after.data.sessions?.length, oldHistory: true,

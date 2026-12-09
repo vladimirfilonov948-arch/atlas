@@ -4,11 +4,12 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
 import { plank, press, template } from '../session-fixtures'
+import { openCompletedEditor, readyReps, showComposition } from './assistant-actions'
 
 const today = '2026-12-01'
 const date = new Date(today + 'T12:00:00')
 const name = 'Жим гантелей с контролируемой эксцентрической фазой на каждую руку'
-const base = { ...press.prescription, warmupSets: 0 }
+const base = { ...press.prescription, warmupSets: 0, method: 'strength' as const }
 const exercise = { ...press, name, primaryMuscles: ['chest', 'frontDelts'] as typeof press.primaryMuscles, prescription: base }
 const program = { ...template, items: [{ id: 'one', exerciseId: exercise.id, prescription: base },
   { id: 'two', exerciseId: exercise.id, prescription: { ...base, restSeconds: 30 } }] }
@@ -62,8 +63,8 @@ for (const theme of ['dark', 'light'] as const) {
       await measure(page, exact, info, 'goal-editor')
       await exact.getByRole('button', { name: 'Отмена' }).click()
     } else {
-      const target = guide.getByRole('group', { name: 'Цель по повторениям' })
-      await expect(target.locator('b')).toBeVisible()
+      const target = guide.locator('.ready-rep-goal')
+      await expect(readyReps(guide)).toBeVisible()
       await expect(target.getByRole('button')).toHaveCount(0)
       await measure(page, target, info, 'goal-preview')
     }
@@ -94,6 +95,7 @@ test('U01: правка выбранной позиции, отмена и во�
   await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
   await page.goto('/')
   const preview = page.locator('.atlas-plan-preview').first()
+  if (!baseline) await showComposition(page.getByRole('region', { name: 'Сегодняшняя тренировка' }))
   const second = preview.getByRole('button', { name, exact: true }).nth(1)
   await second.click()
   const position = page.getByRole('dialog', { name, exact: true })
@@ -166,6 +168,7 @@ test('U04/U05: группы итогов и прямой объём · свет�
     await expect(library).toHaveCount(0)
   }
   await page.goto('/workouts/session/' + completed.id)
+  if (!baseline) await openCompletedEditor(page)
   await expect(page.getByRole('region', { name: 'Сводка тренировки' })).toBeVisible()
   const finished = await measure(page, page.locator('.finished-layout'), info, 'finished')
   if (!baseline) {
@@ -184,7 +187,11 @@ test('U04/U05: группы итогов и прямой объём · свет�
 
 test('U03: справка на разминке и заминке · тёмная тема', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 })
-  const stages = { warmup: [{ id: 'warmup-check', name: 'Подготовка суставов', kind: 'check' as const }],
+  const stages = { warmup: [{ id: 'warmup-check', name: 'Подготовка суставов', kind: 'check' as const, reference: {
+    id: 'warmup-reference', name: 'Подготовка суставов', aliases: '', notes: 'Плавно вращай плечами.',
+    stage: 'warmup' as const, equipment: 'none' as const, kind: 'bodyweight' as const,
+    weightBasis: 'total' as const, primaryMuscles: [], secondaryMuscles: [],
+  } }],
     cooldown: [{ id: 'cooldown-check', name: 'Спокойное дыхание после нагрузки', kind: 'check' as const }] }
   await seed(page, 'dark', { templates: [{ ...program, items: [], stages }] })
   await page.goto('/')
@@ -192,11 +199,21 @@ test('U03: справка на разминке и заминке · тёмна�
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const disclosure = page.locator('.training-help')
   for (const [phase, label] of [['warmup', stages.warmup[0]!.name], ['cooldown', stages.cooldown[0]!.name]] as const) {
+    if (!baseline && phase === 'cooldown') {
+      const item = guide.getByRole('button', { name: label })
+      await expect(item).toBeVisible()
+      await item.press('Enter')
+      await expect(item).toHaveAttribute('aria-pressed', 'true')
+      expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await measure(page, guide.locator('.guide-content'), info, 'cooldown-checklist')
+      continue
+    }
     const trigger = disclosure.getByText('Как выполнять', { exact: true })
     await trigger.press('Enter')
     await expect(disclosure.getByText(label, { exact: true })).toBeVisible()
     await measure(page, disclosure, info, phase + '-help')
     if (!baseline) {
+      await expect(disclosure.getByText('Плавно вращай плечами.')).toBeVisible()
       expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       await expect(trigger).toBeFocused()
     }
@@ -204,7 +221,7 @@ test('U03: справка на разминке и заминке · тёмна�
     await expect(disclosure.getByText(label, { exact: true })).toBeHidden()
     if (phase === 'warmup') {
       await guide.getByRole('button', { name: 'Закончить разминку' }).click()
-      await guide.getByRole('button', { name: 'Перейти к заминке' }).click()
+      if (baseline) await guide.getByRole('button', { name: 'Перейти к заминке' }).click()
     }
   }
 })

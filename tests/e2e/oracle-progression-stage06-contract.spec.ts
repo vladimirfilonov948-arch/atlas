@@ -1,3 +1,4 @@
+import { exerciseResult, expectExerciseGoal, manualAssistant, readyReps, workingWeight } from './assistant-actions'
 import { expect, test } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession } from '../../src/domain/sessions'
@@ -22,19 +23,18 @@ test('O02 · Chromium переносит индивидуальные цели �
   await page.goto('/settings')
   await page.getByLabel('Файл резервной копии').setInputFiles({
     name: 'o02.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(createBackup({
-      settings: {}, exercises: [lift], templates: [program], sessions: [active],
+      settings: {}, wellness: manualAssistant, exercises: [lift], templates: [program], sessions: [active],
     }))),
   })
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
   await page.goto('/workouts/session/' + active.id)
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-  const forecast = guide.getByRole('region', { name: 'Прогноз следующей цели' })
-  await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
+  const forecast = exerciseResult(guide)
+  await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
   await expect(forecast.getByRole('button', { name: /^Сделано/ })).toContainText('46 повт.')
-  await expect(forecast.locator('.guide-forecast-change')).toContainText('46/42 повт.')
-  await expect(forecast.locator('.guide-forecast-change')).toContainText('+9,5%')
-  await forecast.getByRole('button', { name: /^Следующая цель/ }).click()
+  // The result compares 46 repetitions with the original 40, before the set targets were edited.
+  await expect(forecast.locator('.guide-forecast-change')).toHaveText('К исходному плану+15%')
   const rows = forecast.getByRole('table').getByRole('row')
   for (const [index, [weight, reps]] of [[20, 12], [30, 12], [30, 12], [30, 11]].entries()) {
     await expect(rows.nth(index + 1).getByRole('cell').first()).toHaveText(weight + ' кг')
@@ -71,7 +71,7 @@ for (const scenario of singleRepCases) {
     await page.goto('/settings')
     await page.getByLabel('Файл резервной копии').setInputFiles({
       name: 'one-rep.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(createBackup({
-        settings: {}, exercises: [lift], templates: [program],
+        settings: {}, wellness: manualAssistant, exercises: [lift], templates: [program],
         planned: [{ id: 'one-rep-next', templateId: program.id, date: '2026-12-04', manual: true, source: 'manual', status: 'planned' }],
       }))),
     })
@@ -80,20 +80,19 @@ for (const scenario of singleRepCases) {
     await page.goto('/workouts')
     await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
     const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-    const goal = guide.getByRole('group', { name: 'Цель по повторениям' })
-    await expect(goal.locator('b')).toHaveText(`${minReps} повт.`)
+    const goal = readyReps(guide)
+    await expect(goal).toHaveText(`${minReps} повторений`)
     await expect(goal.getByRole('button')).toHaveCount(0)
     await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
     await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
     await guide.getByRole('button', { name: 'Другое', exact: true }).click()
     await guide.getByLabel('Фактические повторения', { exact: true }).fill('1')
     await guide.getByRole('button', { name: 'Сохранить повторения' }).click()
-    const forecast = guide.getByRole('region', { name: 'Прогноз следующей цели' })
+    const forecast = exerciseResult(guide)
     await expect(forecast.getByRole('button', { name: /^Сделано/ })).toContainText('1 повт.')
-    await forecast.getByRole('button', { name: /^Следующая цель/ }).click()
-    await expect(forecast.getByText(`${nextWeight} кг · ${minReps} повт.`, { exact: true })).toBeVisible()
+    await expectExerciseGoal(forecast, `${nextWeight} кг · ${minReps} повт.`)
     await forecast.screenshot({ path: info.outputPath('single-rep-forecast.png') })
-    await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
+    await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
     const result = page.locator('.result-goal')
     await expect(result.locator('summary').first()).toContainText(`${nextWeight} кг · ${minReps} повт.`)
@@ -104,7 +103,7 @@ for (const scenario of singleRepCases) {
     await page.clock.setFixedTime(new Date('2026-12-04T12:00:00'))
     await page.goto('/')
     await page.getByRole('region', { name: 'Сегодняшняя тренировка' }).getByRole('button', { name: 'Начать тренировку', exact: true }).click()
-    await expect(goal.locator('b')).toHaveText(`${minReps} повт.`)
-    await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText(`${nextWeight} кг`)
+    await expect(goal).toHaveText(`${minReps} повторений`)
+    await expect(workingWeight(guide)).toContainText(`${nextWeight} кг`)
   })
 }

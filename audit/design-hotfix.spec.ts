@@ -30,6 +30,7 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(page.getByText(/Данные импортированы/)).toBeVisible()
     await page.goto('/')
     const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
+    await current.getByRole('button', { name: 'Состав тренировки', exact: true }).click()
     const composition = current.locator('.atlas-plan-preview')
     const warmup = composition.getByRole('button', { name: /Разминка · Развести плечи/ })
     const plan = page.getByRole('dialog', { name: 'Редактор планового занятия', exact: true })

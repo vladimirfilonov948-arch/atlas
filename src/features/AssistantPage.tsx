@@ -92,12 +92,12 @@ export function AssistantPage() {
   const planForm = form && (directPosition ? form : <ExerciseDialog plan title="Редактор планового занятия" onClose={() => leaving.request(closeEditor)}>
     <section aria-label="Редактор планового занятия">{form}</section>
   </ExerciseDialog>)
-  const first = data && !data.templates.length && !history.length && !active && !plans.length
+  const first = data && !cycle && !data.templates.length && !history.length && !active && !plans.length
   const cycleCards = [{id: 'cycle', title: 'Текущий цикл', optional: true, content: cycle ? <header className="starter-inset"><strong>{cycle.name}</strong>{week && <>
     <p>Неделя {week.number} из {weeks?.length} · {weekTypes[week.type]}</p>
     <progress className="guide-progress" value={week.number} max={weeks?.length} /></>}</header> : null}]
   return <>
-    <PageHeading title="Ассистент" action={!!data?.templates.length && !active && cycle ? layout.action : undefined} />
+    <PageHeading title="Ассистент" action={!active && cycle ? layout.action : undefined} />
     <div className="panel-stack">
       {typeof notice === "string" && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}

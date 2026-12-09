@@ -360,7 +360,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   </>
 
   if (history && !advanced) return <>
-    {passportBack && <Link className="return-link" to={passportBack}>Вернуться в паспорт</Link>}
+    {passportBack && <Link className="return-link" to={passportBack} state={{ passportFrom: passportPath(location.state?.passportOrigin) }}>Вернуться в паспорт</Link>}
     <AssistantResults session={session} committed={committed} blocked={busy || deleting}
       error={error} retry={() => void retry()} manualGoals={wellness?.settings.assistantManualGoals === true}
       focusExercise={parameters.get('exercise')} openedSet={openedSet} scheduleRevision={scheduleRevision}

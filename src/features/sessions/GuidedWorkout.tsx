@@ -86,10 +86,10 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   const weightTrigger = useRef<HTMLButtonElement>(null)
   const restoreWeightFocus = useRef(false)
   useLayoutEffect(() => {
-    if (weightEditor || !restoreWeightFocus.current) return
+    if (weightEditor || busy || !restoreWeightFocus.current) return
     restoreWeightFocus.current = false
     if (document.activeElement === document.body) weightTrigger.current?.focus()
-  }, [weightEditor])
+  }, [busy, weightEditor])
   function closeWeightEditor() {
     restoreWeightFocus.current = true
     setWeightEditor(undefined)
@@ -346,23 +346,19 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       })}>{started ? 'Пауза кардио' : 'Продолжить кардио'}</button>
         : <button className="data-button" type="button" disabled={blocked} onClick={complete}>Пропустить кардио</button>}
     </>
-  } else if (flow.review && current) {
+  } else if (!current) {
+    content = <><h2>Силовая тренировка</h2>
+      {(nextPhase || session.exercises.length > 0) && main(nextPhase === 'cardio' ? 'К кардио' : nextPhase === 'cooldown' ? 'К заминке' : 'Завершить тренировку', nextStage)}</>
+  } else if (flow.review || !set) {
     content = <><header className="guide-exercise-heading"><h2>{current.name}</h2>
       {current.role && <small className="assistant-exercise-role">{trainingRoles[current.role]}</small>}</header>{preview}
       {next ? main('Следующее упражнение · ' + next.name, () => change((latest) => {
-        if (!latest.flow || latest.flow.review !== current.id) return latest
+        if (!latest.flow || (latest.flow.review ?? latest.selectedId) !== current.id ||
+          latest.exercises.find(item => item.id === current.id)?.sets.some(row => row.status === 'pending')) return latest
         const { review: _review, ...prior } = latest.flow
         return { ...latest, selectedId: next.id, rest: null, flow: { ...prior, exerciseAt: sessionDuration(latest, Date.now()) } }
       })) : nextPhase ? main(nextPhase === 'cardio' ? 'К кардио' : 'К заминке', nextStage)
         : main('Завершить тренировку', onFinish)}</>
-  } else if (!current) {
-    content = <><h2>Силовая тренировка</h2>
-      {(nextPhase || session.exercises.length > 0) && main(nextPhase === 'cardio' ? 'К кардио' : nextPhase === 'cooldown' ? 'К заминке' : 'Завершить тренировку', nextStage)}</>
-  } else if (!set) {
-    content = <><h2>{current.name}</h2><p>Подходы отмечены</p>
-      {main('Завершить упражнение', () => updateFlow((entry, active) => ({ ...entry, review: current.id,
-        exerciseTimes: { ...entry.exerciseTimes, [current.id]: Math.max(0, active - entry.exerciseAt) } })))}
-      {preview}</>
   } else {
     const { goalReps, seconds: targetSeconds, ...plan } = set.target
     const seconds = run ? (run.elapsed ?? Math.max(0, elapsed - run.at)) / 1000 : 0
@@ -537,7 +533,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     </>
   }
 
-  return <><h1 className="training-heading" id="page-title" tabIndex={-1}>Тренировка</h1><div className="training-layout"><section className={"surface guide"+(adjustingSets?" adjusting-sets":"")} aria-label="Тренировочный ассистент"
+  return <><h1 className="training-heading" id="page-title" tabIndex={-1}>Тренировка</h1><div className="training-layout"><section className={"surface guide"+(adjustingSets?" adjusting-sets":"")} aria-label="Тренировочный ассистент" aria-busy={busy}
       data-active-set={(!paused && !!run) || undefined}>
     {!paused && <><header className="guide-top">
       <span>{flow.phase === 'strength' && current ? 'Упражнение ' + (index+1) + ' из ' + session.exercises.length : 'Этап ' + stage + ' из ' + phasesPresent.length}</span>

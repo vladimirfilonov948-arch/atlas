@@ -93,7 +93,7 @@ test('строит профиль из подтверждённой истори
   await expect(settings.getByRole('status')).toHaveText('Видимость сохранена.')
   await page.goto('/dashboard')
   await expect(page.getByRole('region', { name: 'Сегодняшняя тренировка' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Начать внеплановую тренировку' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Свободная тренировка' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Открыть тренировочный профиль' }).click()
   const radar = page.getByRole('region', { name: 'Тренировочный профиль' })
   await expect(radar.getByText(/нет подтверждённых/)).toBeVisible()

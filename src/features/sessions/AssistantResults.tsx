@@ -108,7 +108,7 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
       {!!rows.length && <section className="surface atlas-panel" aria-label="Результаты по упражнениям">
         <h2>Результаты по упражнениям</h2>
         {rows.map(({ exercise, comparison }) => <details className="assistant-result-exercise" key={exercise.id}
-          open={focusExercise === exercise.id || exercise.sets.some(set => set.id === openedSet) ? true : undefined}>
+          open={focusExercise === exercise.id ? true : undefined}>
           <summary><span><b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}</span></summary>
           {comparison && <p className="data-description">Прошлый результат · {comparison.previous} {exercise.base.kind === 'timed' ? 'с' : 'повт.'}</p>}
           <div className="assistant-result-facts">{exercise.sets.filter(set => set.actual).map(set => {

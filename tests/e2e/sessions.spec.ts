@@ -95,8 +95,8 @@ test('на 320 px восстанавливает черновик, подтве�
   await page.getByRole('button', { name: '2. Планка', exact: true }).click()
   await saved(page)
   await page.getByRole('link', { name: 'Свернуть тренировку' }).click()
-  await page.getByRole('link', { name: 'Ассистент', exact: true }).click()
-  await page.getByRole('link', { name: 'Продолжить тренировку' }).click()
+  await page.goto('/workouts')
+  await page.getByRole('link', { name: 'Редактор занятия', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Планка', exact: true })).toBeVisible()
 })
 
@@ -154,7 +154,7 @@ test('меняет состав, завершает досрочно и реда
   await card.getByRole('button', { name: 'Удалить', exact: true }).click()
   await page.getByRole('dialog', { name: 'Удалить тренировочный шаблон?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
   await page.getByRole('button', { name: 'История', exact: true }).click()
-  await card.getByRole('link', { name: 'Открыть итоги' }).click()
+  await card.getByRole('link', { name: 'Редактировать результат', exact: true }).click()
   await expect(timed.getByText(/Факт · 40 с/)).toBeVisible()
   await expect(page.getByLabel('Заметки к тренировке')).toHaveValue('После тренировки')
 
@@ -170,7 +170,7 @@ test('меняет состав, завершает досрочно и реда
   await expect(page.getByText(/Все локальные данные/)).toBeVisible()
   await importBytes(page, bytes)
   await page.goto('/workouts?view=history')
-  await card.getByRole('link', { name: 'Открыть итоги' }).click()
+  await card.getByRole('link', { name: 'Редактировать результат', exact: true }).click()
   await expect(timed.getByText(/Факт · 40 с/)).toBeVisible()
   await page.getByRole('button', { name: 'Удалить тренировку' }).click()
   const deletion = page.getByRole('dialog', { name: 'Удалить тренировку из истории?' })

@@ -6,6 +6,7 @@ import { defaultNutrition } from '../../src/domain/nutrition'
 import { wellnessDefaults } from '../../src/domain/wellness'
 import { press, template } from '../session-fixtures'
 import { profile } from '../training-fixtures'
+import { manualAssistant, readyReps } from './assistant-actions'
 
 const date = '2026-12-01'
 const baseline = process.env.ATLAS_CAPTURE_BASELINE === '1'
@@ -165,7 +166,7 @@ for (const theme of ['dark', 'light'] as const) {
   })
 }
 
-test('U08: на отдыхе цель остаётся вверху, предыдущий подход рядом с основным действием', async ({ page }, info) => {
+test('U08: на отдыхе цель остаётся рядом с таймером, записанный подход доступен для исправления', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 })
   await page.clock.setFixedTime(new Date(`${date}T12:00:00`))
   const prescription = { ...press.prescription, warmupSets: 0, restSeconds: 90 }
@@ -173,39 +174,43 @@ test('U08: на отдыхе цель остаётся вверху, преды�
   const program = { ...template, items: [{ id: 'ux08-rest-position', exerciseId: exercise.id, prescription }] }
   await page.goto('/settings')
   await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'ux08-rest.json', mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(createBackup({ settings: { theme: 'dark' }, exercises: [exercise], templates: [program] }))) })
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: { theme: 'dark' }, wellness: manualAssistant,
+      exercises: [exercise], templates: [program] }))) })
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
   await page.goto('/workouts')
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-  const top = guide.locator('.guide-exercise-top')
-  const goal = baseline ? guide.getByRole('button', { name: 'Изменить: Цель по повторениям' }) : guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
-  if (!baseline) await expect(top.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
+  const goal = baseline ? guide.getByRole('button', { name: 'Изменить: Цель по повторениям' })
+    : guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')
+  if (!baseline) await expect(readyReps(guide)).toHaveText('8 повторений')
   await guide.getByRole('button', { name: 'Начать подход' }).click()
   await guide.getByRole('button', { name: 'Закончить подход' }).click()
   await guide.getByRole('button', { name: '8 повторений', exact: true }).click()
   const rest = guide.getByRole('region', { name: 'Таймер отдыха' })
   const skip = rest.getByRole('button', { name: 'Пропустить отдых' })
-  const previous = guide.getByRole('button', { name: 'Предыдущий подход' })
+  const previous = guide.getByRole('button', { name: baseline ? 'Предыдущий подход' : 'Управление подходом 1' })
   await expect(skip).toBeVisible()
   await expect(goal).toHaveCount(1)
   await expect(previous).toHaveCount(1)
-  await expect(guide.getByRole('region', { name: 'Прогноз следующей цели' })).toBeVisible()
+  await expect(guide.getByRole('region', { name: baseline ? 'Прогноз следующей цели' : 'Результат упражнения' })).toBeVisible()
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
-    await measure(guide.locator('.guide-content'), '.step-counter .data-button, .skip-rest, .previous-set', info, 'rest')
+    await measure(guide.locator('.guide-content'), '.step-counter .data-button, .skip-rest, .previous-set, .rest-controls > button', info, 'rest')
     if (!baseline) {
-      await expect(top.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
-      const [primary, secondary, target, timer] = await Promise.all([skip.boundingBox(),
-        rest.getByRole('button', { name: 'Предыдущий подход' }).boundingBox(),
-        top.locator('.guide-approach-goal').boundingBox(), top.locator('.guide-approach > .guide-hero').boundingBox()])
+      await expect(rest.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
+      const [primary, target, timer] = await Promise.all([skip.boundingBox(),
+        rest.locator('.guide-approach-goal').boundingBox(), rest.locator('.guide-approach > .guide-hero').boundingBox()])
       expect(Math.abs(target!.y + target!.height / 2 - timer!.y - timer!.height / 2)).toBeLessThanOrEqual(1)
       expect(Math.abs(target!.x - timer!.x - timer!.width - 8)).toBeLessThanOrEqual(1)
       expect(primary!.height).toBeGreaterThanOrEqual(44)
-      expect(secondary!.height).toBe(primary!.height)
-      expect(Math.abs(primary!.y - secondary!.y)).toBeLessThanOrEqual(1)
-      expect(Math.abs(secondary!.x - primary!.x - primary!.width - 8)).toBeLessThanOrEqual(1)
+      const buttons = await rest.locator('.rest-controls > button').evaluateAll(nodes =>
+        nodes.map(node => ({ y: node.getBoundingClientRect().y, height: node.getBoundingClientRect().height })))
+      expect(buttons).toHaveLength(3)
+      for (const button of buttons) {
+        expect(button.height).toBeGreaterThanOrEqual(44)
+        expect(button.y).toBe(buttons[0]!.y)
+      }
     }
   }
   if (baseline) {

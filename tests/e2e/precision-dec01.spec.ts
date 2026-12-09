@@ -72,18 +72,21 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
       await page.goto('/')
       const metrics = page.locator('.assistant-metrics').first()
       await expect(metrics).toBeVisible()
-      await page.getByText('Быстрые настройки', { exact: true }).click()
-      await snap('A-assistant', ['.atlas-workout-card', '.assistant-metrics', '.assistant-metrics > div', '.assistant-metrics b', '[data-widget="quick"] a', 'summary'])
+      const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
+      if (baseline) await page.getByText('Быстрые настройки', { exact: true }).click()
+      else await current.getByLabel('Действия с тренировкой').click()
+      await snap('A-assistant', ['.atlas-workout-card', '.assistant-metrics', '.assistant-metrics > *', '.assistant-metrics b', '.atlas-card-menu a', 'summary'])
       if (!baseline) {
-        const [card, row] = await Promise.all([page.locator('.assistant-day .atlas-workout-card').first().boundingBox(), metrics.boundingBox()])
+        const [card, row] = await Promise.all([current.locator('.atlas-workout-card').boundingBox(), metrics.boundingBox()])
         expect(Math.abs(row!.x + row!.width - card!.x - card!.width)).toBeLessThanOrEqual(1)
-        const cells = await metrics.locator(':scope > div').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().width))
+        const cells = await metrics.locator(':scope > span').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().width))
+        expect(cells).toHaveLength(3)
         expect(Math.max(...cells) - Math.min(...cells)).toBeLessThanOrEqual(1)
         for (const link of ['Расписание', 'Программы и упражнения']) {
-          expect((await page.getByRole('link', { name: link, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(minimumControl)
+          expect((await current.getByRole('link', { name: link, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(minimumControl)
         }
+        await current.getByLabel('Действия с тренировкой').click()
       }
-      const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
       await current.getByRole('button', { name: 'Начать тренировку' }).click()
       const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
       await expect(guide.getByRole('button', { name: 'Начать подход' })).toBeVisible()
@@ -102,7 +105,7 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
       await expect(guide.getByRole('button', { name: 'Закончить подход' })).toBeVisible()
       if (!baseline) {
         const target = guide.getByRole('group', { name: 'Цель по повторениям', exact: true })
-        await expect(target.getByText('Повторения', { exact: true })).toBeVisible()
+        await expect(target.getByText('Цель повторений', { exact: true })).toBeVisible()
         await expect(target.locator('b')).toHaveText(/^\d+ повт\.$/)
       }
       await snap('A-running', ['.guide-content', '.guide-exercise-heading p', '.guide-approach > *', '.guide-hero strong', '.set-strip', '.guide-primary', '.guide-fields summary'])

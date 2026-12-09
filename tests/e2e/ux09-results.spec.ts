@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
 import { plank, press, template } from '../session-fixtures'
+import { openCompletedEditor } from './assistant-actions'
 
 const pressName = 'Мой жим гантелей с паузой в нижней точке и контролем амплитуды'
 const custom = [
@@ -48,6 +49,7 @@ test('U09: собственные упражнения с четырьмя и п
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
   await page.goto(`/workouts/session/${current.id}`)
+  await openCompletedEditor(page)
   const panel = page.getByRole('region', { name: 'Итоговый экран ассистента' })
   const rows = panel.locator('.result-exercise')
   await expect(panel.locator('.result-metrics dd')).toHaveText(['32:45', '2/2', '9', '1', '1'])
@@ -92,6 +94,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
     await expect(page.getByText(/Данные импортированы/)).toBeVisible()
     await page.goto(`/workouts/session/${current.id}`)
+    await openCompletedEditor(page)
     const panel = page.getByRole('region', { name: 'Итоговый экран ассистента' })
     const window = panel.locator('.session-results-window')
     const list = panel.locator('.session-results-list')
