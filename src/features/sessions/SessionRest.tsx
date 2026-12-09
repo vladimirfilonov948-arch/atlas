@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Pause, Play } from 'lucide-react'
 import { remainingRest, startRest } from '../../domain/sessions'
 import type { RestTimer } from '../../domain/sessions'
 import { DurationField } from '../DurationField'
 import { timeLabel } from './sessionLabels'
 
-export function SessionRest({ rest, now, paused, onChange, compact = false, children, secondaryAction, onEditingChange }: {
-  children?: ReactNode; compact?: boolean; secondaryAction?: ReactNode; rest: RestTimer; now: number; paused: boolean
+export function SessionRest({ rest, now, paused, onChange, compact = false, goalCards, beforeActions, onEditingChange }: {
+  goalCards?: ReactNode; beforeActions?: ReactNode; compact?: boolean; rest: RestTimer; now: number; paused: boolean
   onChange: (next: RestTimer | null) => void
   onEditingChange?: (open: boolean) => void
 }) {
@@ -27,6 +28,7 @@ export function SessionRest({ rest, now, paused, onChange, compact = false, chil
   }
 
   const skip = <button className="data-button skip-rest" type="button" onClick={() => onChange(null)}>Пропустить отдых</button>
+  const pauseLabel = running ? 'Пауза отдыха' : 'Продолжить отдых'
   function closePrecise() {
     setPrecise(false)
     onEditingChange?.(false)
@@ -61,33 +63,33 @@ export function SessionRest({ rest, now, paused, onChange, compact = false, chil
       {!compact && <div className="session-line">
         <h2>Отдых</h2><strong className="session-clock" aria-label="Осталось отдыха">{timeLabel(left)}</strong>
       </div>}
-      <p className="data-description" aria-live="polite">{left === 0 ? 'Отдых завершён' : running ? 'Идёт отсчёт' : 'На паузе'}</p>
+      {compact ? <div className="guide-approach">
+        <button className="guide-hero rest-clock" ref={preciseTrigger} type="button" aria-label="Точная настройка отдыха"
+          aria-expanded={precise} onClick={() => {
+            if (precise) closePrecise()
+            else { setPrecise(true); onEditingChange?.(true) }
+          }}><span>Отдых</span><strong>{timeLabel(left)}</strong></button>{goalCards}
+      </div> : <p className="data-description" aria-live="polite">{left === 0 ? 'Отдых завершён' : running ? 'Идёт отсчёт' : 'На паузе'}</p>}
+      {beforeActions}
       {!precise && <><div className="rest-controls">
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(-30)}>−30 с</button>}
-        <button className="data-button" type="button" disabled={paused || !left} onClick={() => {
+        <button className="data-button" type="button" aria-label={pauseLabel} disabled={paused || !left} onClick={() => {
           const at = Date.now()
           const remainingMs = remainingRest(rest, at)
           onChange({ ...rest, remainingMs, deadline: running ? null : at + remainingMs, resumeWithSession: false })
-        }}>{running ? 'Пауза отдыха' : 'Продолжить отдых'}</button>
+        }}>{compact ? running ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden /> : pauseLabel}</button>
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(30)}>+30 с</button>}
       </div>
-      {secondaryAction ? <div className="guide-primary">{skip}{secondaryAction}</div> : skip}
-      {children}</>}
+      {skip}</>}
       {!compact && <div className="data-actions">
         {[-30, -15, 15, 30].map((seconds) => (
           <button className="data-button" type="button" disabled={paused} key={seconds}
             onClick={() => { setDurationRevision((revision) => revision + 1); adjust(seconds) }}>{seconds > 0 ? '+' : '−'}{Math.abs(seconds)} с</button>
         ))}
       </div>}
-      {compact ? <>
-        <button className="data-button rest-precise-trigger" ref={preciseTrigger} type="button" aria-expanded={precise} onClick={() => {
-          if (precise) closePrecise()
-          else { setPrecise(true); onEditingChange?.(true) }
-        }}>Точная настройка отдыха</button>
-        {precise && <div className="rest-precise" onKeyDown={event => {
+      {compact ? precise && <div className="rest-precise" onKeyDown={event => {
           if (event.key === 'Escape') { event.preventDefault(); closePrecise() }
-        }}><p className="data-description" aria-hidden="true">Длительность отдыха</p>{durationForm}</div>}
-      </> : <details><summary>Точная настройка отдыха</summary>{reset}{durationForm}</details>}
+        }}>{durationForm}</div> : <details><summary>Точная настройка отдыха</summary>{reset}{durationForm}</details>}
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { exerciseResult, showComposition, manualAssistant, workingWeight } from './assistant-actions'
 import { expect, test, type Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { press, template } from '../session-fixtures'
@@ -46,13 +47,14 @@ for (const scenario of [
     await page.getByLabel('Файл резервной копии').setInputFiles({
       name: 'atlas.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(createBackup({
-        settings: { theme: 'dark' }, exercises: [exercise], templates: [startingProgram], planned: [slot(today), slot(tomorrow)],
+        settings: { theme: 'dark' }, wellness: manualAssistant, exercises: [exercise], templates: [startingProgram], planned: [slot(today), slot(tomorrow)],
       }))),
     })
     await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
     await expect(page.getByText(/Данные импортированы/)).toBeVisible()
     await page.goto('/')
     const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
+    await showComposition(current)
     const matrix = current.getByRole('button', { name: exercise.name, exact: true })
     const sets = (parent: ReturnType<Page['locator']>) =>
       parent.locator('.plan-position-metrics > span').filter({ hasText: 'Подходы' })
@@ -68,7 +70,7 @@ for (const scenario of [
     }
     await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
     const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-    const preview = guide.getByRole('region', { name: 'Прогноз следующей цели' })
+    const preview = exerciseResult(guide)
     const factPanel = preview.getByRole('button', { name: /^Сделано/ })
     const finishSet = async () => {
       await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
@@ -84,11 +86,11 @@ for (const scenario of [
       await capture('counter-before', counters)
       await guide.getByRole('button', { name: (scenario.id === 'added' ? 'Добавить' : 'Уменьшить') + ': Рабочие' }).click()
       await capture('counter-after', counters)
-      await guide.getByRole('button', { name: 'Готово', exact: true }).click()
-      await expect(factPanel).toContainText('1 из ' + scenario.completed + ' подх.')
+      await guide.getByRole('button', { name: 'Количество подходов', exact: true }).click()
+      await expect(factPanel).toContainText('1 подх.')
       await capture('adjusted', preview)
       await page.reload()
-      await expect(factPanel).toContainText('1 из ' + scenario.completed + ' подх.')
+      await expect(factPanel).toContainText('1 подх.')
     }
     if (scenario.id === 'warmup') {
       await guide.getByRole('button', { name: 'Количество подходов', exact: true }).click()
@@ -100,13 +102,13 @@ for (const scenario of [
       await capture('weight', weight)
       await guide.getByRole('button', { name: 'Сохранить вес', exact: true }).click()
       await capture('counter-after', counters)
-      await guide.getByRole('button', { name: 'Готово', exact: true }).click()
+      await guide.getByRole('button', { name: 'Количество подходов', exact: true }).click()
       await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
       await expect(guide.getByText('Разминочный подход 1 из 1', { exact: true })).toBeVisible()
       await capture('warmup-set', guide.getByText('Разминочный подход 1 из 1', { exact: true }))
       await finishSet()
-      await expect(factPanel).toContainText('1 из 3 подх.')
-      await expect(preview.locator('.guide-forecast-change')).toContainText('15/12 повт.')
+      await expect(factPanel).toContainText('1 подх.')
+      await expect(preview.locator('.guide-forecast-change')).toContainText('+25%')
       await capture('warmup-forecast', preview)
     }
     for (let count = 2; count <= scenario.completed; count++) {
@@ -114,20 +116,17 @@ for (const scenario of [
       await finishSet()
     }
     if (early) {
-      await expect(factPanel).toContainText('3 из 4 подх.')
+      await expect(factPanel).toContainText('3 подх.')
       await capture('before-finish', preview)
       await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
       await guide.getByText('Настроить занятие', { exact: true }).click()
       await guide.getByRole('button', { name: 'Завершить упражнение досрочно', exact: true }).click()
-      await expect(guide.getByText('Упражнение закончено досрочно', { exact: true })).toBeVisible()
-      await expect(factPanel).toContainText('3 из 4 подх.')
-      await expect(preview.getByRole('button', { name: /^Следующая цель/ })).toContainText('3 подх. × 15 повт.')
+      await expect(factPanel).toContainText('3 подх.')
+      await expect(preview.locator('.guide-forecast-next')).toContainText('3 подх. × 15 повт.')
       await capture('early-forecast', preview)
     } else {
-      await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
-      await expect(guide.getByText('Упражнение завершено', { exact: true })).toBeVisible()
-      await expect(preview.locator('.guide-forecast-change')).toContainText(`${scenario.completed * 15}/${scenario.completed * 12} повт.`)
-      if (scenario.id === 'confirmed') await expect(preview.getByText('Исходный план · 45/36 повт. · 3 подх.')).toBeVisible()
+      await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
+      await expect(factPanel).toContainText(`${scenario.completed * 15} повт.`)
       if (['added', 'removed', 'reduced', 'warmup'].includes(scenario.id)) await capture('completed', preview)
     }
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
@@ -168,12 +167,13 @@ for (const scenario of [
     await capture('next', calendar.locator('.atlas-plan-preview'))
     await page.clock.setFixedTime(new Date(tomorrow + 'T12:00:00'))
     await page.goto('/')
+    await showComposition(current)
     await expect(sets(current)).toHaveText('Подходы' + scenario.next)
     await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
     const activeSet = guide.locator('.guide-sets [aria-current="step"]')
     if (scenario.id === 'warmup') {
       await expect(activeSet).toHaveAttribute('data-kind', 'warmup')
-      await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('6 кг')
+      await expect(workingWeight(guide)).toContainText('6 кг')
       await finishSet()
       await expect(guide.locator('.guide-sets [data-kind="warmup"][data-status="done"]')).toHaveCount(1)
       await expect(factPanel).toHaveCount(0)
@@ -181,6 +181,6 @@ for (const scenario of [
     }
     await expect(activeSet).toHaveAttribute('data-kind', 'work')
     await finishSet()
-    await expect(factPanel).toContainText('1 из ' + scenario.next + ' подх.')
+    await expect(factPanel).toContainText('1 подх.')
   })
 }

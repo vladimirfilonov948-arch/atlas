@@ -60,7 +60,7 @@ export function WorkoutsPage() {
   const [copy, setCopy] = useState<CopyDraft>()
   const [copyChoices, setCopyChoices] = useState<MemoryChoice[]>([])
   const [editorRevision, setEditorRevision] = useState(0)
-  const [editor, setEditor] = useState<Editor>()
+  const [editor, setEditor] = useState<Editor | undefined>(() => params.get('create') === 'program' ? { kind: 'template' } : undefined)
   const [libraryExercise, setLibraryExercise] = useState<Exercise>()
   const positionOnly = editor?.kind === 'template' && !!editor.positionId
   const inlineEditor = !!editor && !positionOnly
@@ -258,7 +258,7 @@ export function WorkoutsPage() {
       </div>
       {active && <div className="data-actions session-continue">
         <Link className="data-button data-button-accent" to={`/workouts/session/${encodeURIComponent(active.id)}`}>Продолжить тренировку</Link>
-        <span>{active.name}</span>
+        <Link className="data-button" to={`/workouts/session/${encodeURIComponent(active.id)}?edit=1`}>Редактор занятия</Link>
       </div>}
       {section === 'history' && <><SessionHistory /><ProgressionHistory /></>}
       {section !== 'history' && error && <div>
@@ -434,7 +434,7 @@ export function WorkoutsPage() {
                             setLaunchDates((current) => ({ ...current, [template.id]: date }))
                           }} /></Field>
                         <button type="button" className="data-button" disabled={busy || editState.busy || !launchDate || launchDate > todayDate() || !template.items.length}
-                          onClick={() => startWorkout(template.id, false)}>Начать в расширенном режиме</button>
+                          onClick={() => startWorkout(template.id)}>Начать в выбранную дату</button>
                       </div>
                     </details>}
                     {needWeights && (weights === template.id ? <StarterWeights template={template} exercises={data.exercises} onSave={(saved) => {

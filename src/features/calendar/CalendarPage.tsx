@@ -367,7 +367,7 @@ export function CalendarPage() {
               const cycle = plan ? schedule.cycles.find(({ id }) => id === plan.cycleId) : chosenWeek?.cycle
               if (!plan && planEditor !== 'new') return null
               if (plan?.status === 'active' && plan.sessionId && !planEdit.dirty) return <Link className="data-button"
-                to={sessionPath(plan.sessionId) + '?mode=advanced'}>Изменить активную тренировку</Link>
+                to={sessionPath(plan.sessionId)}>Продолжить тренировку</Link>
               if (plan && plan.status !== 'planned' && !planEdit.dirty) return null
               return <PlanForm key={planEditor} plan={plan} positionRequest={positionRequest} cycle={cycle} date={day} templates={schedule.templates}
                 exercises={schedule.exercises} onEditState={reportPlanEdit} onClose={() => request(() => { setPositionRequest(undefined); setPlanEditor(undefined) })} onSaved={() => {

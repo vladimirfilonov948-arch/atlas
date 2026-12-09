@@ -35,7 +35,7 @@ const routes = ['/', '/dashboard', '/calendar','/workouts','/workouts?view=histo
 const candidates=new Set<string>()
 async function geometry(page:Page,route:string,width:number,theme:string,layout:string) {
   await page.locator('main h1').first().waitFor({timeout:8000})
-  const content = route==='/nutrition' ? '.intake-layout .widget-grid' : route.startsWith('/workouts/session/') ? '.finished-layout' :
+  const content = route==='/nutrition' ? '.intake-layout .widget-grid' : route.startsWith('/workouts/session/') ? '.assistant-results' :
     route.startsWith('/workouts?view=history') ? '.workout-cards article' : route==='/workouts' ? '.workout-card' :
     route==='/measurements' ? '[data-widget=weight]' : route==='/analytics' ? '[data-widget=training]' : undefined
   if (content) await page.locator(content).first().waitFor({timeout:8000})

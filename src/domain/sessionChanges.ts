@@ -19,6 +19,16 @@ export function withWorkingWeight(exercise: SessionExercise, weight: number): Se
     set.kind === 'work' && set.status === 'pending' && !set.draft.onlyThisSet ? { ...set, target: { ...set.target, weight } } : set) }
 }
 
+export function withStarterWeight(exercise: SessionExercise, weight: number): SessionExercise {
+  if (!exercise.starterPositionId || !('baseWeight' in exercise.base) || !('baseWeight' in exercise.adjusted)) return exercise
+  const { starterPositionId: _pending, ...rest } = exercise
+  const origin = rest.origin && { ...rest.origin, required: rest.origin.required.map(row => ({ ...row, target: { ...row.target, weight } })) }
+  return { ...rest, base: { ...rest.base, baseWeight: weight } as typeof exercise.base,
+    adjusted: { ...rest.adjusted, baseWeight: weight } as typeof exercise.adjusted,
+    workingWeight: weight, ...(origin ? { origin } : {}),
+    sets: rest.sets.map(row => row.kind === 'work' && row.status === 'pending' ? { ...row, target: { ...row.target, weight } } : row) }
+}
+
 export function followSetWeight(exercise: SessionExercise, set: SessionSet, weight?: number) {
   const single = set.draft.onlyThisSet ?? !!exercise.adjusted.workGoals
   return set.status === 'pending' && set.kind === 'work' && !single && weight !== undefined

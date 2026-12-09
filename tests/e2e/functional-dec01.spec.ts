@@ -23,8 +23,8 @@ test('B05: ассистент объясняет пустую историю и 
   const nav = page.getByRole('group', { name: 'Выбор тренировки' })
   const previous = nav.getByRole('button', { name: 'Предыдущая' })
   const empty = page.getByText('У вас не было тренировок раньше', { exact: true })
-  await expect(previous).toBeDisabled()
-  await expect(empty).toBeVisible()
+  await expect(previous).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Подобрать программу' })).toBeVisible()
 
   let id = 0
   const started = date.getTime() - 86400000
@@ -37,7 +37,7 @@ test('B05: ассистент объясняет пустую историю и 
   const historyView = page.getByRole('region', { name: 'Предыдущая тренировка' })
   await expect(historyView.getByRole('heading', { name: historical.name })).toBeVisible()
   await expect(historyView.getByRole('link', { name: 'Посмотреть результаты' })).toBeVisible()
-  await expect(previous).toBeDisabled()
+  await expect(previous).toHaveCount(0)
   await nav.getByRole('button', { name: 'Следующая' }).click()
   await expect(page.getByRole('region', { name: 'Сегодняшняя тренировка' }).getByRole('heading', { name: template.name })).toBeVisible()
   await previous.click()
@@ -89,9 +89,11 @@ test('B09: из ассистента встроенное упражнение �
   await page.getByRole('button', { name: 'Сохранить занятие' }).click()
   await expect(page.getByText('Занятие сохранено.')).toBeVisible()
   await page.goto('/')
+  await current.getByRole('button', { name: 'Состав тренировки' }).click()
   await expect(current.locator('.atlas-plan-preview').getByText(builtin.name, { exact: true })).toBeVisible()
   await current.getByRole('button', { name: 'Начать тренировку' }).click()
-  await expect(page.locator('.training-side').getByText(builtin.name, { exact: true })).toBeVisible()
+  await page.getByText('Порядок занятия', { exact: true }).click()
+  await expect(page.locator('.training-order').getByText(builtin.name, { exact: true })).toBeVisible()
 })
 
 test('F01: редактирует нужное занятие и запускает сохранённый план офлайн', async ({ page, context }) => {

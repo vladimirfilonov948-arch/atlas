@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
 import { press, template } from '../session-fixtures'
+import { manualAssistant, readyReps, workingWeight } from './assistant-actions'
 
 const pressPlan = press.prescription
 if (pressPlan.kind !== 'external') throw new Error('Для сценариев выпуска нужен жим с внешним отягощением')
@@ -105,7 +106,7 @@ test('10 · двойная прогрессия переносит 51,25 кг в
   await page.getByLabel('Файл резервной копии').setInputFiles({
     name: 'release-double.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(createBackup({
-      settings: { theme: 'dark' }, exercises: [press], templates: [program],
+      settings: { theme: 'dark' }, wellness: manualAssistant, exercises: [press], templates: [program],
     }))),
   })
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
@@ -114,7 +115,8 @@ test('10 · двойная прогрессия переносит 51,25 кг в
   const start = async () => {
     await page.goto('/workouts')
     await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
-    await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).getByRole('button')).toHaveCount(0)
+    await expect(readyReps(guide)).toBeVisible()
+    await expect(guide.locator('.ready-rep-goal').getByRole('button')).toHaveCount(0)
   }
   await start()
   for (let index = 0; index < 3; index++) {
@@ -124,7 +126,7 @@ test('10 · двойная прогрессия переносит 51,25 кг в
     await guide.getByLabel('Фактические повторения', { exact: true }).fill('12')
     await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
   }
-  await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
+  await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
   await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
   const decision = page.locator('.result-goal')
   await decision.locator('summary').first().click()
@@ -135,6 +137,6 @@ test('10 · двойная прогрессия переносит 51,25 кг в
   await expect(decision.getByText('Принято.', { exact: true })).toBeVisible()
   await page.clock.setFixedTime(new Date(at + 86_400_000))
   await start()
-  await expect(guide.getByRole('button', { name: 'Изменить фактический вес' })).toContainText('51,25')
-  await expect(guide.getByRole('group', { name: 'Цель по повторениям' })).toContainText('8 повт.')
+  await expect(workingWeight(guide)).toContainText('51,25')
+  await expect(readyReps(guide)).toHaveText('8 повторений')
 })

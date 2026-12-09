@@ -6,6 +6,7 @@ import { defaultAnswers, fullKit, programs, starterTemplates } from '../../src/d
 import type { Exercise, WorkoutTemplate } from '../../src/domain/workouts'
 import { press, template } from '../session-fixtures'
 import { plan as cycleFixture } from '../training-fixtures'
+import { enterRepetitions, manualAssistant } from './assistant-actions'
 
 const today = '2026-12-03'
 const tomorrow = '2026-12-04'
@@ -37,7 +38,8 @@ async function seed(page: Page, source: Exercise, workout: WorkoutTemplate, them
   await page.goto('/settings')
   await page.getByLabel('Файл резервной копии').setInputFiles({
     name: 'memory.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(createBackup({
-      settings: { theme }, exercises: [source], templates: [workout], sessions: [completed(source, workout, legacy)], cycles: [cycle],
+      settings: { theme }, wellness: manualAssistant, exercises: [source], templates: [workout],
+      sessions: [completed(source, workout, legacy)], cycles: [cycle],
     }))),
   })
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
@@ -109,7 +111,7 @@ test('MEMORY 04 · готовая программа сохраняет выбр
   await page.goto('/workouts')
   await page.getByRole('button', { name: 'Готовые программы', exact: true }).click()
   const card = page.getByRole('article', { name: definition.name, exact: true })
-  await card.getByRole('button', { name: 'Посмотреть программу' }).click()
+  await card.getByRole('button', { name: 'Посмотреть программу', exact: true }).click()
   await card.getByLabel('Освоена техника базовых упражнений').check()
   await card.getByText(/^Память упражнения/).click()
   const target = card.getByRole('region', { name: source.name, exact: true }).filter({ has: page.getByLabel('Решение MEMORY') }).first()
@@ -138,11 +140,15 @@ test('MEMORY 08 · объяснение цели ведёт к подтверж�
   await page.getByRole('article', { name: program.name + ' (копия)', exact: true })
     .getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
-  await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
-  await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
-  await guide.getByRole('button', { name: '9 повторений', exact: true }).click()
-  const preview = guide.getByRole('region', { name: 'Прогноз следующей цели' })
-  await preview.getByRole('button', { name: /^Следующая цель/ }).click()
+  for (const reps of [9, 10]) {
+    await guide.getByRole('button', { name: 'Начать подход', exact: true }).click()
+    await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
+    await enterRepetitions(guide, reps)
+    if (reps === 9) await guide.getByRole('button', { name: 'Пропустить отдых', exact: true }).click()
+  }
+  await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
+  const preview = page.locator('.result-goal')
+  await preview.locator('summary').first().click()
   await expect(preview.getByRole('link', { name: 'Открыть исходную тренировку' })).toHaveCount(0)
   await preview.getByText('Почему такая цель', { exact: true }).click()
   const sourceLink = preview.getByRole('link', { name: 'Открыть исходную тренировку' })
@@ -150,5 +156,5 @@ test('MEMORY 08 · объяснение цели ведёт к подтверж�
   await expect(preview.getByText(/Перенесено · 20 кг/)).toBeVisible()
   await preview.screenshot({ path: info.outputPath('ux10-memory08-explanation.png') })
   await sourceLink.click()
-  await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
 })

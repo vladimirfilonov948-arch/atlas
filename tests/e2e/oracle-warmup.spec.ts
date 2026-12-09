@@ -1,3 +1,4 @@
+import { manualAssistant, showComposition, readyReps, workingWeight, openCompletedEditor } from './assistant-actions'
 import { writeFile } from 'node:fs/promises'
 import { expect, test, type Locator } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
@@ -48,13 +49,14 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     await page.getByLabel('Файл резервной копии').setInputFiles({
       name: 'warmup.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(createBackup({
-        settings: { theme: 'system' }, exercises: [exercise], templates: [program], planned: [slot(today), slot(tomorrow)],
+        settings: { theme: 'system' }, wellness: manualAssistant, exercises: [exercise], templates: [program], planned: [slot(today), slot(tomorrow)],
       }))),
     })
     await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
     await expect(page.getByText(/Данные импортированы/)).toBeVisible()
     await page.goto('/')
     const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
+    await showComposition(current)
     const matrix = current.getByRole('button', { name: exercise.name, exact: true })
     await expect(matrix.locator('[data-kind=warmup]')).toHaveText('Разминка2 подх.')
     await capture('matrix', matrix)
@@ -69,8 +71,8 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
       await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
     }
     const saveWeight = async (weight: string) => {
-      await guide.getByRole('button', { name: 'Изменить фактический вес', exact: true }).click()
-      await guide.getByLabel(/Фактический вес ·/).fill(weight)
+      await workingWeight(guide).click()
+      await guide.getByLabel(/Рабочий вес ·/).fill(weight)
       await guide.getByRole('button', { name: 'Сохранить вес', exact: true }).click()
     }
     const skipRest = () => guide.getByRole('button', { name: 'Пропустить отдых', exact: true }).click()
@@ -95,7 +97,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
       if (index) await skipRest()
       await finishSet(15)
     }
-    await guide.getByRole('button', { name: 'Завершить упражнение', exact: true }).click()
+    await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
 
     const recommendation = page.locator('.result-goal')
@@ -131,6 +133,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
       await recommendation.getByRole('button', { name: 'Принять', exact: true }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
       await expect(recommendation).toContainText('Принято.')
+      await openCompletedEditor(page)
       const history = page.locator('.session-history-exercise').filter({ hasText: exercise.name })
       await history.locator('summary').first().click()
       await expect(history.locator('.session-set[data-kind=warmup] h3')).toHaveText(['Разминочный подход 1', 'Разминочный подход 2'])
@@ -153,13 +156,14 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
 
     await page.clock.setFixedTime(new Date(tomorrow + 'T12:00:00'))
     await page.goto('/')
+    await showComposition(current)
     await expect(matrix.locator('[data-kind=warmup]')).toHaveText(state === 'accepted'
       ? 'Разминка2 подх. · 5 кг × 10 / 7 кг × 10' : 'Разминка2 подх.')
     await capture('next', matrix)
     if (state === 'accepted') {
       await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
       await expect(guide.locator('.weight-value strong')).toHaveText('5 кг')
-      await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('10 повт.')
+      await expect(readyReps(guide)).toHaveText('10 повторений')
       await finishSet(10)
       await skipRest()
       await expect(guide.locator('.weight-value strong')).toHaveText('7 кг')

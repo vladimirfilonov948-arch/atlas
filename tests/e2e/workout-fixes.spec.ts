@@ -60,7 +60,7 @@ test('автосохраняет добавление, параметры, по�
   await page.reload()
   await card.getByText('Состав шаблона').click()
   const firstPosition = card.getByRole('listitem').first()
-  await expect(firstPosition.locator('.plan-position-tile > strong')).toHaveText('1. Приседания')
+  await expect(firstPosition.locator('.plan-position-tile > span > strong')).toHaveText('1. Приседания')
   await expect(firstPosition.locator('.plan-position-metrics > span').filter({ hasText: 'Подходы' }).locator('b')).toHaveText('5')
   await card.getByRole('button', { name: 'Редактировать' }).click()
   await editor.getByRole('listitem').filter({ hasText: 'Отжимания' }).getByRole('button', { name: 'Убрать' }).click()

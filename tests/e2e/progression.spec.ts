@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { plank, press, template } from '../session-fixtures'
+import { manualAssistant, openActiveEditor } from './assistant-actions'
 
 test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 740 } })
 
@@ -8,13 +9,14 @@ test('рассчитывает две рекомендации, атомарно
   await page.goto('/settings')
   await page.getByLabel('Файл резервной копии').setInputFiles({
     name: 'atlas.json', mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(createBackup({ settings: {}, exercises: [press, plank], templates: [template] }))),
+    buffer: Buffer.from(JSON.stringify(createBackup({ settings: {}, wellness: manualAssistant, exercises: [press, plank], templates: [template] }))),
   })
   await page.getByRole('dialog', { name: 'Заменить данные?' }).getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
   await page.goto('/workouts')
-  await page.getByText('Другая дата или режим', { exact: true }).click()
-  await page.getByRole('button', { name: 'Начать в расширенном режиме' }).click()
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Тренировочный ассистент' })).toBeVisible()
+  await openActiveEditor(page)
   const workout = page.getByRole('region', { name: 'Жим гантелей', exact: true })
   for (let index = 1; index <= 3; index += 1) {
     const set = workout.getByRole('article', { name: `Рабочий подход ${index}`, exact: true })
@@ -39,9 +41,12 @@ test('рассчитывает две рекомендации, атомарно
   }
   await page.getByRole('button', { name: 'Завершить тренировку' }).click()
   await page.getByRole('dialog', { name: 'Завершить тренировку?' }).getByRole('button', { name: 'Завершить', exact: true }).click()
-  const recommendations = page.getByRole('region', { name: 'Рекомендации по прогрессии' })
+  const recommendations = page.getByRole('region', { name: 'Цели следующих тренировок', exact: true })
   const pressCard = recommendations.getByRole('article', { name: 'Жим гантелей', exact: true })
   const timeCard = recommendations.getByRole('article', { name: 'Планка', exact: true })
+  for (const exercise of ['Жим гантелей', 'Планка']) {
+    await recommendations.locator('.result-goal > summary').filter({ hasText: exercise }).click()
+  }
   await expect(pressCard).toContainText('20,25 кг на гантель')
   await expect(timeCard).toContainText('35 с')
   await pressCard.getByRole('checkbox', { name: 'Выбрать для общего подтверждения' }).check()
@@ -55,8 +60,11 @@ test('рассчитывает две рекомендации, атомарно
   await expect(pressCard).toContainText('Принято.')
   await expect(timeCard).toContainText('Принято.')
   await page.reload()
+  await recommendations.locator('.result-goal > summary').filter({ hasText: 'Жим гантелей' }).click()
+  await expect(pressCard.getByText('Принято.', { exact: true })).toBeVisible()
   await expect(pressCard.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)
 
+  await page.getByText('Жим гантелей · подходы и результаты', { exact: true }).click()
   const editedSet = workout.getByRole('article', { name: 'Рабочий подход 1' })
   await editedSet.getByRole('button', { name: 'Изменить результат' }).click()
   await editedSet.getByLabel('Фактические повторения').fill('11')

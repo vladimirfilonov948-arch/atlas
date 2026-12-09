@@ -1,3 +1,4 @@
+import { exerciseResult, expectWorkoutSaved, manualAssistant } from './assistant-actions'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { performance as clock } from 'node:perf_hooks'
@@ -18,7 +19,7 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']] as const) {
     await page.getByLabel('Файл резервной копии').setInputFiles({
       name: 'chaos09.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(createBackup({
-        settings: { theme }, exercises: [press], templates: [program],
+        settings: { theme }, wellness: manualAssistant, exercises: [press], templates: [program],
       }))),
     })
     await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
@@ -34,7 +35,7 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']] as const) {
     await guide.getByLabel('Фактические повторения', { exact: true }).fill('12')
     const saveAt = clock.now()
     await guide.getByRole('button', { name: 'Сохранить повторения', exact: true }).click()
-    await expect(guide.getByRole('status')).toHaveText('Сохранено')
+    await expectWorkoutSaved(guide)
     console.log('CHAOS_SAVE_MS', width, clock.now() - saveAt)
     await guide.getByText('Настроить занятие', { exact: true }).click()
     await guide.getByText('Щадящая нагрузка', { exact: true }).click()
@@ -43,14 +44,14 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']] as const) {
     await expect(guide.getByText('Щадящий режим на это занятие')).toBeVisible()
     await guide.getByRole('button', { name: 'Количество подходов', exact: true }).click()
     await guide.getByRole('button', { name: 'Добавить: Рабочие' }).click()
-    await guide.getByRole('button', { name: 'Готово', exact: true }).click()
+    await guide.getByRole('button', { name: 'Количество подходов', exact: true }).click()
     await guide.getByRole('button', { name: 'Восстановить оставшийся план' }).click()
-    await expect(guide.getByRole('status')).toHaveText('Сохранено')
+    await expectWorkoutSaved(guide)
     if (width === 390) {
       await context.setOffline(true)
       await page.reload()
     }
-    const preview = guide.getByRole('region', { name: 'Прогноз следующей цели' })
+    const preview = exerciseResult(guide)
     const fact = preview.getByRole('button', { name: /^Сделано/ })
     await expect(fact).toBeVisible()
     await preview.evaluate(node => node.scrollIntoView({ block: 'center' }))
@@ -61,7 +62,8 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']] as const) {
     await info.attach('DOM', { body: JSON.stringify(geometry), contentType: 'application/json' })
     await page.screenshot({ path: info.outputPath('C09-01-' + width + '-' + theme + '.png'), animations: 'disabled' })
     expect(geometry.document).toBe(width)
-    await expect(fact).toContainText('1 из 4 подх.')
+    await expect(fact).toContainText('1 подх.')
+    await expect(guide.locator('.guide-sets [data-kind=work]')).toHaveCount(4)
   })
 }
 

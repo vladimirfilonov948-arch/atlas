@@ -71,6 +71,7 @@ export interface SessionExercise {
   adjusted: Prescription
   beforeGentle?: {weight?:number; rest:number; sets:SessionSet[]; removed:string[]}
   workingWeight?: number
+  starterPositionId?: string
   finishedEarly?: true
   skipped: boolean
   sets: SessionSet[]

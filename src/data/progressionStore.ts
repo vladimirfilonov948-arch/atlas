@@ -26,6 +26,16 @@ function sameWarmup(a: Prescription, b: Prescription) {
     JSON.stringify(a.warmupGoals) === JSON.stringify(b.warmupGoals)
 }
 
+function canApplyAssistantGoal(forecast: ReturnType<typeof forecastProgression>) {
+  const { status, recommendation, analysis } = forecast
+  if (status !== 'final' || !['reps', 'increase', 'hold'].includes(recommendation.kind) ||
+    analysis.context.progression === 'manual' || recommendation.warnings.length ||
+    analysis.work.some(row => row.status !== 'done' || !row.actual || !row.initialTarget) ||
+    recommendation.proposed.workSets !== undefined || analysis.automaticBlockers.includes('local-exercise')) return false
+  // An explicit step of weight still requires the position's permission. Rep goals may reuse a weight the athlete actually recorded.
+  return recommendation.kind !== 'increase' || analysis.context.kind === 'timed' || analysis.context.policy.autoWeight === true
+}
+
 export class ProgressionStore {
   constructor(private readonly db: AtlasDatabase, private readonly createId: () => string) {}
 
@@ -120,7 +130,7 @@ export class ProgressionStore {
     }
   }
 
-  async sessionSaved(before: WorkoutSession, after: WorkoutSession) {
+  async sessionSaved(before: WorkoutSession, after: WorkoutSession, mode: 'legacy' | 'assistant' | 'manual' = 'legacy') {
     if (after.endedAt === null) return
     if (before.endedAt === null) {
       const rows = after.exercises.flatMap((item) => {
@@ -128,11 +138,16 @@ export class ProgressionStore {
         return row ? [row] : []
       })
       if (rows.length) await this.db.progressionRecords.bulkAdd(rows)
+      if (mode === 'manual') return
       for (const row of rows) {
         const { item, state } = await this.position(row.templateId, row.positionId)
         const exercise = after.exercises.find((entry) => entry.id === row.sourceExerciseId)
-        if (this.matches(row, item, state) && exercise && forecastProgression(after, exercise).canAutoApply) {
-          await this.decide([{ id: row.id, action: 'accept' }], true)
+        if (item && exercise && this.matches(row, item, state) &&
+          (!row.recommendation.proposed.warmupGoals || sameWarmup(item.prescription, exercise.base))) {
+          const forecast = forecastProgression(after, exercise)
+          if (mode === 'assistant' ? canApplyAssistantGoal(forecast) : forecast.canAutoApply) {
+            await this.decide([{ id: row.id, action: 'accept' }], mode === 'assistant' ? 'assistant' : true)
+          }
         }
       }
       return
@@ -218,7 +233,7 @@ export class ProgressionStore {
     return undefined
   }
 
-  async decide(decisions: ProgressionDecision[], automatic = false) {
+  async decide(decisions: ProgressionDecision[], automatic: boolean | 'assistant' = false) {
     if (!decisions.length || new Set(decisions.map(({ id }) => id)).size !== decisions.length) {
       throw new AtlasDataError('Выберите разные рекомендации.')
     }
@@ -254,7 +269,7 @@ export class ProgressionStore {
       const forecast = forecastProgression(session, exercise, includeWarmup || row.modelVersion !== oracleModelVersion)
       const { recommendation, evidence } = forecast
       if ((decision.expected && decision.expected !== oracleDecisionToken(forecast)) ||
-        (automatic && !forecast.canAutoApply) ||
+        (automatic === 'assistant' ? !canApplyAssistantGoal(forecast) : automatic && !forecast.canAutoApply) ||
         (recommendation.proposed.warmupGoals && !sameWarmup(item.prescription, exercise.base))) {
         throw new AtlasDataError('Рекомендация изменилась. Проверьте обновлённую цель перед подтверждением.')
       }

@@ -1205,14 +1205,13 @@
   padding: var(--space-16);
 }
 :root[data-theme='dark'] .surface.starter-shell { background: var(--canvas); }
-.starter-header, .starter-library-head, .starter-actions {
+.starter-library-head, .starter-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
 }
-.starter-header strong { color: var(--accent); font-weight: 850; letter-spacing: .16em; }
 .starter-step-heading { display: grid; gap: var(--space-4); }
 .starter-step-heading .atlas-kicker { margin: 0; }
 .starter-shell h1 { font-size: clamp(var(--text-subtitle), 3vw, var(--text-display)); font-weight: 850; line-height: 1.16; }

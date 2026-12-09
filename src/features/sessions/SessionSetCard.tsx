@@ -50,7 +50,7 @@ export function SessionSetCard({
   return (
     <article className={inline ? 'surface session-set session-set-inline' : 'surface session-set'} data-kind={set.kind} aria-label={title}>
       <div className="session-line">
-        <h3>{title}</h3>
+        <h3>{inline && history ? exercise.name + ' · ' + title.toLowerCase() : title}</h3>
         {!inline && <span className="session-state" data-state={set.status}>{status}</span>}
       </div>
       {!inline && <p className="data-description">План · {targetLabel(plan, set.target)}</p>}
@@ -58,7 +58,7 @@ export function SessionSetCard({
         <Field label="Индивидуальный вес подхода"><input key={set.target.weight} type="number" min="0" max="2000" step="any" disabled={disabled}
           defaultValue={set.target.weight} onBlur={event=>{const n=event.currentTarget.valueAsNumber;if(Number.isFinite(n) && n>=0 && n<=2000 && n!==set.target.weight) onTargetWeight(n)}} /></Field></details>}
       {!inline && set.actual && <p className="data-description">Факт · {actualLabel(plan, set.actual)}</p>}
-      {set.status === 'done' && set.endedAt !== undefined && <p className="data-description">{sessionDate(set.endedAt)}</p>}
+      {!inline && set.status === 'done' && set.endedAt !== undefined && <p className="data-description">{sessionDate(set.endedAt)}</p>}
       {!inline && set.actual?.notes && <p className="data-description cycle-notes-text">{set.actual.notes}</p>}
       {(!inline || !open) && <div className="data-actions">
         {!inline && canEdit && <button type="button" className="data-button data-button-accent" disabled={disabled}
@@ -101,13 +101,16 @@ export function SessionSetCard({
             </div>}
             {error && <p className="storage-error" role="alert">{error}</p>}
             <div className={inline ? 'guide-rep-actions' : 'data-actions'}>
-              <button className="data-button data-button-accent">{set.status === 'done' ? 'Сохранить результат' : 'Подтвердить подход'}</button>
+              <button className="data-button data-button-accent"
+                {...(inline && set.status === 'done' ? { 'aria-label': 'Сохранить результат' } : {})}>
+                {set.status === 'done' ? inline ? 'Сохранить' : 'Сохранить результат' : 'Подтвердить подход'}
+              </button>
               {inline && <button type="button" className="data-button" onClick={onOpen}>Отмена</button>}
+              {allowInlineRemove && <button type="button" className="data-button data-button-danger" aria-label="Удалить подход" onClick={onRemove}>Удалить</button>}
               {original && <button className="data-button" type="button" onClick={() => {
                 onDraft({...original,onlyThisSet:original.onlyThisSet === true});onOpen()
               }}>Отменить ввод</button>}
             </div>
-            {allowInlineRemove && <button type="button" className="data-button data-button-danger session-remove-fact" onClick={onRemove}>Удалить подход</button>}
           </fieldset>
         </form>
       )}

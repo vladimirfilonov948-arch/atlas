@@ -24,6 +24,7 @@ export function SessionHistory() {
           <p className="data-description">{stats.exercises} упр. · {stats.work} раб. подх.{session.early ? ' · Досрочно' : ''}</p>
           <div className="data-actions">
             <Link to={`/workouts/session/${encodeURIComponent(session.id)}`} className="data-button">Открыть итоги</Link>
+            <Link to={`/workouts/session/${encodeURIComponent(session.id)}?edit=1`} className="data-button">Редактировать результат</Link>
           </div>
         </article>
       })}

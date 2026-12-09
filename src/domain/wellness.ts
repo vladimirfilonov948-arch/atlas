@@ -25,6 +25,8 @@ export interface WellnessSettings {
   gentleRest: number
   helpDisabled: boolean
   helpSeen: string[]
+  assistantManualGoals?: boolean
+  assistantDetails?: boolean
 }
 
 export const wellnessDefaults: WellnessSettings = {
@@ -37,7 +39,7 @@ function date(value: unknown) { if (!isDate(value)) throw new Error('Укажи 
 export function parseWellness(input: unknown): WellnessSettings {
   const row = record(input)
   const settings = { ...wellnessDefaults }
-  for (const field of ['water', 'calories', 'electrolytes', 'hot', 'periods', 'helpDisabled'] as const) {
+  for (const field of ['water', 'calories', 'electrolytes', 'hot', 'periods', 'helpDisabled', 'assistantManualGoals', 'assistantDetails'] as const) {
     if (row[field] === undefined) continue
     if (typeof row[field] !== 'boolean') throw new Error('Некорректный переключатель.')
     settings[field] = row[field]
