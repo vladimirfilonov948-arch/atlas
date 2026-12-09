@@ -120,7 +120,7 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
         if (!baseline) {
           const date = card.getByLabel('Дата тренировки')
           await inside(date)
-          expect(await gap(date, card.getByRole('button', { name: 'Начать в расширенном режиме' }))).toBeCloseTo(8, 0)
+          expect(await gap(date, card.getByRole('button', { name: 'Начать в выбранную дату', exact: true }))).toBeCloseTo(8, 0)
         }
       }
       await card.getByText('Прогрессия позиций', { exact: true }).click()
@@ -248,7 +248,7 @@ test('стартовые веса отделены от прогрессии, н
   await card.getByRole('button', { name: 'Указать стартовые веса' }).click()
   await capture(page, 'B-weights-320-dark', ['.workout-facts li', '.plan-position-list li', '.workout-card .workout-disclosure', '.starter-weights', '.starter-weights summary'])
   if (!baseline) {
-    await expect(card.locator('.plan-position-list .plan-position-tile > strong')).toHaveText([/^1\. Планка/, /^2\. Жим/])
+    await expect(card.locator('.plan-position-list .plan-position-tile > span > strong')).toHaveText([/^1\. Планка/, /^2\. Жим/])
     expect(await gap(card.locator('.workout-disclosure').last(), card.locator('.starter-weights'))).toBeCloseTo(8, 0)
   }
 })

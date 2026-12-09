@@ -22,6 +22,11 @@ export async function enableManualGoals(page: Page) {
   await expect(option).toBeEnabled()
 }
 
+export async function openActiveEditor(page: Page) {
+  await page.goto('/workouts')
+  await page.getByRole('link', { name: 'Редактор занятия', exact: true }).click()
+}
+
 export async function openCompletedEditor(page: Page) {
   await expect(page.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
   const path = new URL(page.url()).pathname
