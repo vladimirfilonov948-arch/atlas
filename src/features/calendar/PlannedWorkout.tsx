@@ -13,13 +13,13 @@ import { weekOnDate, weekTypes } from '../../domain/training'
 import type { TrainingCycle } from '../../domain/training'
 import { sessionDuration, workoutDate } from '../../domain/sessions'
 import type { WorkoutSession } from '../../domain/sessions'
-import { phases, presentPhases, workoutStages } from '../../domain/workoutStages'
+import { presentPhases, workoutStages } from '../../domain/workoutStages'
 import { estimateWorkoutDuration, moveWorkoutItem } from '../../domain/workouts'
 import type { Exercise, Prescription, WorkoutTemplate } from '../../domain/workouts'
 import { MoreHorizontal } from 'lucide-react'
 import { calendarPath, sessionPath, WorkoutLaunch } from './WorkoutLaunch'
 import { Choices, Field, errorMessage } from '../formFields'
-import { actualLabel, timeLabel } from '../sessions/sessionLabels'
+import { assistantWorkoutName, actualLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
 import { ExercisePlanMatrix, prescriptionMetrics, sessionPlanMetrics } from '../workouts/ExercisePlanMatrix'
@@ -323,7 +323,8 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   </div>
 }
 
-function PreviewContents({ session, positionKeys, onEditPosition, positionNotice, onEditStage }: {
+function PreviewContents({ session, assistant, positionKeys, onEditPosition, positionNotice, onEditStage }: {
+  assistant?: boolean
   session: WorkoutSession; positionKeys?: string[] | undefined; onEditPosition?: ((key: string) => void) | undefined
   positionNotice?: string | undefined; onEditStage?: ((request: PlanStageRequest) => void) | undefined
 }) {
@@ -339,7 +340,7 @@ function PreviewContents({ session, positionKeys, onEditPosition, positionNotice
       const metrics = sessionPlanMetrics(exercise)
       return <div className="plan-position" key={exercise.id}>
         {key && positionNotice === key && <p className="data-feedback" role="status">Параметры упражнения сохранены.</p>}
-        <ExercisePlanMatrix name={exercise.name} metrics={metrics}
+        <ExercisePlanMatrix name={exercise.name} role={assistant ? exercise.role : undefined} metrics={metrics}
           {...(onEditPosition && key ? { onEdit: () => onEditPosition(key) } : {})} />
       </div>
     })}
@@ -358,8 +359,8 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const lock = useRef(false)
-  const load = useCallback(async () => ({ plan, session: plan.status === 'planned' && template && !template.pendingWeights?.length
-    ? await atlasRepository.previewPlanned(plan.id) : undefined }), [plan, template, exercises])
+  const load = useCallback(async () => ({ plan, session: plan.status === 'planned' && template && (assistant || !template.pendingWeights?.length)
+    ? await atlasRepository.previewPlanned(plan.id, assistant) : undefined }), [plan, template, assistant])
   const { data: loaded, error: previewError } = useStoredData(load)
   const preview = loaded?.session
   const savedPosition = positionNotice && loaded?.plan === plan && JSON.stringify(plan) === JSON.stringify(positionNotice.plan)
@@ -377,18 +378,18 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
   const pending = template?.pendingWeights
   const pendingItems = pending?.length && template ? [...plannedComposition(template, plan), ...pending] : undefined
   const label = action === 'skipped' ? 'Пропустить занятие' : action === 'cancelled' ? 'Отменить занятие' : 'Удалить занятие'
-  const [showProgram, setShowProgram] = useState(assistant)
+  const [showProgram, setShowProgram] = useState(false)
   const week = cycle && weekOnDate(cycle, plan.date)
   const month = compactDate.format(dayNumber(plan.date) * 86400000).replace(/^\d+\s*/, '')
   return <article className="atlas-workout-card">
     <header className={showAssistantDate ? 'atlas-workout-heading atlas-balanced-heading assistant-next-heading' : 'atlas-workout-heading'}>
       {compact && <div className="atlas-date-tile" aria-label={formatDay(plan.date)}><strong>{Number(plan.date.slice(-2))}</strong><small>{month}</small></div>}
       <div>
-        {showAssistantDate && <p className="data-description">Следующая тренировка · <time dateTime={plan.date}>{formatDay(plan.date)}</time></p>}
-        <h3>{template?.name ?? 'Тренировка'}</h3>
+        {showAssistantDate && <p className="data-description"><time dateTime={plan.date}>{formatDay(plan.date)}</time></p>}
+        <h3>{assistant && template ? assistantWorkoutName(template.name, template.id) : template?.name ?? 'Тренировка'}</h3>
         {info && (week || !assistant) && <p className="data-description">{[week && weekTypes[week.type] + ' неделя', (!assistant && info.time)].filter(Boolean).join(' · ')}</p>}
         {!assistant && info && <p className="data-description">{info.items} упр. · {info.workSets} раб. подх.</p>}
-        <p className="atlas-status" data-status={plan.status}>{plannedStatuses[plan.status]}</p>
+        {(!assistant || !showAssistantDate && plan.status !== 'planned') && <p className="atlas-status" data-status={plan.status}>{plannedStatuses[plan.status]}</p>}
       </div>
       {!readOnly && onChanged && !plan.sessionId && <details className="atlas-card-menu">
         <summary aria-label="Действия с тренировкой"><MoreHorizontal size={20} aria-hidden="true" /></summary>
@@ -403,6 +404,7 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
               }
               onEdit?.()
             }}>Изменить занятие</button>
+            {assistant && <><Link to={calendarPath(plan.date, plan.id)}>{showAssistantDate ? 'Перенести занятие' : 'Расписание'}</Link><Link to="/workouts">Программы и упражнения</Link></>}
             <button type="button" onClick={() => setAction('skipped')}>Пропустить занятие</button>
             <button type="button" onClick={() => setAction('cancelled')}>Отменить занятие</button>
           </>}
@@ -410,28 +412,27 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
         </div>
       </details>}
     </header>
-    {assistant && (info || pendingItems) && <div className="assistant-metrics">
-      <div><span>Упражнения</span><b>{info?.items ?? pendingItems?.length}</b></div>
-      <div><span>Подходы</span><b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></div>
-      <div><span>Время</span><b>{info?.time ?? 'Уточняется'}</b></div>
-    </div>}
-    {assistant && info && <p className="data-description atlas-center">{info.stages.map(s => phases[s]).join(' · ')}</p>}
+    {assistant && (info || pendingItems) && <button type="button" className="assistant-metrics" aria-expanded={showProgram}
+      aria-label="Состав тренировки" onClick={() => setShowProgram(!showProgram)}>
+      <span><span>Упражнения</span><b>{info?.items ?? pendingItems?.length}</b></span>
+      <span><span>Подходы</span><b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></span>
+      <span><span>Время</span><b>{info?.time ?? 'Уточняется'}</b></span>
+    </button>}
     {plan.status === 'planned' && <>
       {!readOnly && !onChanged && <div className="atlas-split-actions">
         <button className="data-button" type="button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>
         <Link className="data-button" to={calendarPath(plan.date, plan.id)}>Изменить занятие</Link>
       </div>}
-      {!readOnly && (template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
+      {!readOnly && !showAssistantDate && (!assistant && template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
         to={'/workouts?weights=' + encodeURIComponent(template.id)}>Указать стартовые веса</Link> :
         onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />)}
-      {assistant && <button type="button" className="data-button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Состав тренировки</button>}
-      {showProgram && (template?.pendingWeights?.length ? <ul className="workout-facts">
+      {showProgram && (!assistant && template?.pendingWeights?.length ? <ul className="workout-facts">
         {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>
           <ExercisePlanMatrix name={exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}
             metrics={prescriptionMetrics({ ...prescription, baseWeight: 0 }, true)} />
         </li>)}
       </ul> : previewError ? <p className="storage-error" role="alert">{previewError}</p>
-        : preview ? <PreviewContents session={preview} positionKeys={positionKeys} onEditPosition={onEditPosition}
+        : preview ? <PreviewContents session={preview} assistant={assistant} positionKeys={positionKeys} onEditPosition={onEditPosition}
           onEditStage={readOnly ? undefined : onEditStage} positionNotice={savedPosition} /> : <p className="data-description">Загрузка программы…</p>)}
     </>}
     {plan.sessionId && <Link className="data-button atlas-primary" to={sessionPath(plan.sessionId)}>{plan.status === 'active' ? 'Продолжить тренировку' : 'Посмотреть результаты'}</Link>}
@@ -453,14 +454,19 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
   </article>
 }
 
-export function SessionDayResult({ session }: { session: WorkoutSession }) {
+export function SessionDayResult({ session, assistant = false }: { session: WorkoutSession; assistant?: boolean }) {
   return <article className="atlas-workout-card">
-    <h3>{session.name}</h3>
-    <p className="data-description">{formatDay(workoutDate(session))} · {session.endedAt === null ? 'Выполняется' : 'Выполнена'} · {timeLabel(sessionDuration(session, Date.now()))}</p>
+    <h3>{assistant ? assistantWorkoutName(session.name, session.templateId) : session.name}</h3>
+    <p className="data-description">{formatDay(workoutDate(session))} · {timeLabel(sessionDuration(session, Date.now()))}
+      {assistant ? <span className="assistant-complete" aria-label="Выполнена"> ✓</span> : ` · ${session.endedAt === null ? 'Выполняется' : 'Выполнена'}`}</p>
     <details className="workout-disclosure"><summary>Подходы и результаты</summary>
     {session.exercises.map((exercise) => {
       const actual = exercise.sets.flatMap((set) => set.actual ? [actualLabel(exercise.adjusted, set.actual)] : [])
-      return <p key={exercise.id}>{exercise.name}{actual.length > 0 && ' · ' + actual.join(' / ')}</p>
+      return assistant ? <Link className="data-button assistant-history-matrix" key={exercise.id}
+        to={sessionPath(session.id) + '?exercise=' + encodeURIComponent(exercise.id)}>
+        <ExercisePlanMatrix name={exercise.name} role={exercise.role}
+          metrics={exercise.sets.filter(set => set.actual).map((set, index) => ({ label: set.kind === 'warmup' ? 'Разминка' : 'Подход', value: actual[index]! }))} />
+      </Link> : <p key={exercise.id}>{exercise.name}{actual.length > 0 && ' · ' + actual.join(' / ')}</p>
     })}
     </details>
     <Link className="data-button atlas-primary" to={sessionPath(session.id)}>{session.endedAt === null ? 'Продолжить тренировку' : 'Посмотреть результаты'}</Link>

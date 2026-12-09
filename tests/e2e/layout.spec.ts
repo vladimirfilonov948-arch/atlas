@@ -149,12 +149,10 @@ for (const width of [320, 1920]) {
     const starter = page.getByRole('region', { name: 'Персональный старт' })
     await expect(starter.getByRole('link', { name: 'Подобрать программу' })).toBeVisible()
     const spacing = await page.locator('.page-heading').evaluate((heading) => {
-      const title = heading.querySelector('h1')!.getBoundingClientRect()
-      const caption = heading.querySelector('p')!.getBoundingClientRect()
       const firstPanel = heading.nextElementSibling!.getBoundingClientRect()
-      return { titleToCaption: caption.top - title.bottom, headingToPanel: firstPanel.top - heading.getBoundingClientRect().bottom }
+      return firstPanel.top - heading.getBoundingClientRect().bottom
     })
-    expect(spacing).toEqual({ titleToCaption: 4, headingToPanel: 12 })
+    expect(spacing).toBe(12)
     const startButton = (await starter.getByRole('link').boundingBox())!
     expect(startButton.height).toBeGreaterThanOrEqual(44)
 

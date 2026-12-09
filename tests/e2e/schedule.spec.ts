@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { plan } from '../training-fixtures'
 import { template } from '../session-fixtures'
+import { expectWorkoutSaved, openCompletedEditor } from './assistant-actions'
 
 test('формирует расписание, запускает с главной, восстанавливает заминку и показывает следующее занятие', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -52,12 +53,13 @@ test('формирует расписание, запускает с главн�
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
   await guide.getByRole('button', { name: 'Начать кардио' }).click()
   await guide.getByRole('button', { name: 'Закончить кардио' }).click()
-  await guide.getByRole('button', { name: 'Перейти к заминке' }).click()
   await guide.getByRole('button', { name: 'Растяжка' }).click()
-  await expect(guide.getByRole('status')).toHaveText('Сохранено')
+  await expectWorkoutSaved(guide)
   await page.reload()
   await expect(guide.getByRole('button', { name: 'Растяжка' })).toHaveAttribute('aria-pressed', 'true')
-  await guide.getByRole('button', { name: 'Закончить заминку' }).click()
+  await guide.getByRole('button', { name: 'Завершить тренировку' }).click()
+  await expect(page.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
+  await openCompletedEditor(page)
   await page.getByRole('region', { name: 'План следующего занятия' }).getByRole('button', { name: /Запланировать занятие|Изменить занятие/ }).click()
   const next = page.getByRole('region', { name: 'Следующая тренировка' })
   await expect(next.getByLabel('Тренировочная программа')).toHaveValue('mobility')
@@ -78,9 +80,10 @@ test('формирует расписание, запускает с главн�
   await page.getByRole('button', { name: 'Начать тренировку' }).click()
   await expect(guide.getByRole('heading', { name: 'Разминка' })).toBeVisible()
   await guide.getByRole('button', { name: 'Закончить разминку' }).click()
+  await page.getByRole('button', { name: /^Изменить дату ·/ }).click()
   await page.getByLabel('Дата проведения').fill('2026-11-28')
   await page.getByRole('button', { name: 'Сохранить дату тренировки' }).click()
-  await expect(page.getByRole('region', { name: 'Сводка тренировки' }).getByRole('status')).toHaveText('Сохранено')
+  await expect(page.getByRole('button', { name: 'Изменить дату · 28 нояб.' })).toBeEnabled()
   await page.goto('/calendar?date=2026-11-28')
   await expect(page.getByRole('button', { name: /2026-11-28, Выполнена/ })).toBeVisible()
 })

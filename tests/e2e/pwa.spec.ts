@@ -60,7 +60,7 @@ test('ставит приложение офлайн, впервые откры�
   await startRoutine(page)
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
   await guide.getByRole('button', { name: /Разминка с таймером/ }).click()
-  await expect(guide.getByRole('status')).toHaveText('Сохранено')
+  await expect(guide.getByRole('button', { name: 'Закончить разминку', exact: true })).toBeEnabled()
   const workoutURL = page.url()
   const base = new URL(workoutURL).origin
   await page.close()
@@ -70,7 +70,7 @@ test('ставит приложение офлайн, впервые откры�
   const restored = resumed.getByRole('region', { name: 'Тренировочный ассистент' })
   await expect(restored.getByRole('button', { name: /Разминка с таймером/ })).toContainText('Отметить')
   await restored.getByRole('button', { name: 'Закончить разминку' }).click()
-  await expect(resumed.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+  await expect(resumed.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
 
   await resumed.goto(base + '/settings')
   await expect(resumed.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
@@ -158,7 +158,7 @@ test('ждёт согласия и завершения тренировки, н
     await expect(page.getByText('Сначала закончи текущую тренировку.')).toBeVisible()
     await page.goto(workoutURL)
     await page.getByRole('button', { name: 'Закончить разминку' }).click()
-    await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
     await page.goto(host.base + '/settings')
     const other = await context.newPage()
     await other.goto(host.base + '/analytics')
@@ -175,7 +175,7 @@ test('ждёт согласия и завершения тренировки, н
     expect(names.filter((key) => key.startsWith('atlas-assets:'))).toEqual([expect.stringMatching(/-next$/)])
     await context.setOffline(true)
     await page.goto(workoutURL)
-    await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
   } finally {
     await host.close()
   }

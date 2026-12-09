@@ -86,7 +86,7 @@ test('показывает план и БЖУ из календаря, копи�
   await page.goto('/')
   await page.getByRole('region', { name: 'Сегодняшняя тренировка' }).getByRole('button', { name: 'Начать тренировку' }).click()
   await page.getByRole('button', { name: 'Закончить разминку' }).click()
-  await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
   await page.goto('/nutrition')
   await expect(week.getByRole('button', { name: /23 нояб.*Тренировка выполнена.*3.200/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)

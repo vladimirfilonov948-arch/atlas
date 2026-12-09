@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { catalogById } from '../../src/domain/exerciseCatalog'
 import { createBackup } from '../../src/data/backup'
 import { plank, press, template } from '../session-fixtures'
+import { openCompletedEditor } from './assistant-actions'
 
 test('разделяет карточки ассистента в компактном мобильном интерфейсе', async ({ page }) => {
   for (const theme of ['light', 'dark'] as const) {
@@ -10,7 +11,7 @@ test('разделяет карточки ассистента в компакт
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/')
       const offer = page.getByRole('region', { name: 'Персональный старт' })
-      const current = page.locator('.assistant-day')
+      const current = page.getByRole('button', { name: 'Свободная тренировка', exact: true })
       await expect(offer).toBeVisible()
       await expect(current).toBeVisible()
       const [top, bottom] = await Promise.all([offer.boundingBox(), current.boundingBox()])
@@ -71,12 +72,13 @@ test('учитывает выбранную внеплановую тренир�
   await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
   await expect(page.getByText(/Данные импортированы/)).toBeVisible()
   await page.goto('/')
-  await page.getByRole('button', { name: 'Начать внеплановую тренировку', exact: true }).click()
-  const launch = page.getByRole('dialog', { name: 'Внеплановая тренировка' })
+  await page.getByRole('button', { name: 'Свободная тренировка', exact: true }).click()
+  const launch = page.getByRole('dialog', { name: 'Свободная тренировка' })
   await launch.getByRole('combobox', { name: 'Тренировочная программа' }).selectOption(routine.id)
   await launch.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   await page.getByRole('button', { name: 'Закончить разминку', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
+  await openCompletedEditor(page)
   await page.getByText('Связать с расписанием', { exact: true }).click()
   await page.getByRole('combobox', { name: 'Запланированная тренировка', exact: true }).selectOption(slot.id)
   await page.getByRole('button', { name: 'Учесть в расписании' }).click()
@@ -107,13 +109,13 @@ test('перелистывает расписание ассистента в о
   const card = page.locator('.assistant-day')
   const previous = navigation.getByRole('button', { name: 'Предыдущая' })
   const next = navigation.getByRole('button', { name: 'Следующая' })
-  await expect(previous).toBeDisabled()
+  await expect(previous).toHaveCount(0)
   await expect(card.getByRole('heading', { name: 'Первая' })).toBeVisible()
   await next.click()
   await expect(card.getByRole('heading', { name: 'Вторая' })).toBeVisible()
   await next.click()
   await expect(card.getByRole('heading', { name: 'Третья' })).toBeVisible()
-  await expect(next).toBeDisabled()
+  await expect(next).toHaveCount(0)
   await previous.click()
   await expect(card.getByRole('heading', { name: 'Вторая' })).toBeVisible()
   await navigation.getByRole('button', { name: 'Текущая' }).click()

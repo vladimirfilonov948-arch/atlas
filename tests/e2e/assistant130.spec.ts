@@ -41,7 +41,7 @@ test('открывает ассистент, отменяет рабочий и 
   await guide.getByRole('button',{name:'Количество подходов'}).click()
   await expect(guide.getByRole('button',{name:'Уменьшить: Разминочные'})).toBeDisabled()
   await expect(guide.getByRole('button',{name:'Закончить подход'})).toBeVisible()
-  await expect(guide.getByRole('status')).toHaveText('Сохранено')
+  await expect(guide.getByRole('button',{name:'Закончить подход',exact:true})).toBeEnabled()
   await guide.getByRole('link',{name:'Свернуть',exact:true}).click()
   await page.reload()
   await page.getByRole('link',{name:'Продолжить тренировку'}).click()

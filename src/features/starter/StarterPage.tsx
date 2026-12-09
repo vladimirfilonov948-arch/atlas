@@ -3,14 +3,13 @@ import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
 import { catalogById } from '../../domain/exerciseCatalog'
 import { Activity, ArrowLeft, Check, Dumbbell, Flame, HeartPulse, MoveUpRight, Target } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { atlasRepository } from '../../data/repository'
-import { dayNumber, dayString, formatDay, monday, todayDate } from '../../domain/dates'
+import { dayNumber, dayString, monday, todayDate } from '../../domain/dates'
 import { accents, buildStarterPlan, conflictingGoals, defaultAnswers, energyDirections, experienceLevels, fullKit, goals, gymKit, rankPrograms, requiresManual, starterScheduleMode, venues } from '../../domain/starterPrograms'
 import type { Accent, Onboarding, ProgramId, StartAnswers } from '../../domain/starterPrograms'
 import { scheduleSlots } from '../../domain/schedule'
-import { useWellness } from '../wellness/useWellness'
-import { activities, cycleTypes, sexes, weekTypes } from '../../domain/training'
+import { activities, sexes, weekTypes } from '../../domain/training'
 import { equipmentNames } from '../../domain/workouts'
 import { Choices, Field, errorMessage } from '../formFields'
 import { useStoredData } from '../useStoredData'
@@ -21,9 +20,11 @@ type Context = Awaited<ReturnType<typeof load>>
 const headings = ['К чему стремишься?', 'Твои параметры', 'Твой опыт', 'Твои возможности', 'Твой стартовый план']
 const goalIcons = [Dumbbell, MoveUpRight, Flame, Target, HeartPulse, Activity]
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-const count = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
-const goalNotes = ['Мышечная масса и развитие телосложения','Развитие силовых показателей','Сохранение мышц и снижение массы тела',
-  'Рекомпозиция и укрепление мышц','Сохранение физической формы','Развитие общей работоспособности']
+const goalNotes = ['Увеличить мышечную массу', 'Поднимать больший вес', 'Снизить долю жира',
+  'Укрепить мышцы и снизить долю жира', 'Сохранить текущую форму', 'Дольше выдерживать нагрузку']
+const experienceNotes = { new: 'Только начинаю или возвращаюсь после перерыва',
+  regular: 'Занимаюсь регулярно', advanced: 'Давно тренируюсь по программе' } as const
+const cycleLengths = { 4: '4 недели', 6: '6 недель', 8: '8 недель', 10: '10 недель', 12: '12 недель', 16: '16 недель' }
 
 export function StarterPage() {
   const { data, error } = useStoredData(load)
@@ -38,7 +39,7 @@ function AccentPicker({ selected, change }: { selected: Accent[]; change: (value
     const angle = index * 2 * Math.PI / items.length - Math.PI / 2
     return [128 + 74 * scale * Math.cos(angle), 112 + 74 * scale * Math.sin(angle)] as const
   }
-  return <details className="starter-options" open={selected.length ? true : undefined}>
+  return <details className="starter-options">
     <summary>Мышечные акценты</summary>
     <p className="data-description">До трёх групп. Остальные остаются в программе.</p>
     <svg className="starter-radar" viewBox="0 0 256 218" role="img"
@@ -71,11 +72,12 @@ function StarterForm({ context }: { context: Context }) {
   const [allowOverlap, setAllowOverlap] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
+  const [choosingProgram, setChoosingProgram] = useState(false)
+  const [editingLength, setEditingLength] = useState(false)
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const latest = useRef(state)
   const title = useRef<HTMLHeadingElement>(null)
   const { step, answers } = state
-  const wellness = useWellness()
   const wanted = [answers.goal, answers.secondaryGoal].filter(Boolean)
   const mode = starterScheduleMode(answers)
   const today = todayDate()
@@ -134,7 +136,7 @@ function StarterForm({ context }: { context: Context }) {
     setBusy(true)
     setFailure(undefined)
     try {
-      await save({ ...latest.current, dismissed: true })
+      await save(latest.current)
       navigate(destination, { replace: true })
     } catch { /* Error is reported by save. */ }
     finally { setBusy(false) }
@@ -147,12 +149,12 @@ function StarterForm({ context }: { context: Context }) {
     try {
       await writes.current
       await atlasRepository.applyStarter(plan.program.id, latest.current.answers, false, allowOverlap, inheritance)
-      navigate('/workouts?starter=' + plan.program.id, { replace: true })
+      navigate('/', { replace: true })
     } catch (cause) { setFailure(errorMessage(cause)) }
     finally { setBusy(false) }
   }
 
-  function numeric(label: string, key: 'age' | 'height' | 'weight' | 'targetWeight' | 'years', min: number, max: number, integer = false) {
+  function numeric(label: string, key: 'age' | 'height' | 'weight' | 'targetWeight', min: number, max: number, integer = false) {
     return <Field label={label}><input type="number" min={min} max={max} step={integer ? 1 : 'any'} defaultValue={answers[key]}
       onChange={(event) => {
         const field = event.currentTarget
@@ -170,14 +172,11 @@ function StarterForm({ context }: { context: Context }) {
   }
 
   return <section className="surface atlas-panel starter-shell" aria-label="Персональный старт">
-    <header className="starter-header"><strong>А Т Л А С</strong>
-      <button type="button" className="return-link" disabled={busy} onClick={() => void leave('/')}>Пропустить настройку</button>
-    </header>
-    <div className="starter-meter" role="progressbar" aria-label="Шаг настройки" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1}>
-      {headings.map((name, index) => <span key={name} data-done={index <= step} />)}
-    </div>
     <div className="starter-step-heading">
-      <p className="atlas-kicker">Шаг {step + 1} из 5</p>
+      <div className="starter-progress" role="progressbar" aria-label="Шаг настройки" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1}>
+        <p>Шаг {step + 1} из 5</p>
+        <div className="starter-meter" aria-hidden="true">{headings.map((name, index) => <span key={name} data-done={index <= step} />)}</div>
+      </div>
       <h1 ref={title} id="page-title" tabIndex={-1}>{headings[step]}</h1>
     </div>
     <fieldset className="starter-step" key={step} disabled={busy}>
@@ -198,9 +197,11 @@ function StarterForm({ context }: { context: Context }) {
           </button>
         })}
       </div>
-      <p className="data-description">Выбрано {wanted.length} из 2 целей</p>
       {answers.goal && answers.secondaryGoal && <button type="button" className="data-button" onClick={() =>
         update({ goal: answers.secondaryGoal, secondaryGoal: answers.goal } as Partial<StartAnswers>)}>Поменять приоритет целей</button>}
+      <details className="starter-options"><summary>Целевой вес</summary>
+        {numeric('Целевой вес, кг (необязательно)', 'targetWeight', 20, 500)}
+      </details>
       </>}
       {step === 1 && <>
         <p className="data-description">Эти данные помогают рассчитать питание. Программу можно подобрать и без них.</p>
@@ -212,14 +213,10 @@ function StarterForm({ context }: { context: Context }) {
             onChange={(event) => update({ sex: (event.target.value || undefined) as StartAnswers['sex'] } as Partial<StartAnswers>)} /></Field>
           {numeric('Рост, см', 'height', 50, 260)}
           {numeric('Текущий вес, кг', 'weight', 20, 500)}
-          {numeric('Целевой вес, кг (необязательно)', 'targetWeight', 20, 500)}
           <Field label="Повседневная активность"><Choices options={{ '': 'Не указана', ...activities }} value={answers.activity ?? ''}
             onChange={(event) => update({ activity: (event.target.value || undefined) as StartAnswers['activity'] } as Partial<StartAnswers>)} /></Field>
+          <p className="data-description">Движение в течение дня без учёта тренировок.</p>
         </div>
-        {answers.sex === 'female' && <label className="starter-check"><input type="checkbox"
-          checked={wellness.data?.settings.periods ?? false} onChange={(event) => {
-            void atlasRepository.saveWellness({ periods: event.currentTarget.checked }).catch((cause: unknown) => setFailure(errorMessage(cause)))
-          }} /> Включить локальный учёт менструального цикла</label>}
         {answers.age !== undefined && answers.age < 18 && <p className="starter-inset">Для несовершеннолетних доступна ручная настройка. Обсуди нагрузку со специалистом.</p>}
         <label className="starter-check"><input type="checkbox" checked={answers.limited}
           onChange={(event) => update({ limited: event.target.checked })} /> Есть ограничения, тревожные симптомы или беременность</label>
@@ -228,9 +225,9 @@ function StarterForm({ context }: { context: Context }) {
         <div className="starter-choice-list" role="group" aria-label="Опыт">{Object.entries(experienceLevels).map(([id, label]) =>
           <button type="button" className="starter-choice" key={id} aria-pressed={answers.experience === id}
             onClick={() => update({ experience: id as keyof typeof experienceLevels })}><Dumbbell size={18} aria-hidden="true" />
-            <strong>{label}</strong>{answers.experience === id && <Check size={18} aria-hidden="true" />}
+            <span><strong>{label}</strong><small>{experienceNotes[id as keyof typeof experienceNotes]}</small></span>
+            {answers.experience === id && <Check size={18} aria-hidden="true" />}
           </button>)}</div>
-        {numeric('Стаж в годах (необязательно)', 'years', 0, 100)}
         {answers.experience && answers.experience !== 'new' && <label className="starter-check">
           <input type="checkbox" checked={answers.basicSkill} onChange={(event) => update({ basicSkill: event.target.checked })} />
           Освоена техника приседаний, жима и становой тяги
@@ -240,7 +237,7 @@ function StarterForm({ context }: { context: Context }) {
         <div className="catalog-chips" role="group" aria-label="Где ты тренируешься">{Object.entries(venues).map(([id, label]) =>
           <button type="button" key={id} aria-pressed={answers.venue === id} onClick={() =>
             update({ venue: id as StartAnswers['venue'], equipment: id === 'gym' ? gymKit : [] })}>{label}</button>)}</div>
-        <details className="starter-options" open><summary>Доступное оборудование</summary>
+        <details className="starter-options" key={answers.venue} open={answers.venue === 'home'}><summary>Доступное оборудование</summary>
           <div className="catalog-chips">{fullKit.map((id) => <button type="button" key={id} aria-pressed={answers.equipment.includes(id)}
             onClick={() => update({ equipment: answers.equipment.includes(id) ? answers.equipment.filter((key) => key !== id) : [...answers.equipment,id] })}>
             {equipmentNames[id]}</button>)}</div>
@@ -251,8 +248,8 @@ function StarterForm({ context }: { context: Context }) {
           <Field label="Минут на тренировку"><Choices options={{ 15: 'до 15', 20: 'до 20', 30: 'до 30', 45: 'до 45', 60: 'до 60', 90: 'до 90', 120: 'до 120' }}
             value={answers.minutes} onChange={(event) => update({ minutes: Number(event.target.value) })} /></Field>
         </div>
-        <section className="starter-schedule" aria-label="Дни тренировок">
-          <h2>Дни тренировок</h2>
+        <details className="starter-options starter-schedule" open={mode === 'weekdays' ? true : undefined}>
+          <summary>Изменить расписание</summary>
           <div className="catalog-chips">
             <button type="button" aria-pressed={mode === 'automatic'} onClick={() => update({ scheduleMode: 'automatic' })}>Автоматическое расписание</button>
             <button type="button" aria-pressed={mode === 'weekdays'} onClick={() => update({ scheduleMode: 'weekdays' })}>Выбрать дни недели</button>
@@ -264,11 +261,8 @@ function StarterForm({ context }: { context: Context }) {
               <span key={label} data-day={previewDays.some(({ date }) => dayNumber(date) - monday(dayNumber(date)) === index)
                 ? 'training' : 'rest'}>{label}</span>)}
           </div>
-          <p className="data-description">{mode === 'automatic' ? 'Так распределятся ближайшие семь дней. Ничего отмечать не нужно.'
-            : manualIncomplete ? `Выбрано ${answers.weekdays.length}. Для этой частоты нужно ${answers.frequency} дня.` : 'Дни сохранены в черновике.'}</p>
-        </section>
-        <label className="starter-check"><input type="checkbox" checked={answers.split}
-          onChange={(event) => update({ split: event.target.checked })} /> Предпочитаю тренировать группы мышц в разные дни</label>
+          {manualIncomplete && <p className="data-description">Выбери {answers.frequency} дн. в неделю.</p>}
+        </details>
         <AccentPicker selected={answers.priorities} change={(priorities) => update({ priorities })} />
       </>}
       {step === 4 && <>
@@ -279,46 +273,47 @@ function StarterForm({ context }: { context: Context }) {
               onChange={(event) => update({ energyDirection: (event.target.value || undefined) as StartAnswers['energyDirection'] } as Partial<StartAnswers>)} /></Field>
           </div>}
           {picked ? <>
-            <Field label="Программа"><Choices value={picked.id} onChange={(event) => setProgram(event.target.value as ProgramId)}
-              options={Object.fromEntries(compatible.map((entry, index) => [entry.id, entry.name + (index === 0 ? ' · рекомендуем' : '')]))} /></Field>
-            {compatible.length > 1 && <ul className="workout-facts">{compatible.map((item) => <li key={item.id}><strong>{item.name}</strong> · {item.focus.toLowerCase()}, {item.format.toLowerCase()}</li>)}</ul>}
+            <h2>{picked.name}</h2>
+            <p className="data-description">{picked.description}</p>
+            <p className="data-description">{answers.frequency} в неделю · до {picked.maxMinutes} мин</p>
+            {compatible.length > 1 && <button type="button" className="data-button" aria-expanded={choosingProgram}
+              onClick={() => setChoosingProgram(!choosingProgram)}>Изменить программу</button>}
+            {choosingProgram && <Field label="Программа"><Choices value={picked.id} onChange={(event) => {
+              setProgram(event.target.value as ProgramId); setChoosingProgram(false)
+            }} options={Object.fromEntries(compatible.map((entry) => [entry.id, entry.name]))} /></Field>}
             {overlapping && <label className="starter-check">
               <input type="checkbox" checked={allowOverlap} onChange={(event) => setAllowOverlap(event.currentTarget.checked)} />
               Добавить отдельный цикл, несмотря на пересечение дат
             </label>}
-            <p className="data-description">{picked.focus} · {answers.frequency} в неделю · до {picked.maxMinutes} мин</p>
-            <p className="data-description">{picked.description} Укладывается в выбранное время и использует доступное оборудование.</p>
-            <Field label="Длительность цикла"><Choices value={answers.weeks}
-              options={{ 4: '4 недели', 6: '6 недель', 8: '8 недель', 10: '10 недель', 12: '12 недель', 16: '16 недель' }}
-              onChange={(event) => update({ weeks: Number(event.target.value) })} /></Field>
-            {plan && <div className="starter-inset">
-              <strong>{cycleTypes[plan.cycle.type]} · {formatDay(plan.cycle.start)} – {formatDay(plan.cycle.end)}</strong>
-              <span>{plan.cycle.sequence.map((entry) => weekTypes[entry]).join(' → ')}</span>
-              <span>{plan.program.days.map(({ title }) => title).join(' → ')}</span>
-              <span>{plan.planned.length} занятий · прогрессия повторений в диапазоне и длительности для упражнений на время</span>
-              <span>Ближайшие дни: {plan.planned.slice(0, 4).map((entry) => formatDay(entry.date)).join(', ')}</span>
-            </div>}
-            {plan?.intake && !('problem' in plan.intake) && plan.intake.day.macros ? <div className="starter-inset">
-              <strong>Питание на день старта</strong>
-              <span>Поддержание {count.format(plan.intake.energy.maintenance)} ккал · цель {count.format(plan.intake.day.calories!)} ккал</span>
-              <span>Б {count.format(plan.intake.day.macros.protein)} · Ж {count.format(plan.intake.day.macros.fat)} · У {count.format(plan.intake.day.macros.carbs)} г · вода {count.format(plan.intake.water.base + (plan.intake.water.extra ?? 0))} л</span>
-            </div> : <p className="data-description">Ориентиры питания появятся после заполнения профиля.</p>}
+            {editingLength ? <Field label="Длительность цикла"><Choices autoFocus value={answers.weeks}
+              options={{ ...cycleLengths, [answers.weeks]: cycleLengths[answers.weeks as keyof typeof cycleLengths] ?? `${answers.weeks} нед.` }}
+              onBlur={() => setEditingLength(false)} onChange={(event) => { update({ weeks: Number(event.target.value) }); setEditingLength(false) }} /></Field>
+              : <button type="button" className="data-button starter-cycle-length" onClick={() => setEditingLength(true)}>
+                <span>Длительность цикла</span><strong>{cycleLengths[answers.weeks as keyof typeof cycleLengths] ?? `${answers.weeks} нед.`}</strong>
+              </button>}
             {plan && <MemoryPanel positions={templateMemoryPositions(plan.templates,
               Object.fromEntries([...catalogById].map(([key, item]) => [key, item.name])))}
               choices={inheritance} onChange={setInheritance} />}
-            <details className="starter-options"><summary>Посмотреть упражнения и порядок дней</summary><ProgramPreview key={picked.id} program={picked} /></details>
-            {context.hadData && <p className="data-description">При повторном применении сохранённые профиль, циклы и шаблоны остаются без изменений.</p>}
+            <details className="starter-options"><summary>Состав программы</summary>
+              <ProgramPreview key={picked.id} program={picked} showHeading={false} />
+              {plan && <p className="data-description">{plan.cycle.sequence.map((entry) => weekTypes[entry]).join(' → ')}</p>}
+            </details>
           </> : <p className="starter-inset">Готовые программы не уложились в выбранные условия. Измени длительность, частоту или оборудование либо настрой программу вручную.</p>}
+          <details className="starter-options"><summary>Настройки программы</summary>
+            <label className="starter-check"><input type="checkbox" checked={answers.split}
+              onChange={(event) => update({ split: event.target.checked })} /> Группы мышц в разные дни</label>
+          </details>
         </>}
         <button type="button" className="return-link" onClick={() => void leave('/workouts')}>Настроить вручную</button>
       </>}
     </fieldset>
     {(failure || planError) && <p className="storage-error" role="alert">{failure ?? planError}</p>}
     <footer className="starter-actions">
-      {step > 0 ? <button type="button" className="data-button" disabled={busy} onClick={() => void go(step - 1)}>
-        <ArrowLeft size={16} aria-hidden="true" /> Назад</button> : <Link className="return-link" to="/">На главную</Link>}
+      {step > 0 && <button type="button" className="data-button" disabled={busy} onClick={() => void go(step - 1)}>
+        <ArrowLeft size={16} aria-hidden="true" /> Назад</button>}
+      <button type="button" className="data-button" disabled={busy} onClick={() => void leave('/')}>Выйти</button>
       {step < 4 ? <button className="data-button data-button-accent" type="button" disabled={busy || (step === 3 && manualIncomplete)} onClick={() => void go(step + 1)}>Продолжить</button>
-        : plan && <button className="data-button data-button-accent" type="button" disabled={busy || (!!overlapping && !allowOverlap)} onClick={() => void apply()}>Применить план</button>}
+        : plan && <button className="data-button data-button-accent" type="button" disabled={busy || (!!overlapping && !allowOverlap)} onClick={() => void apply()}>Начать программу</button>}
     </footer>
   </section>
 }

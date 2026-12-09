@@ -191,10 +191,9 @@ export function AppShell() {
           {offline.update && !offline.deferred && currentPage !== settings && !matchPath('/workouts/session/:sessionId', pathname) && <p className="app-release-notice">
             <Link to={settings.path}>Доступно обновление АТЛАСА</Link>
           </p>}
-          {!readingGuide && <ContextHelp key={pathname + ":intro"} path={pathname} intro />}
+          {!readingGuide && pathname !== '/' && <ContextHelp key={pathname + ":intro"} path={pathname} intro />}
           <Outlet />
-          {pathname !== sections.workouts.path && <ContextHelp key={pathname} path={pathname} />}
-          {pathname === '/' && offline.status === 'ready' && <p className="app-release-notice" role="status">АТЛАС готов к работе без интернета</p>}
+          {pathname !== '/' && pathname !== sections.workouts.path && !matchPath('/workouts/session/:sessionId', pathname) && <ContextHelp key={pathname} path={pathname} />}
         </main>
       </div>
       <MobileNavigation />

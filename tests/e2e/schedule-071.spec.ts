@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { plan } from '../training-fixtures'
 import { template } from '../session-fixtures'
+import { openCompletedEditor } from './assistant-actions'
 
 const cycle = { ...plan, id: 'atlas-test-cycle', name: 'Прометей', overrides: {}, start: '2026-11-27', end: '2026-12-20' }
 const upper = { ...template, id: 'upper', name: 'Верх тела', items: [],
@@ -25,29 +26,35 @@ async function seed(page: Page, options: { rotation?: boolean; future?: boolean 
 
 async function finish(page: Page) {
   await page.getByRole('button', { name: 'Закончить разминку' }).click()
-  await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Итоги тренировки' })).toBeVisible()
 }
 
 test('начинает будущее занятие сегодня и отдельно проводит вторую тренировку', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await seed(page, { future: true })
   await page.goto('/')
-  await page.getByRole('region', { name: 'Следующая тренировка' }).getByRole('button', { name: 'Начать тренировку' }).click()
+  await page.getByRole('button', { name: 'Следующая', exact: true }).click()
+  const upcoming = page.getByRole('region', { name: 'Следующая тренировка' })
+  await upcoming.getByLabel('Действия с тренировкой').click()
+  await upcoming.getByRole('link', { name: 'Перенести занятие', exact: true }).click()
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Дата запуска тренировки' })
   await expect(dialog.getByLabel('Провести тренировку сегодня')).toBeChecked()
   await dialog.getByRole('button', { name: 'Начать тренировку' }).click()
   await finish(page)
+  await openCompletedEditor(page)
   await page.getByRole('region', { name: 'План следующего занятия' }).getByRole('button', { name: /Запланировать занятие|Изменить занятие/ }).click()
   await expect(page.getByRole('region', { name: 'Следующая тренировка' }).getByLabel('Дата следующего занятия')).toHaveValue('2026-11-29')
   await page.getByRole('button', { name: 'Пропустить предложение' }).click()
   await page.goto('/dashboard')
   await expect(page.getByRole('progressbar', { name: 'Тренировочный план' })).toHaveAttribute('value', '100')
   await page.goto('/')
-  await page.getByRole('button', { name: 'Начать внеплановую тренировку' }).click()
-  const independent = page.getByRole('dialog', { name: 'Внеплановая тренировка' })
+  await page.getByRole('button', { name: 'Свободная тренировка' }).click()
+  const independent = page.getByRole('dialog', { name: 'Свободная тренировка' })
   await independent.getByLabel('Тренировочная программа').selectOption('upper')
   await independent.getByRole('button', { name: 'Начать тренировку' }).click()
   await finish(page)
+  await openCompletedEditor(page)
   await expect(page.getByRole('region', { name: 'План следующего занятия' })).toBeVisible()
   await page.goto('/calendar?date=2026-11-29')
   await expect(page.getByRole('button', { name: '2026-11-29, Тяжёлая' })).toBeVisible()
@@ -63,6 +70,7 @@ test('после запуска из шаблона предлагает отс�
   await page.goto('/workouts')
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   await finish(page)
+  await openCompletedEditor(page)
   await page.getByRole('region', { name: 'План следующего занятия' }).getByRole('button', { name: /Запланировать занятие|Изменить занятие/ }).click()
   const next = page.getByRole('region', { name: 'Следующая тренировка' })
   await expect(next.getByText(/Низ тела. У тебя пока нет такой программы/)).toBeVisible()
@@ -98,6 +106,7 @@ test('переносит тренировку из календаря на вы�
   await page.goto('/calendar?date=2026-12-02')
   await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   await finish(page)
+  await openCompletedEditor(page)
   await page.getByRole('region', { name: 'План следующего занятия' }).getByRole('button', { name: /Запланировать занятие|Изменить занятие/ }).click()
   await expect(page.getByRole('region', { name: 'Следующая тренировка' }).getByLabel('Дата следующего занятия')).toHaveValue('2026-12-04')
 })

@@ -1,6 +1,6 @@
 import { Play } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { formatDay, isDate, todayDate } from '../../domain/dates'
 import { canRun } from '../../domain/schedule'
@@ -27,7 +27,6 @@ export function WorkoutLaunch({ plan, templates = [], onMoved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const available = templates.filter(canRun)
-  const needsWeights = available.some((row) => row.id === template && row.pendingWeights?.length)
   if (plan && plan.status !== 'planned') return null
   const selectedDate = choice === 'today' ? today : day
 
@@ -60,18 +59,19 @@ export function WorkoutLaunch({ plan, templates = [], onMoved }: {
     setSameDay(false)
     setChoice('today')
     setDay(today)
+    setTemplate('')
     if (plan?.date === today) void launch(today)
     else dialog.current?.showModal()
   }
 
   return <>
     <button type="button" className={plan ? 'data-button data-button-accent atlas-primary' : 'data-button atlas-unplanned'}
-      disabled={busy} onClick={open}><Play size={16} aria-hidden="true" />{plan ? 'Начать тренировку' : 'Начать внеплановую тренировку'}</button>
+      disabled={busy} onClick={open}><Play size={16} aria-hidden="true" />{plan ? 'Начать тренировку' : 'Свободная тренировка'}</button>
     {error && plan?.date === today && <p className="storage-error" role="alert">{error}</p>}
-    <dialog className="confirm-dialog atlas-launch" ref={dialog} aria-label={plan ? 'Дата запуска тренировки' : 'Внеплановая тренировка'}
+    <dialog className="confirm-dialog atlas-launch" ref={dialog} aria-label={plan ? 'Дата запуска тренировки' : 'Свободная тренировка'}
       onCancel={(event) => { if (busy) event.preventDefault() }}>
       <form className="atlas-form" onSubmit={(event) => { event.preventDefault(); void launch(plan ? selectedDate : today) }}>
-        <h2>{plan ? 'Когда провести тренировку?' : 'Внеплановая тренировка'}</h2>
+        <h2>{plan ? 'Когда провести тренировку?' : 'Свободная тренировка'}</h2>
         {plan ? <>
           <p className="data-description">Запланирована на {formatDay(plan.date)}.</p>
           <label className="progression-check"><input type="radio" name="launch-choice" checked={choice === 'today'} disabled={busy}
@@ -84,14 +84,13 @@ export function WorkoutLaunch({ plan, templates = [], onMoved }: {
             disabled={busy} onChange={(event) => setShift(event.currentTarget.checked)} />Сдвинуть последующие автоматические занятия</label>}
           {selectedDate > today && <label className="progression-check"><input type="checkbox" checked={sameDay}
             disabled={busy} onChange={(event) => setSameDay(event.currentTarget.checked)} />Разрешить второе занятие в этот день</label>}
-        </> : available.length ? <Field label="Тренировочная программа"><Choices value={template} required disabled={busy}
-          options={{ '': 'Выберите шаблон', ...Object.fromEntries(available.map(({ id, name }) => [id, name])) }}
-          onChange={(event) => setTemplate(event.currentTarget.value)} /></Field> : <p>Создайте программу, чтобы начать тренировку. <Link to="/workouts">Открыть программы</Link></p>}
-        {needsWeights && <Link className="data-button" to={'/workouts?weights=' + encodeURIComponent(template)}>Указать стартовые веса</Link>}
+        </> : <Field label="Тренировочная программа"><Choices value={template} disabled={busy}
+          options={{ '': 'Без программы', ...Object.fromEntries(available.map(({ id, name }) => [id, name])) }}
+          onChange={(event) => setTemplate(event.currentTarget.value)} /></Field>}
         {error && <p className="storage-error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button className="data-button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Отмена</button>
-          <button className="data-button data-button-accent" disabled={busy || (!plan && (!template || needsWeights))}>
+          <button className="data-button data-button-accent" disabled={busy}>
             {plan && selectedDate > today ? 'Перенести занятие' : 'Начать тренировку'}
           </button>
         </div>

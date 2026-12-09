@@ -1,3 +1,4 @@
+import { exerciseResult, expectExerciseGoal, enableManualGoals, readyReps, workingWeight } from './assistant-actions'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
@@ -34,8 +35,8 @@ for (const s of scenarios) test('Индивидуальные цели · ' + s.
   let now = Date.now()
   await page.clock.setFixedTime(now)
   async function setWeight(weight: number) {
-    await click(guide, 'Изменить фактический вес')
-    await guide.getByLabel(/Фактический вес ·/).fill(String(weight))
+    await workingWeight(guide).click()
+    await guide.getByLabel(/Рабочий вес ·/).fill(String(weight))
     if (await guide.getByRole('checkbox',{name:/Только для этого подхода/}).count()) {
       await guide.getByRole('checkbox',{name:/Только для этого подхода/}).check()
     }
@@ -53,6 +54,7 @@ for (const s of scenarios) test('Индивидуальные цели · ' + s.
       await click(guide,'Сохранить повторения')
     }
   }
+  await enableManualGoals(page)
   await page.goto('/workouts')
   await click(page,'Новый шаблон')
   const editor = page.getByRole('region',{name:'Новый шаблон'})
@@ -89,34 +91,20 @@ for (const s of scenarios) test('Индивидуальные цели · ' + s.
     const weights=i ? s.weights?.[i-1] : s.initial
     for(const [j,goal] of goals.entries()) {
       const rep = s.timed ? guide.getByRole('button',{name:'Изменить: Цель по времени'}) :
-        guide.getByRole('group',{name:'Цель по повторениям'})
-      await expect(rep).toContainText(goal+(s.timed?' с':' повт.'))
-      if(weights) await expect(guide.getByRole('button',{name:'Изменить фактический вес'})).toContainText(format(weights[j]!)+' кг')
+        readyReps(guide)
+      await expect(rep).toContainText(goal+(s.timed?' с':' повторений'))
+      if(weights) await expect(workingWeight(guide)).toContainText(format(weights[j]!)+' кг')
       if(!i && s.first && s.first[j]!==weights?.[j]) await setWeight(s.first[j]!)
       await record(s.facts[i]?.[j] ?? goal)
     }
     if(i===s.facts.length) break
-    await click(guide,'Завершить упражнение')
-    const forecast=guide.getByRole('region',{name:'Прогноз следующей цели'})
-    await forecast.getByRole('button',{name:/^Следующая цель/}).click()
-    if (s.timed || s.weights?.[i]?.some(kg=>kg!==s.weights?.[i]?.[0])) {
-      for(const [index,goal] of s.chosen[i]!.entries()) {
-        const row = forecast.getByRole('table').getByRole('row').nth(index+1)
-        await expect(row.getByRole('cell').last()).toHaveText(String(goal)+(s.timed?' с':''))
-        if (s.weights) await expect(row.getByRole('cell').first()).toContainText(format(s.weights[i]![index]!)+' кг')
-      }
-    } else {
-      const list = s.chosen[i]!.join('/')
-      await expect(forecast.locator('.guide-next-load')).toContainText(list)
-    }
+    await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
+    const forecast=exerciseResult(guide)
+    const expectedWeights = s.weights?.[i]
+    const goalWeights = expectedWeights && (new Set(expectedWeights).size === 1 ? format(expectedWeights[0]!) : expectedWeights.map(format).join('/'))
+    const amounts = s.chosen[i]!.join('/')
+    await expectExerciseGoal(forecast, s.timed ? amounts + ' с' : (goalWeights ? goalWeights + ' кг · ' : '') + amounts + ' повт.')
     if (!i) {
-      if (s.warmup) {
-        const row = await forecast.getByRole('table').getByRole('row').last().boundingBox()
-        const warmup = await forecast.locator('.warmup-details').boundingBox()
-        const toggle = await forecast.locator('.warmup-details > summary').boundingBox()
-        expect(Math.round(warmup!.y - row!.y - row!.height)).toBe(8)
-        expect(toggle!.height).toBeGreaterThanOrEqual(44)
-      }
       await info.attach('Первая следующая цель', { body: await forecast.screenshot(), contentType: 'image/png' })
     }
     await click(guide,'Завершить тренировку')

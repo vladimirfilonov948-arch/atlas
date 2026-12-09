@@ -2,12 +2,19 @@ import { formatDay } from '../../domain/dates'
 import type { SessionExercise, SetActual, SetTarget } from '../../domain/sessions'
 import { techniques } from '../../domain/sessions'
 import { weightUnits } from '../../domain/workouts'
+import { programs } from '../../domain/starterPrograms'
 import type { Prescription } from '../../domain/workouts'
 
 const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 const dateTime = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })
 
 export function sessionDate(timestamp: number, date?: string) { return date ? formatDay(date) + ' ' + date.slice(0, 4) : dateTime.format(timestamp) }
+
+export function assistantWorkoutName(name: string, templateId: string) {
+  const program = programs.find(({ id }) => templateId.startsWith(`starter:${id}:`))
+  const prefix = program && program.name + ' · '
+  return prefix && name.startsWith(prefix) ? name.slice(prefix.length) : name
+}
 
 export function timeLabel(ms: number) {
   const seconds = Math.ceil(ms / 1000)

@@ -14,8 +14,8 @@ const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const exactWeight = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 
-export function ProgressionPreview({ session, exercise, factActions }: {
-  session: WorkoutSession; exercise: SessionExercise; factActions?: ReactNode
+export function ProgressionPreview({ session, exercise, factActions, simple = false }: {
+  session: WorkoutSession; exercise: SessionExercise; factActions?: ReactNode; simple?: boolean
 }) {
   const [detail, setDetail] = useState<'fact' | 'next'>()
   const factId = useId()
@@ -53,6 +53,31 @@ export function ProgressionPreview({ session, exercise, factActions }: {
   const comparedActual = full?.actual ?? (goalsChanged ? liveActual : matchedActual)
   const comparedPlan = full?.reference ?? (goalsChanged ? livePlan : matchedPlan)
   const exactGoal = next ? loadLabel(next, exercise.base) : ''
+  if (simple) {
+    const comparison = analysis.comparisons.initialPlan ?? analysis.comparisons.fullOriginalPlan
+    const facts = <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>{factActions}</div>
+    return <section className="guide-forecast" aria-label="Результат упражнения">
+      <div className="guide-forecast-panels" data-individual={individual || undefined}>
+        <button type="button" className="guide-forecast-card" aria-expanded={detail === 'fact'} aria-controls={factId}
+          onClick={() => setDetail(detail === 'fact' ? undefined : 'fact')}>
+          <span className="guide-forecast-label">Сделано <ChevronDown size={16} aria-hidden /></span>
+          <strong>{decimal.format(total)} {unit}</strong><span>{recorded} подх.</span>
+        </button>
+        {individual && facts}
+        <div className="guide-forecast-card guide-forecast-next">
+          <span className="guide-forecast-label">Следующая цель</span>
+          {individual && next ? <GoalSetTable goal={next} plan={exercise.base} showHeading={false} />
+            : <><strong>{nextValue}</strong>{count !== undefined && <span className="guide-forecast-subvalue">{count} подх.
+              {next?.weight !== undefined && repetitions !== undefined && ` × ${repetitions} повт.`}</span>}</>}
+        </div>
+      </div>
+      {!individual && facts}
+      {comparison && <div className="guide-forecast-change">
+        <span>К исходному плану</span><strong>{comparison.percent === 0 ? 'План выполнен' : `${signed.format(comparison.percent)}%`}</strong>
+      </div>}
+      {recommendation.warnings.length > 0 && <p className="storage-error">{recommendation.warnings[0]}</p>}
+    </section>
+  }
   const varyingReps = next?.reps?.length && next.reps.some(amount => amount !== next.reps?.[0]) ? next.reps : undefined
   const loadSummary = showBase ? recommendation.reason : undefined
   const ChangeIcon = change === null || change === 0 ? Minus : change > 0 ? TrendingUp : TrendingDown

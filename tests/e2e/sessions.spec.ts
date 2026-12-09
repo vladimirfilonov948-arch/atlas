@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { createBackup, parseBackup } from '../../src/data/backup'
 import { plank, press, template } from '../session-fixtures'
 import { plan } from '../training-fixtures'
+import { manualAssistant, openActiveEditor } from './assistant-actions'
 
 test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 740 } })
 const startTime = new Date(2024, 2, 20, 12).getTime()
@@ -18,12 +19,13 @@ async function seed(page: Page, cycle = false) {
   await page.clock.setFixedTime(startTime)
   await page.goto('/settings')
   await importBytes(page, Buffer.from(JSON.stringify(createBackup({
-    settings: {}, exercises: [press, plank], templates: [template],
+    settings: {}, wellness: manualAssistant, exercises: [press, plank], templates: [template],
     ...(cycle ? { cycles: [{ ...plan, id: 'cycle', overrides: {} }] } : {}),
   }))))
   await page.goto('/workouts')
-  await page.getByText('Другая дата или режим', { exact: true }).click()
-  await page.getByRole('button', { name: 'Начать в расширенном режиме' }).click()
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Тренировочный ассистент' })).toBeVisible()
+  await openActiveEditor(page)
   await expect(page.getByRole('heading', { name: 'Верх А', exact: true })).toBeVisible()
 }
 
@@ -95,8 +97,7 @@ test('на 320 px восстанавливает черновик, подтве�
   await page.getByRole('button', { name: '2. Планка', exact: true }).click()
   await saved(page)
   await page.getByRole('link', { name: 'Свернуть тренировку' }).click()
-  await page.getByRole('link', { name: 'Ассистент', exact: true }).click()
-  await page.getByRole('link', { name: 'Продолжить тренировку' }).click()
+  await openActiveEditor(page)
   await expect(page.getByRole('region', { name: 'Планка', exact: true })).toBeVisible()
 })
 
@@ -143,6 +144,8 @@ test('меняет состав, завершает досрочно и реда
   await page.getByRole('button', { name: 'Завершить досрочно', exact: true }).click()
   await page.getByRole('dialog', { name: 'Завершить досрочно?' }).getByRole('button', { name: 'Завершить' }).click()
   await expect(page.getByRole('heading', { name: 'Итоги · завершена досрочно' })).toBeVisible()
+  const plankResult = page.getByText('Планка · подходы и результаты', { exact: true })
+  await plankResult.click()
   await timed.getByRole('button', { name: 'Изменить результат' }).click()
   await timed.getByLabel('Фактическое время, с').fill('40')
   await timed.getByRole('button', { name: 'Сохранить результат' }).click()
@@ -154,7 +157,8 @@ test('меняет состав, завершает досрочно и реда
   await card.getByRole('button', { name: 'Удалить', exact: true }).click()
   await page.getByRole('dialog', { name: 'Удалить тренировочный шаблон?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
   await page.getByRole('button', { name: 'История', exact: true }).click()
-  await card.getByRole('link', { name: 'Открыть итоги' }).click()
+  await card.getByRole('link', { name: 'Редактировать результат', exact: true }).click()
+  await plankResult.click()
   await expect(timed.getByText(/Факт · 40 с/)).toBeVisible()
   await expect(page.getByLabel('Заметки к тренировке')).toHaveValue('После тренировки')
 
@@ -170,7 +174,8 @@ test('меняет состав, завершает досрочно и реда
   await expect(page.getByText(/Все локальные данные/)).toBeVisible()
   await importBytes(page, bytes)
   await page.goto('/workouts?view=history')
-  await card.getByRole('link', { name: 'Открыть итоги' }).click()
+  await card.getByRole('link', { name: 'Редактировать результат', exact: true }).click()
+  await plankResult.click()
   await expect(timed.getByText(/Факт · 40 с/)).toBeVisible()
   await page.getByRole('button', { name: 'Удалить тренировку' }).click()
   const deletion = page.getByRole('dialog', { name: 'Удалить тренировку из истории?' })
@@ -226,7 +231,8 @@ test('отмена тренировки требует подтверждени�
   await page.reload()
   await expect(page.getByRole('link', { name: 'Продолжить тренировку' })).toHaveCount(0)
   await page.goto('/workouts')
-  await page.getByText('Другая дата или режим', { exact: true }).click()
-  await page.getByRole('button', { name: 'Начать в расширенном режиме' }).click()
+  await page.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Тренировочный ассистент' })).toBeVisible()
+  await openActiveEditor(page)
   await expect(page.getByRole('heading', { name: 'Активная тренировка' })).toBeVisible()
 })
