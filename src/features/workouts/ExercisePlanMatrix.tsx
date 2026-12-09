@@ -1,5 +1,7 @@
 import type { SessionExercise, SetTarget } from '../../domain/sessions'
 import type { Prescription } from '../../domain/workouts'
+import { trainingRoles } from '../../domain/programPresets'
+import type { TrainingRole } from '../../domain/programPresets'
 import { targetLabel } from '../sessions/sessionLabels'
 import { warmupGoalLabel } from '../sessions/WarmupDetails'
 
@@ -8,7 +10,7 @@ type Metric = { label: string; value: string; warmup?: true }
 function planMetrics(prescription: Prescription, work: SetTarget[], workSets: number, warmupCount: number): Metric[] {
   const unique = (values: string[]) => [...new Set(values.filter(Boolean))].join(' / ')
   const sequence = (values: string[]) => new Set(values).size <= 1 ? values[0] ?? '' : values.join(' / ')
-  const load = sequence(work.flatMap(({ weight }) => weight === undefined ? [] : [targetLabel(prescription, { weight })]))
+  const load = sequence(work.flatMap(({ weight }) => weight === undefined ? [] : [targetLabel(prescription, { weight }).replace(' ', '\u00a0')]))
   const reps = work.length && work.every(({ goalReps }) => goalReps !== undefined)
     ? `${work.map(({ goalReps }) => goalReps).join('/')} повт.`
     : unique(work.map(({ goalReps, minReps, maxReps }) => goalReps !== undefined ? `${goalReps} повт.` :
@@ -27,9 +29,11 @@ function planMetrics(prescription: Prescription, work: SetTarget[], workSets: nu
   return metrics
 }
 
-export function sessionPlanMetrics({ adjusted, sets }: SessionExercise): Metric[] {
+export function sessionPlanMetrics({ adjusted, sets, starterPositionId }: SessionExercise): Metric[] {
   const work = sets.filter(({ kind }) => kind === 'work')
-  return planMetrics(adjusted, work.map(({ target }) => target), work.length, sets.length - work.length)
+  const metrics = planMetrics(adjusted, work.map(({ target }) => target), work.length, sets.length - work.length)
+  if (starterPositionId) metrics.splice(1, 0, { label: 'Нагрузка', value: '—' })
+  return metrics
 }
 
 export function prescriptionMetrics(prescription: Prescription, pendingWeight = false): Metric[] {
@@ -46,11 +50,12 @@ export function prescriptionMetrics(prescription: Prescription, pendingWeight = 
   return metrics
 }
 
-export function ExercisePlanMatrix({ name, metrics, onEdit, editLabel = name }: {
-  name: string; metrics: Metric[]; onEdit?: () => void; editLabel?: string
+export function ExercisePlanMatrix({ name, role, metrics, onEdit, editLabel = name }: {
+  name: string; role?: TrainingRole | undefined; metrics: Metric[]; onEdit?: () => void; editLabel?: string
 }) {
   const warmup = metrics.find((metric) => metric.warmup)
-  const content = <><strong>{name}</strong><span className="plan-position-metrics" data-count={metrics.length - Number(!!warmup)}>
+  const content = <><span><strong>{name}</strong>{role && <small className="assistant-exercise-role">{trainingRoles[role]}</small>}</span>
+    <span className="plan-position-metrics" data-count={metrics.length - Number(!!warmup)}>
     {metrics.map(({ label, value, warmup }) => <span key={label} data-kind={warmup ? 'warmup' : undefined}><small>{label}</small><b>{value}</b></span>)}
   </span></>
   return onEdit ? <button className="data-button plan-position-tile" type="button" aria-haspopup="dialog"

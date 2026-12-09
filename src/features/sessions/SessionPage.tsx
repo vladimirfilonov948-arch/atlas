@@ -35,6 +35,7 @@ import { ProgressionPreview } from './ProgressionPreview'
 import { SessionPlanForm } from './SessionPlanForm'
 import { SessionRest } from './SessionRest'
 import { SessionResults } from './SessionResults'
+import { AssistantResults } from './AssistantResults'
 import { SessionSetCard } from './SessionSetCard'
 import { useSessionEditor } from './useSessionEditor'
 
@@ -75,11 +76,12 @@ export function SessionPage() {
 }
 
 function SessionScreen({ initial }: { initial: WorkoutSession }) {
-  const { session, committed, busy, error, dirty, change, retry } = useSessionEditor(initial)
+  const { session, committed, busy, error, dirty, change, retry } = useSessionEditor(initial.endedAt === null && !initial.flow
+    ? { ...initial, flow: { ...newFlow(undefined, 0, initial.exercises.length > 0), exerciseAt: sessionDuration(initial, Date.now()) } } : initial)
   const location = useLocation()
   const passportBack = passportPath(location.state?.fromPassport)
   const [parameters, setParameters] = useSearchParams()
-  const advanced = parameters.get('mode') === 'advanced'
+  const advanced = parameters.get('edit') === '1'
   function setAdvanced(value: boolean) {
     if (!value && location.state?.atlasAdvancedFrom === session.id) {
       void navigate(-1)
@@ -87,8 +89,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     }
     setParameters((previous) => {
       const next = new URLSearchParams(previous)
-      if (value) next.set('mode', 'advanced')
-      else next.delete('mode')
+      if (value) next.set('edit', '1')
+      else next.delete('edit')
       return next
     }, { replace: !value, preventScrollReset: true, state: value ? { atlasAdvancedFrom: session.id } : null })
   }
@@ -236,22 +238,25 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     return { ...latest, flow }
   }
 
-  function renderSet(exercise:SessionExercise,set:SessionSet,index:number,disabled:boolean) {
+  function openSet(exercise: SessionExercise, set: SessionSet) {
+    const opening = openedSet !== set.id
+    if (opening && set.status === 'done' && set.actual) {
+      const draft = draftFromActual(set.actual)
+      if (Object.entries(draft).some(([key, value]) => set.draft[key as keyof SetDraft] !== value)) {
+        change(latest => updateSet(latest, exercise.id, set.id, entry => ({ ...entry, draft })))
+      }
+    }
+    setOpenedSet(opening ? set.id : undefined)
+    setSetError(undefined)
+  }
+
+  function renderSet(exercise:SessionExercise,set:SessionSet,index:number,disabled:boolean, inline = false) {
     return <SessionSetCard key={set.id} exercise={exercise} set={set}
             index={index} history={history}
+            inline={inline} allowInlineRemove={inline}
             disabled={disabled}
             open={openedSet === set.id} error={openedSet === set.id ? setError : undefined}
-            onOpen={() => {
-              const opening = openedSet !== set.id
-              if (opening && set.status === 'done' && set.actual) {
-                const draft = draftFromActual(set.actual)
-                if (Object.entries(draft).some(([key, value]) => set.draft[key as keyof SetDraft] !== value)) {
-                  change(latest => updateSet(latest, exercise.id, set.id, entry => ({ ...entry, draft })))
-                }
-              }
-              setOpenedSet(opening ? set.id : undefined)
-              setSetError(undefined)
-            }}
+            onOpen={() => openSet(exercise, set)}
             onDraft={(patch) => change((latest) => updateSet(latest, exercise.id, set.id, (entry) => ({
               ...entry, draft: { ...entry.draft, ...patch },
             })))}
@@ -346,12 +351,22 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
 
   if (session.flow && !history && !advanced) return <>
     <GuidedWorkout committed={committed} session={{ ...session, flow: session.flow }} now={now} busy={busy} error={error} retry={retry} onDraftDirty={setGuideDirty}
-      renderSet={(exercise,set)=>renderSet(exercise,set,exercise.sets.filter(s=>s.kind===set.kind).indexOf(set)+1,busy || paused)} change={change} wellness={wellness?.settings} feeling={feeling || undefined} suggestGentle={period?.kind === 'actual' || feeling === 'discomfort'} library={data?.exercises.filter((item) => !item.archived) ?? []} onAdvanced={() => setAdvanced(true)} onFinish={() => {
+      renderSet={(exercise,set)=>renderSet(exercise,set,exercise.sets.filter(s=>s.kind===set.kind).indexOf(set)+1,busy || paused)} change={change} wellness={wellness?.settings} feeling={feeling || undefined} suggestGentle={period?.kind === 'actual' || feeling === 'discomfort'} library={data?.exercises.filter((item) => !item.archived) ?? []} onCancel={() => queueAction({ kind: 'delete' })} onFinish={() => {
         if (early) queueAction({ kind: 'finish' })
         else change((latest) => finishSession(latest, Date.now()))
       }} />
     {leaving.dialog}
     {confirmation}
+  </>
+
+  if (history && !advanced) return <>
+    {passportBack && <Link className="return-link" to={passportBack}>Вернуться в паспорт</Link>}
+    <AssistantResults session={session} committed={committed} blocked={busy || deleting}
+      error={error} retry={() => void retry()} manualGoals={wellness?.settings.assistantManualGoals === true}
+      focusExercise={parameters.get('exercise')} openedSet={openedSet} scheduleRevision={scheduleRevision}
+      onGoalsChanged={refreshGoals} onEditSet={openSet} renderSet={(exercise, set, index) => renderSet(exercise, set, index, busy || deleting, true)}
+      change={change} remove={() => queueAction({ kind: 'delete' })} />
+    {leaving.dialog}{confirmation}
   </>
 
   return (
@@ -458,7 +473,8 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
           <div className="panel-stack session-result-list">
           {session.exercises.some((exercise) => exerciseVolume(exercise) !== undefined) &&
             <p className="data-description">Объём считается по рабочим подходам с внешним или дополнительным весом. Значения для разных единиц и способов учёта показаны отдельно по упражнениям.</p>}
-          {session.exercises.map((exercise) => <details className="surface atlas-panel session-history-exercise" key={exercise.id} open={!session.flow}>
+          {session.exercises.map((exercise) => <details className="surface atlas-panel session-history-exercise" key={exercise.id}
+            open={parameters.get('exercise') === exercise.id || !session.flow ? true : undefined}>
             <summary>{exercise.name} · подходы и результаты</summary>{renderExercise(exercise)}</details>)}
           </div>
         </details>}

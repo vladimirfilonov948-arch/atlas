@@ -211,16 +211,20 @@ if (previousDist) {
       expect(await readPwaId(reopened, host.url)).toBe(previousAppId)
       expect(await readDatabase(reopened)).toEqual(before)
       await reopened.goto(host.url + 'workouts/session/' + history.id)
-      await expect(reopened.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+      await expect(reopened.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
     } finally {
       await host.close()
     }
   })
 }
 
-const publishedDist = process.env.ATLAS_PRODUCTION_151_DIST
-if (publishedDist) for (const mode of ['черновик', 'ручное обновление'] as const) {
-  test(`обновление с опубликованной 1.5.1 · ${mode}`, async ({ page, context }, info) => {
+for (const [release, publishedDist] of [
+  ['1.5.1', process.env.ATLAS_PRODUCTION_151_DIST],
+  ['1.6.1', process.env.ATLAS_PRODUCTION_161_DIST],
+] as const) {
+  if (!publishedDist) continue
+  for (const mode of ['черновик', 'ручное обновление'] as const) {
+    test(`обновление с релиза ${release} · ${mode}`, async ({ page, context }, info) => {
     test.setTimeout(90_000)
     const host = await servePages('/', publishedDist)
     try {
@@ -234,7 +238,7 @@ if (publishedDist) for (const mode of ['черновик', 'ручное обн�
         warmup: [{ id: 'release-clock', name: 'Разминка с таймером', kind: 'timer' as const, amount: 15 }],
       } }
       let sequence = 0
-      const id = () => 'migration-151-' + ++sequence
+      const id = () => 'migration-' + release + '-' + ++sequence
       const old = createSession(weighted, [press], [], now - 86_400_000, id, [], true, '2026-12-03')
       for (const [index, set] of old.exercises[0]!.sets.entries()) {
         set.status = 'done'
@@ -252,12 +256,12 @@ if (publishedDist) for (const mode of ['черновик', 'ручное обн�
         active.flow!.setRun = { id: second!.id, at: 35_000, elapsed: 2_500 }
       }
       await page.goto(host.url + 'settings')
-      await expect(page.getByText('1.5.1', { exact: true })).toBeVisible()
+      await expect(page.getByText(release, { exact: true })).toBeVisible()
       await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
       const beforeManifest = await readPwaId(page, host.url)
       const beforeModule = await page.locator('script[type=module]').getAttribute('src')
       await page.getByLabel('Файл резервной копии').setInputFiles({
-        name: 'release10-151.json', mimeType: 'application/json',
+        name: 'release-' + release + '.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(createBackup({
           settings: { theme: 'dark', cardLayouts: { dashboard: { desktop: [{ id: 'weight', rank: 0, size: 'S' }] } } },
           profile: { ...profile, name: 'Синтетический профиль миграции' },
@@ -323,10 +327,11 @@ if (publishedDist) for (const mode of ['черновик', 'ручное обн�
       const { version } = JSON.parse(await readFile('package.json', 'utf8'))
       await expect(upgraded.getByText(version, { exact: true })).toBeVisible()
       await upgraded.goto(host.url + 'workouts/session/' + history.id)
-      await expect(upgraded.getByRole('heading', { name: 'Тренировка завершена', exact: true })).toBeVisible()
+      await expect(upgraded.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
       await info.attach('Сверка обновления', { contentType: 'application/json', body: JSON.stringify({
         version: after.version, mode, stores: Object.fromEntries(Object.entries(after.data).map(([store, rows]) => [store, rows.length])),
       }) })
     } finally { await host.close() }
-  })
+    })
+  }
 }

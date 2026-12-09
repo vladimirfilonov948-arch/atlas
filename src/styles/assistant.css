@@ -63,3 +63,97 @@
     white-space: nowrap;
   }
 }
+
+.assistant-metrics { width: 100%; }
+.assistant-metrics > span {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  align-items: start;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  padding: var(--space-8) var(--space-4);
+  border-radius: var(--control-radius);
+  background: var(--tile);
+  font-size: var(--text-caption);
+  line-height: 1.25;
+}
+.assistant-metrics:hover > span { background: var(--accent-soft); }
+.assistant-exercise-role {
+  display: block;
+  margin-block-start: var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.25;
+}
+.assistant-complete { color: var(--atlas-done); }
+.assistant-day[aria-label="Активная тренировка"] > :is(p, .data-button) { margin: 0; }
+.assistant-day .plan-position-tile { overflow-wrap: normal; }
+.assistant-day .plan-position-metrics { gap: var(--space-8); }
+.assistant-history-matrix { display: block; margin-block-start: var(--space-8); padding: 0; }
+.assistant-history-matrix .plan-position-tile { border: 0; background: transparent; }
+.assistant-day .atlas-card-menu a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding-inline: var(--space-12);
+  font-size: 13px;
+}
+.assistant-day .atlas-card-menu a:hover { background: var(--accent-soft); }
+.assistant-preferences { display: grid; gap: var(--space-8); }
+.assistant-preferences label { min-height: var(--control-height); }
+.starter-progress { display: grid; gap: var(--space-4); color: var(--muted); font-size: var(--text-caption); }
+.starter-shell > .starter-actions { gap: var(--space-8); margin-block-start: 0; }
+.surface.starter-shell .catalog-chips button { min-block-size: var(--control-height); }
+.starter-cycle-length { justify-content: space-between; gap: var(--space-8); }
+.page-heading:has(> .assistant-summary-actions) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-8);
+}
+.page-heading:has(> .assistant-summary-actions) > div { overflow-wrap: normal; }
+.assistant-result-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-block-end: var(--space-8); }
+.assistant-result-heading .data-button { color: var(--accent); }
+.assistant-result-metrics { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); text-align: center; }
+.assistant-result-metrics > div {
+  display: grid;
+  flex: 1 1 6rem;
+  align-content: center;
+  gap: var(--space-4);
+  min-height: 62px;
+  padding: var(--space-8);
+  border-radius: var(--control-radius);
+  background: var(--tile);
+}
+.assistant-result-metrics dt, .assistant-result-metrics button span { color: var(--muted); font-size: var(--text-caption); }
+.assistant-result-metrics dd, .assistant-result-metrics button strong { font-variant-numeric: tabular-nums; font-weight: 750; }
+.assistant-result-metrics button { display: grid; gap: var(--space-4); margin: 0; width: 100%; padding: 0; border: 0; }
+.assistant-result-editor, .assistant-result-facts { margin-block: var(--space-8); }
+.assistant-result-facts { display: grid; gap: var(--space-8); }
+.assistant-result-exercise + .assistant-result-exercise { border-block-start: 1px solid var(--edge); }
+.assistant-result-exercise > summary { padding-inline: var(--space-4); }
+.assistant-result-exercise .fact-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(5rem, auto) minmax(0, 1fr);
+  gap: var(--space-8);
+  text-align: start;
+}
+.assistant-next-goals > li {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
+  text-align: start;
+  overflow-wrap: normal;
+  padding-block: var(--space-8);
+}
+.assistant-next-goals > li > span { color: var(--muted); }
+.assistant-next-goals > li + li { border-top: 1px solid var(--edge); }
+.assistant-next-goals > li > [role="alert"] { grid-column: 1 / -1; color: var(--muted); }
+@media (width < 560px) {
+  .assistant-next-goals > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+}
+.assistant-next-session { text-align: center; }

@@ -25,7 +25,7 @@ export function useSessionEditor(initial: WorkoutSession) {
         const decisions = inheritance.current
         let result: WorkoutSession
         try {
-          result = await atlasRepository.saveSession(snapshot, saved.current.revision, decisions)
+          result = await atlasRepository.saveSession(snapshot, saved.current.revision, decisions, true)
         } catch (cause) {
           if (decisions.length && latest.current === snapshot) {
             inheritance.current = []

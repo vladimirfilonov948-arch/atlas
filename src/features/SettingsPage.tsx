@@ -15,6 +15,8 @@ import { AthleteProfilePanel } from './AthleteProfilePanel'
 import { DataManagement } from './DataManagement'
 import { useUnsavedChanges } from './useUnsavedChanges'
 import { PageHeading } from '../components/ui'
+import { atlasRepository } from '../data/repository'
+import { errorMessage } from './formFields'
 
 const options = [
   { value: 'system', label: 'Как в системе', icon: Monitor },
@@ -36,12 +38,21 @@ export function SettingsPage() {
   const [profileRevision, setProfileRevision] = useState(0)
   const [profileEdit, setProfileEdit] = useState({ dirty: false, busy: false })
   const [themeNotice, setThemeNotice] = useState<string>()
+  const [assistantError, setAssistantError] = useState<string>()
+  const [assistantSaving, setAssistantSaving] = useState(false)
   const reportEditState = useCallback((dirty: boolean, busy: boolean) => setProfileEdit({ dirty, busy }), [])
   const { dialog } = useUnsavedChanges(profileEdit.dirty, profileEdit.busy)
 
   async function changeTheme(value: Theme) {
     setThemeNotice(undefined)
     if (await setTheme(value)) setThemeNotice(value === 'system' ? 'Оформление сброшено к системному.' : 'Оформление сохранено.')
+  }
+  async function changeAssistant(key: 'assistantManualGoals' | 'assistantDetails', value: boolean) {
+    setAssistantSaving(true)
+    setAssistantError(undefined)
+    try { await atlasRepository.saveWellness({ [key]: value }) }
+    catch (cause) { setAssistantError(errorMessage(cause)) }
+    finally { setAssistantSaving(false) }
   }
   if (guide !== null) return <>
     <PageHeading title="Руководство пользователя" />
@@ -83,6 +94,16 @@ export function SettingsPage() {
             setProfileRevision((value) => value + 1)
           }} /> },
         { id: 'help', title: 'Руководство и подсказки', column: 2, content: <HelpSettings /> },
+        { id: 'assistant', title: 'Ассистент', column: 2, content: wellness && <section className="surface atlas-panel assistant-preferences">
+          <h2>Ассистент</h2>
+          <label className="starter-check"><input type="checkbox" disabled={assistantSaving}
+            checked={wellness.settings.assistantManualGoals === true} onChange={(event) => void changeAssistant('assistantManualGoals', event.currentTarget.checked)} />
+            Подтверждать следующие цели вручную</label>
+          <label className="starter-check"><input type="checkbox" disabled={assistantSaving}
+            checked={wellness.settings.assistantDetails === true} onChange={(event) => void changeAssistant('assistantDetails', event.currentTarget.checked)} />
+            Показывать детали плана и подсказки</label>
+          {assistantError && <p className="storage-error" role="alert">{assistantError}</p>}
+        </section> },
         { id: 'cycle', title: 'Менструальный цикл', column: 2, content: wellness ? <PeriodPanel data={wellness} today={today} date={today} /> : null },
         { id: 'athlete', title: 'Профиль спортсмена', column: 2, content: <AthleteProfilePanel key={profileRevision} onEditState={reportEditState} /> },
       ]} />

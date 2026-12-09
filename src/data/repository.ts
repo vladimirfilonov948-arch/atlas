@@ -1191,9 +1191,17 @@ export class AtlasRepository {
       }))
   }
 
-  private async resolvePlan(template: WorkoutTemplate, now: number, guided: boolean, date: string | undefined, plan?: PlannedInput & Pick<PlannedWorkout, 'trialWeights'>, preview = false, projection?: { positionId: string; state?: ProgressionState }) {
-    if (template.pendingWeights?.length) {
+  private async resolvePlan(template: WorkoutTemplate, now: number, guided: boolean, date: string | undefined, plan?: PlannedInput & Pick<PlannedWorkout, 'trialWeights'>, preview = false, projection?: { positionId: string; state?: ProgressionState }, allowPending = false) {
+    if (template.pendingWeights?.length && !allowPending) {
       throw new WorkoutRepositoryError('Укажите стартовые веса в разделе «Тренировки».')
+    }
+    const pending = new Set(template.pendingWeights?.map(({ id }) => id))
+    if (pending.size) {
+      const items = [...template.items]
+      for (const { order, prescription, ...row } of [...(template.pendingWeights ?? [])].sort((a, b) => a.order - b.order)) {
+        items.splice(order, 0, { ...row, prescription: parsePrescription({ ...prescription, baseWeight: 0 }) })
+      }
+      template = { ...template, items }
     }
     const composition = plannedComposition(template, plan).filter(({ position }) => !projection || position?.id === projection.positionId)
     const [library, cycles, states] = await Promise.all([
@@ -1214,7 +1222,7 @@ export class AtlasRepository {
     const resolved = composition.flatMap(({ exerciseId, key, position }, index) => {
       const entry = overrides.get(key)
       const override = entry?.exerciseId === exerciseId ? entry.value : undefined
-      const exercise = library[index] ?? (!position ? plannedCatalogExercise(exerciseId, override) : undefined)
+      const exercise = library[index] ?? (!position || pending.has(position.id) ? plannedCatalogExercise(exerciseId, position?.prescription ?? override) : undefined)
       if (!exercise && position) throw new WorkoutRepositoryError('В шаблоне отсутствует упражнение.')
       if (!exercise) return []
       let id = position?.id ?? key
@@ -1245,6 +1253,8 @@ export class AtlasRepository {
       guided || (!resolved.length && phases.length > 0), date)
     session.exercises = session.exercises.map((exercise, index) => {
       const { item, local, position, baseline, countOnly } = resolved[index]!
+      if (position && pending.has(position.id)) return { ...exercise, starterPositionId: position.id,
+        sets: exercise.sets.map(({ target: { weight: _weight, ...target }, ...row }) => ({ ...row, target })) }
       const trial = position && plan?.trialWeights?.positions.find(({ id }) => id === position.id)
       const adjusted = trial && !item.prescription.workGoals && 'baseWeight' in item.prescription && 'baseWeight' in baseline &&
         item.prescription.baseWeight === baseline.baseWeight && item.prescription.unit === baseline.unit
@@ -1287,14 +1297,14 @@ export class AtlasRepository {
       }))
   }
 
-  previewPlanned(id: string) {
+  previewPlanned(id: string, allowPending = false) {
     return this.run('Не удалось рассчитать план занятия.', () =>
       this.db.transaction('r', [this.db.sessions, this.db.planned, this.db.templates, this.db.exercises, this.db.cycles, this.db.progressionStates], async () => {
         const plan = await this.db.planned.get(id)
         if (!plan || plan.status !== 'planned') return
         const template = await this.db.templates.get(plan.templateId)
         if (!template) return
-        return this.resolvePlan(template, Date.now(), true, plan.date, plan, true)
+        return this.resolvePlan(template, Date.now(), true, plan.date, plan, true, undefined, allowPending)
       }))
   }
 
@@ -1322,9 +1332,16 @@ export class AtlasRepository {
         if (assigned !== undefined && (!isDate(assigned) || assigned > todayDate(new Date(now)))) {
           throw new WorkoutRepositoryError('Будущую тренировку можно запланировать на календаре.')
         }
-        const template = await this.db.templates.get(templateId)
+        const template = templateId ? await this.db.templates.get(templateId) : undefined
+        if (!templateId && !plan && guided) {
+          const free = createSession({ id: 'free-workout', name: 'Свободная тренировка', category: 'upper',
+            notes: '', warmupSeconds: 0, transitionSeconds: 0, items: [] }, [], await this.db.cycles.toArray(), now, newRecordId, [], true, assigned)
+          const session = options.requestId ? { ...free, id: options.requestId } : free
+          await this.db.sessions.add(parseWorkoutSession(session))
+          return session
+        }
         if (!template) throw new WorkoutRepositoryError('Шаблон уже удалён.')
-        const resolved = await this.resolvePlan(template, now, guided, assigned, plan)
+        const resolved = await this.resolvePlan(template, now, guided, assigned, plan, false, undefined, guided)
         const session = options.requestId ? { ...resolved, id: options.requestId } : resolved
         await this.db.sessions.add(parseWorkoutSession(session))
         if (plan) {
@@ -1338,9 +1355,30 @@ export class AtlasRepository {
     )
   }
 
-  saveSession(input: WorkoutSession, expectedRevision: number, inheritance: MemoryChoice[] = []): Promise<WorkoutSession> {
+  private async storeSessionStarterWeights(before: WorkoutSession, after: WorkoutSession) {
+    const assigned = new Map(after.exercises.flatMap(exercise => {
+      const prior = before.exercises.find(row => row.id === exercise.id)
+      return prior?.starterPositionId && !exercise.starterPositionId && 'baseWeight' in exercise.base
+        ? [[prior.starterPositionId, { exerciseId: exercise.exerciseId, weight: exercise.base.baseWeight }] as const] : []
+    }))
+    if (!assigned.size) return
+    const template = await this.db.templates.get(after.templateId)
+    if (!template?.pendingWeights?.length) return
+    const items = [...template.items]
+    let remaining = 0
+    const pendingWeights = [...template.pendingWeights].sort((a, b) => a.order - b.order).filter(row => {
+      const match = assigned.get(row.id)
+      if (match?.exerciseId !== row.exerciseId) { remaining++; return true }
+      const { order, prescription, ...position } = row
+      items.splice(order - remaining, 0, { ...position, prescription: parsePrescription({ ...prescription, baseWeight: match.weight }) })
+      return false
+    })
+    await this.persistTemplate(parseWorkoutDraft({ ...template, items, pendingWeights }), template)
+  }
+
+  saveSession(input: WorkoutSession, expectedRevision: number, inheritance: MemoryChoice[] = [], assistant = false): Promise<WorkoutSession> {
     return this.run('Не удалось сохранить тренировку.', () =>
-      this.db.transaction('rw', [this.db.planned, this.db.cycles, ...this.memory.tables], async () => {
+      this.db.transaction('rw', [this.db.planned, this.db.cycles, this.db.wellness, ...this.memory.tables], async () => {
         const saved = await this.db.sessions.get(input.id)
         if (!saved) throw new WorkoutRepositoryError('Тренировка уже удалена.')
         if (saved.revision !== expectedRevision) {
@@ -1371,8 +1409,10 @@ export class AtlasRepository {
           }
           await this.memory.record({ id: session.templateId, name: session.name }, request, candidate, 'session', session.id, exercise.id)
         }
+        await this.storeSessionStarterWeights(saved, session)
         await this.db.sessions.put(session)
-        await this.progression.sessionSaved(saved, session)
+        const manual = assistant && (await this.db.wellness.get('wellness'))?.assistantManualGoals
+        await this.progression.sessionSaved(saved, session, assistant ? manual ? 'manual' : 'assistant' : 'legacy')
         return session
       }),
     )

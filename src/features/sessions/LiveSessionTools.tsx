@@ -16,7 +16,8 @@ import { removeExercise, sessionDuration, snapshotExercise, updateExercise } fro
 import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
 import { moveWorkoutItem } from '../../domain/workouts'
 import type { Exercise, Prescription } from '../../domain/workouts'
-import { Choices, Field } from '../formFields'
+import { Field } from '../formFields'
+import { trainingRoles } from '../../domain/programPresets'
 import { timeLabel } from './sessionLabels'
 import { phases } from '../../domain/workoutStages'
 import { SessionExercisePicker } from './SessionExercisePicker'
@@ -24,14 +25,14 @@ import { SessionExercisePicker } from './SessionExercisePicker'
 type Change = (fn: (current: WorkoutSession) => WorkoutSession, choice?: MemoryChoice) => void
 type Stage = 'warmup' | 'cardio' | 'cooldown'
 
-export function LiveSessionTools({ counts, closeCounts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling, onWarmupAdded, onPickerDirty }: {
+export function LiveSessionTools({ counts, session, current, set, library, now, change, blocked, suggestGentle, settings, feeling, onWarmupAdded, onPickerDirty, onInspect, onCancel }: {
   onWarmupAdded: (id: string) => void; onPickerDirty: (dirty: boolean) => void;
-  counts:boolean; closeCounts:()=>void; session: WorkoutSession; current?: SessionExercise | undefined; set?: SessionSet | undefined;
+  onInspect: (id: string) => void; onCancel: () => void;
+  counts:boolean; session: WorkoutSession; current?: SessionExercise | undefined; set?: SessionSet | undefined;
   settings?: WellnessSettings | undefined; feeling?: keyof typeof feelings | undefined; library: Exercise[]; now: number; change: Change; blocked: boolean; suggestGentle?: boolean | undefined
 }) {
   const [undo, setUndo] = useState<{exerciseId:string; row:SessionSet; index:number; added:boolean}>()
-  const [compositionAction, setCompositionAction] = useState<'replace' | 'remove'>()
-  const [pick, setPick] = useState('')
+  const [compositionAction, setCompositionAction] = useState<'remove'>()
   const [picker, setPicker] = useState<'add' | 'replace'>()
   const estimate = remainingTraining(session, now)
   const fact = sessionStats(session)
@@ -56,7 +57,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       return { ...added, flow: rest }
     })
   }
-  function add(replace: boolean, exercise = library.find((source) => source.id === pick), plan?: Prescription, reps?: number[], inheritance?: MemoryChoice) {
+  function add(replace: boolean, exercise: Exercise, plan?: Prescription, reps?: number[], inheritance?: MemoryChoice) {
     if (!exercise) return
     change((latest) => {
       if (latest.exercises.length >= 100 || latest.flow?.setRun) return latest
@@ -77,7 +78,6 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         ...rest, ...(transition ? { transition } : {}), exerciseAt: sessionDuration(latest, Date.now()),
       } }
     }, inheritance)
-    setPick('')
   }
 
   return <div className="live-tools">
@@ -85,15 +85,15 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
       {(['warmup','work'] as const).map(kind => {
         const rows = current.sets.filter(s => s.kind === kind)
         const removable = [...rows].reverse().find(s => removableSet(session,s))
-        return <div key={kind} data-kind={kind}><StepCounter label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} unit="подх." disabled={blocked}
-          note={'Выполнено ' + rows.filter(s => s.status === 'done').length + (!removable && rows.length ? ' · записанные и начатые защищены' : '')}
+        return <div key={kind} data-kind={kind}><StepCounter label={kind === 'work' ? 'Рабочие' : 'Разминочные'} value={rows.length} unit="" disabled={blocked}
+          {...(rows.some(s => s.status === 'done') ? { note: 'Выполнено ' + rows.filter(s => s.status === 'done').length } : {})}
           plus={canAddSessionSet(current) ? () => addSet(kind,current.id) : undefined}
           minus={removable ? () => {
             setUndo({exerciseId:current.id,row:removable,index:current.sets.indexOf(removable),added:false})
             change(latest => removePendingSet(latest,current.id,removable.id,false,Date.now()))
           } : undefined} /></div>
       })}
-      {undo && undo.exerciseId === current.id && <div className="session-line" role="status">Количество подходов изменено
+      {undo && undo.exerciseId === current.id && <div className="session-line">
         <button className="data-button" type="button" disabled={blocked || (undo.added ? !current.sets.some(s => s.id === undo.row.id && removableSet(session,s)) : !canAddSessionSet(current))} onClick={() => {
           change(latest => undo.added ? removePendingSet(latest,current.id,undo.row.id,false,Date.now()) : updateExercise(latest,current.id,e => {
             if (e.sets.some(s => s.id === undo.row.id) || !canAddSessionSet(e)) return e
@@ -101,7 +101,6 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
             return undo.row.kind === 'work' ? withWorkCount(e, sets) : { ...e, sets }
           })); setUndo(undefined)
         }}>Отменить</button></div>}
-      <button className="data-button" type="button" onClick={closeCounts}>Готово</button>
     </div>}
     {feeling === 'severe' && <p className="starter-inset">При выраженных или необычных симптомах отложи интенсивную нагрузку и обратись за медицинской консультацией. <Link to={'/calendar?date=' + workoutDate(session)}>К календарю</Link></p>}
     {suggestGentle && !session.gentle && <p className="starter-inset">Ориентируйся на самочувствие. Обычная программа остаётся доступна. Щадящий режим можно выбрать в настройках занятия.</p>}
@@ -110,7 +109,7 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         onClick={() => change(restoreGentle)}>Восстановить оставшийся план</button>
       {!canRestoreGentle(session) && <span> Убери лишние подходы, чтобы восстановить план.</span>}
     </>}</p>}
-    <details className="guide-fields live-more"><summary><Settings2 size={16} aria-hidden="true" /> Настроить занятие</summary>
+    {(phase === 'strength' || phase === 'warmup') && <details className="guide-fields live-more"><summary><Settings2 size={16} aria-hidden="true" /> Настроить занятие</summary>
           <p className="data-description" aria-label="Осталось по плану">{estimate.exercises} упр. · {estimate.work} раб. · {estimate.warmup} разм. · ≈ {timeLabel(estimate.seconds * 1000)} · {estimate.progress}%</p>
     {fact.work > 0 && <details className="guide-fields"><summary>Нагрузка · {fact.reps} повторений</summary>
       {session.exercises.map((exercise) => {
@@ -121,9 +120,6 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
         <p key={axis}>{profileGroups[axis].name} · прямые {profile.groups[axis].directSets} · распределённые {Number(profile.groups[axis].direct.toFixed(1))} · косвенные {profile.groups[axis].indirect}</p>)}
     </details>}
       <fieldset disabled={blocked}>
-        {(phase === 'strength' || phase === 'warmup') && !flow?.setRun &&
-          <button type="button" className="data-button" aria-haspopup="dialog" disabled={session.exercises.length >= 100}
-            onClick={() => setPicker('add')}>Открыть библиотеку упражнений</button>}
         {current && <Field label="Отдых между подходами, с"><input type="number" min={0} max={3600}
           key={current.id + ':' + current.adjusted.restSeconds} defaultValue={current.adjusted.restSeconds}
           onBlur={(event) => { const value = event.currentTarget.valueAsNumber; if (Number.isInteger(value) && value >= 0 && value <= 3600) changeRest(value) }} /></Field>}
@@ -135,26 +131,9 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
             <button className="data-button" type="button" onClick={() => change((latest) => finishExerciseNow(latest, current.id, Date.now(), true))}>Завершить упражнение досрочно</button>
           </div>
         </>}
-        {(phase === 'strength' || phase === 'warmup') && !flow?.setRun && <>
-          {current && <button className="data-button" type="button" onClick={() => setPicker('replace')}>Заменить из библиотеки</button>}
-          <Field label="Упражнение из моей библиотеки"><Choices value={pick} options={{ '': 'Выбрать упражнение', ...Object.fromEntries(library.map(({ id, name }) => [id, name])) }}
-            onChange={(event) => setPick(event.currentTarget.value)} /></Field>
-          <div className="data-actions">
-            <button className="data-button" type="button" disabled={!pick} onClick={() => add(false)}>Добавить упражнение</button>
-            {current && <button className="data-button" type="button" disabled={!pick} onClick={() => setCompositionAction('replace')}>Заменить текущее</button>}
-          </div>
-          {current && current.sets.every(s => removableSet(session,s)) && <button className="data-button" type="button"
-            onClick={() => setCompositionAction('remove')}>Убрать упражнение из занятия</button>}
-          {session.exercises.length > 1 && <details><summary>Порядок упражнений</summary>
-            {session.exercises.map((exercise, index) => <div className="session-line" key={exercise.id}><span>{exercise.name}</span><div className="data-actions">
-              {([-1, 1] as const).map((direction) => <button className="data-button" type="button" key={direction}
-                aria-label={exercise.name + (direction < 0 ? ' раньше' : ' позже')}
-                disabled={index + direction < 0 || index + direction >= session.exercises.length}
-                onClick={() => change((latest) => ({ ...latest, exercises: moveWorkoutItem(latest.exercises, index, direction) }))}>
-                {direction < 0 ? <MoveUp size={15} /> : <MoveDown size={15} />}</button>)}
-            </div></div>)}
-          </details>}
-        </>}
+        {current && !flow?.setRun && <button className="data-button" type="button" onClick={() => setPicker('replace')}>Заменить из библиотеки</button>}
+        {current && current.sets.every(s => removableSet(session,s)) && <button className="data-button" type="button"
+          onClick={() => setCompositionAction('remove')}>Убрать упражнение из занятия</button>}
         {flow && stages.filter((stage) => flow.times[stage] === undefined).map((stage) => {
           const items = stage === 'cardio' ? [{ id: undefined, name: 'Кардио', amount: flow.plan.cardio?.seconds }]
             : (flow.plan[stage] ?? []).filter((item) => item.kind === 'timer' && !flow.warmupDone.includes(item.id))
@@ -200,16 +179,41 @@ export function LiveSessionTools({ counts, closeCounts, session, current, set, l
           const carry = event.currentTarget.checked
           change((latest) => ({ ...latest, carryChanges: carry }))
         }} /> Учитывать изменения текущей тренировки в следующих занятиях</label>
+        <button className="data-button data-button-danger" type="button" onClick={onCancel}>Отменить тренировку</button>
       </fieldset>
+    </details>}
+    <details className="guide-fields training-order" open={!session.exercises.length ? true : undefined}>
+      <summary>Порядок занятия</summary>
+      <ol>{session.exercises.map((exercise, index) => {
+        const done = exercise.sets.some(row => row.status === 'done') && exercise.sets.every(row => row.status !== 'pending')
+        const caption = <><b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}</>
+        return <li key={exercise.id} aria-current={exercise.id === current?.id ? 'step' : undefined}>
+          {done ? <button className="data-button order-title" type="button" onClick={() => onInspect(exercise.id)}>{caption}</button>
+            : <span className="order-title">{caption}</span>}
+          {(phase === 'strength' || phase === 'warmup') && !flow?.setRun && session.exercises.length > 1 &&
+            <div className="data-actions order-actions">
+              {([-1, 1] as const).map(direction => <button className="data-button" type="button" key={direction}
+                aria-label={exercise.name + (direction < 0 ? ' раньше' : ' позже')}
+                disabled={blocked || index + direction < 0 || index + direction >= session.exercises.length}
+                onClick={() => change(latest => {
+                  const from = latest.exercises.findIndex(item => item.id === exercise.id)
+                  if (from < 0 || latest.flow?.setRun) return latest
+                  return { ...latest, exercises: moveWorkoutItem(latest.exercises, from, direction) }
+                })}>{direction < 0 ? <MoveUp size={15} aria-hidden /> : <MoveDown size={15} aria-hidden />}</button>)}
+            </div>}
+        </li>
+      })}</ol>
+      {(phase === 'strength' || phase === 'warmup') && !flow?.setRun && <button type="button" className={'data-button' + (!session.exercises.length ? ' data-button-accent' : '')}
+        aria-haspopup="dialog" disabled={blocked || session.exercises.length >= 100} onClick={() => setPicker('add')}>Добавить упражнение</button>}
+      {!session.exercises.length && <button type="button" className="data-button" disabled={blocked} onClick={onCancel}>Отменить тренировку</button>}
     </details>
     {picker && <SessionExercisePicker library={library} session={session} replacing={picker === 'replace'}
       {...(picker === 'replace' && current?.role ? { role: current.role } : {})}
       onDirty={onPickerDirty} close={() => setPicker(undefined)}
       add={(exercise, plan, reps, inheritance) => add(picker === 'replace', exercise, plan, reps, inheritance)} />}
-    <ConfirmDialog open={compositionAction !== undefined} title={compositionAction === 'replace' ? 'Заменить упражнение?' : 'Убрать упражнение?'}
-      confirmLabel={compositionAction === 'replace' ? 'Заменить' : 'Убрать'} busy={blocked} danger={false} error={undefined}
+    <ConfirmDialog open={compositionAction !== undefined} title="Убрать упражнение?"
+      confirmLabel="Убрать" busy={blocked} danger={false} error={undefined}
       onCancel={() => setCompositionAction(undefined)} onConfirm={() => {
-        if (compositionAction === 'replace') add(true)
         if (compositionAction === 'remove' && current) change((latest) =>
           latest.exercises.find(({ id }) => id === current.id)?.sets.every((row) => removableSet(latest, row))
             ? removeExercise(latest, current.id) : latest)
