@@ -47,6 +47,7 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
   const date = workoutDate(session)
   const stat = sessionStats(session)
   const time = session.manualDurationSeconds === undefined ? sessionDuration(session, session.endedAt ?? session.startedAt) : session.manualDurationSeconds * 1000
+  const recordedTime = workoutClock(time)
   const rows = session.exercises.map(exercise => ({ exercise, comparison: history && comparePerformance(session, exercise, history) }))
   const improvements = rows.filter(({ comparison }) => comparison && comparison.delta > 0).length
   const records = rows.filter(({ comparison }) => comparison?.record).length
@@ -82,9 +83,10 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
     <div className="panel-stack assistant-results">
       <section className="surface atlas-panel" aria-label="Сводка тренировки">
         <dl className="assistant-result-metrics">
-          <div><dt className="sr-only">Общее время</dt><dd><button type="button" className="data-button" aria-expanded={field === 'time'}
-            onClick={() => setField(field === 'time' ? undefined : 'time')} disabled={blocked}>
-            <span>Общее время</span><strong>{workoutClock(time)}</strong></button></dd></div>
+          <div className="assistant-result-time"><dt>Общее время</dt><dd>{recordedTime}
+            <button type="button" className="assistant-result-time-trigger" aria-label={'Изменить продолжительность · ' + recordedTime}
+              aria-expanded={field === 'time'} onClick={() => setField(field === 'time' ? undefined : 'time')} disabled={blocked} />
+          </dd></div>
           <div><dt>Упражнения</dt><dd>{stat.exercises}</dd></div>
           <div><dt>Рабочие подходы</dt><dd>{stat.work}</dd></div>
           {improvements > 0 && <div><dt>Упражнений с ростом</dt><dd>{improvements}</dd></div>}
@@ -119,7 +121,7 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
           <Link className="data-button" to={`/workouts/session/${encodeURIComponent(session.id)}?edit=1&exercise=${encodeURIComponent(exercise.id)}`}>Детали упражнения</Link>
         </details>)}
       </section>}
-      {manualGoals ? <section className="surface atlas-panel"><h2>Цели следующих тренировок</h2>
+      {manualGoals ? <section className="surface atlas-panel"><h2 id="session-goals-title">Цели следующих тренировок</h2>
         <SessionRecommendations session={committed} compact scheduleRevision={scheduleRevision} onChanged={onGoalsChanged} /></section>
         : !!goals?.length && <section className="surface atlas-panel">
           <h2>Цели следующих тренировок</h2><ul className="assistant-next-goals">{goals.map(({ exercise, saved, warning }) =>

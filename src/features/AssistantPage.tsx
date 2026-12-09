@@ -101,10 +101,10 @@ export function AssistantPage() {
     <div className="panel-stack">
       {typeof notice === "string" && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {first && <>
+      {first && <div className="assistant-first">
         <StarterOffer />
         <div className="assistant-quick-actions"><WorkoutLaunch /><Link className="data-button" to="/workouts?create=program">Создать свою программу</Link></div>
-      </>}
+      </div>}
       {active ? <section className="surface atlas-panel assistant-day" aria-label="Активная тренировка">
         <h2>{assistantWorkoutName(active.name, active.templateId)}</h2>
         <p className="data-description">{active.pausedAt !== null ? 'На паузе' : active.flow?.setRun ? 'Выполнение подхода'

@@ -86,7 +86,7 @@
 .guide-approach > :is(.guide-hero, .guide-approach-goal, .guide-approach-weight) {
   display: grid;
   justify-items: center;
-  align-content: center;
+  align-content: space-between;
   gap: var(--space-4);
   padding: var(--space-4);
   border-radius: var(--control-radius);
@@ -94,6 +94,7 @@
   min-inline-size: 0;
   text-align: center;
 }
+.guide-approach:has(.step-counter) > * { align-content: center; }
 .guide-approach > * > span {
   color: var(--muted);
   font-size: var(--text-caption);
@@ -289,6 +290,16 @@
 .training-side .training-help{padding-inline:var(--atlas-space);border-radius:var(--atlas-radius)}.training-help summary{cursor:pointer;font-weight:650;min-height:44px;align-content:center}.guide.adjusting-sets .live-tools{border-top:1px solid var(--edge)}
 .result-goal{border-top:1px solid var(--edge);padding:10px 0}
 .result-goal>summary{min-height:44px;cursor:pointer;color:var(--ink)}.result-goal>summary span{display:block;margin-left:18px;color:var(--muted);font-size:13px}
+@media (width < 475px) {
+  .result-goal > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--space-12);
+    gap: var(--space-4);
+    overflow-wrap: normal;
+  }
+  .result-goal > summary > span { grid-row: 2; margin-inline-start: 0; }
+  .result-goal > summary::after { grid-area: 1 / 2; }
+}
 .finished-progression { padding: var(--space-4) var(--atlas-space); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--atlas-radius); }
 .finished-progression[open] { padding-block-end: var(--atlas-space); }
 
@@ -649,7 +660,7 @@
 .guide-next-reps b { min-inline-size: 1.75em; padding-inline: var(--space-4); background: var(--tile); border-radius: 4px; text-align: center; }
 .guide-next-separator { color: var(--muted); font-weight: 400; }
 
-.training-layout:not(:has(.training-side > *)) { grid-template-columns: minmax(0, 1fr); }
+.training-layout:not(:has(.training-side > *)) { grid-template-columns: minmax(0, 680px); }
 .training-layout .training-side:has(> *) { display: grid; }
 .training-layout .training-side:empty { display: none; }
 .guide .guide-position-trigger {

@@ -606,13 +606,9 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   </section><aside className="training-side">
     {paused && <details className="surface atlas-panel training-order">
       <summary>Порядок занятия</summary>
-      <ol>{session.exercises.map(exercise => {
-        const done = exercise.sets.some(row => row.status === 'done') && !pending(exercise).length
-        const caption = <><b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}</>
-        return <li key={exercise.id} aria-current={exercise.id === current?.id ? 'step' : undefined}>
-          {done && !paused ? <button className="data-button" type="button" onClick={() => switchPanel(() => setPastId(exercise.id))}>{caption}</button> : caption}
-        </li>
-      })}</ol>
+      <ol>{session.exercises.map(exercise => <li key={exercise.id} aria-current={exercise.id === current?.id ? 'step' : undefined}>
+        <b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}
+      </li>)}</ol>
     </details>}
     {!paused && !wellness?.helpDisabled && flow.phase === 'warmup' && flow.plan.warmup.some(item => item.reference?.notes) &&
       <details className="surface training-help"><summary>Как выполнять</summary>

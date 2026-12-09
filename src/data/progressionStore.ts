@@ -142,7 +142,8 @@ export class ProgressionStore {
       for (const row of rows) {
         const { item, state } = await this.position(row.templateId, row.positionId)
         const exercise = after.exercises.find((entry) => entry.id === row.sourceExerciseId)
-        if (this.matches(row, item, state) && exercise) {
+        if (item && exercise && this.matches(row, item, state) &&
+          (!row.recommendation.proposed.warmupGoals || sameWarmup(item.prescription, exercise.base))) {
           const forecast = forecastProgression(after, exercise)
           if (mode === 'assistant' ? canApplyAssistantGoal(forecast) : forecast.canAutoApply) {
             await this.decide([{ id: row.id, action: 'accept' }], mode === 'assistant' ? 'assistant' : true)

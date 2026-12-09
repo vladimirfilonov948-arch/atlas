@@ -12,11 +12,13 @@ const evidence = process.env.ATLAS_SIMPLICITY_EVIDENCE
 const width = Number(process.env.ATLAS_SIMPLICITY_WIDTH ?? 390)
 const theme = process.env.ATLAS_SIMPLICITY_THEME === 'light' ? 'light' : 'dark'
 const checkWidths = process.env.ATLAS_SIMPLICITY_SWEEP?.split(',').map(Number) ?? []
+const onlyScreens = process.env.ATLAS_SIMPLICITY_SCREENS?.split(',')
 test.use({ viewport: { width, height: width < 768 ? 844 : 900 }, isMobile: width < 768, hasTouch: width < 1024,
   colorScheme: theme, reducedMotion: 'reduce', actionTimeout: 8000,
   ...(process.env.ATLAS_SIMPLICITY_VIDEO === '1' ? { video: { mode: 'on', size: { width: 390, height: 844 } } } : {}) })
 
 async function capture(page: Page, info: TestInfo, name: string) {
+  if (onlyScreens && !onlyScreens.includes(name)) return
   const viewport = page.viewportSize()!
   if (evidence && checkWidths.length) {
     try {
@@ -55,7 +57,7 @@ function measureScreen(page: Page) {
     }
     const box = (element: HTMLElement) => rectBox(element.getBoundingClientRect())
     const groups = ['.main-content', '.page-heading', '.starter-shell', '.starter-step-heading', '.starter-step',
-      '.starter-actions', '.assistant-quick-actions', '.starter-choice-list', '.assistant-day', '.assistant-no-plan',
+      '.starter-actions', '.assistant-first', '.assistant-quick-actions', '.starter-choice-list', '.assistant-day', '.assistant-no-plan',
       '.assistant-layout', '.atlas-workout-card', '.assistant-metrics', '.atlas-plan-preview', '.plan-position-tile',
       '.plan-position-metrics', '.training-layout', '.guide', '.guide-content', '.guide-exercise-top',
       '.guide-exercise-heading', '.live-weight', '.guide-approach', '.set-strip', '.guide-reps',
@@ -295,6 +297,7 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
   await capture(page, info, '19-collapsed')
   await context.setOffline(true)
   await page.reload()
+  if (evidence) await capture(page, info, '19a-offline')
   await page.getByRole('link', { name: 'Продолжить тренировку' }).click()
   await guide.getByRole('button', { name: 'Продолжить тренировку', exact: true }).click()
   await expect(begin).toBeEnabled()
@@ -310,12 +313,14 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
   await guide.getByRole('button', { name: 'Следующее упражнение · ' + removable.name, exact: true }).click()
   if (!await guide.locator('.live-more').evaluate(el => (el as HTMLDetailsElement).open)) await guide.locator('.live-more > summary').click()
   await guide.getByRole('button', { name: 'Убрать упражнение из занятия', exact: true }).click()
+  if (evidence) await capture(page, info, '20c-remove-confirmation')
   await page.getByRole('dialog', { name: 'Убрать упражнение?' }).getByRole('button', { name: 'Убрать', exact: true }).click()
   await expect(order.getByText(removable.name, { exact: true })).toHaveCount(0)
 
   if (!await order.locator('summary').evaluate(node => (node.parentElement as HTMLDetailsElement).open)) await order.locator('summary').click()
   await order.getByRole('button', { name: 'Добавить упражнение', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Добавить упражнение' })
+  if (evidence) await capture(page, info, '20d-exercise-library')
   const catalog = await addCatalogExercise(page, picker)
   await expect(order.getByText(catalog.name, { exact: true })).toBeVisible()
   if (!await guide.locator('.live-more').evaluate(el => (el as HTMLDetailsElement).open)) await guide.locator('.live-more > summary').click()
@@ -329,6 +334,7 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
   await picker.locator('input[name=primary][value=lats]').check()
   await picker.getByLabel('Базовый рабочий вес', { exact: true }).fill('13.25')
   await picker.getByLabel('Рабочие подходы', { exact: true }).fill('2')
+  if (evidence) await capture(page, info, '20e-custom-exercise')
   await picker.getByRole('button', { name: 'Сохранить упражнение' }).click()
   await expect(guide.getByRole('button', { name: 'Изменить план · Тяга с изменённой нагрузкой' })).toBeVisible()
   await counts.click()
@@ -344,13 +350,21 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
   }
   if (!await guide.locator('.live-more').evaluate(el => (el as HTMLDetailsElement).open)) await guide.locator('.live-more > summary').click()
   await guide.getByRole('button', { name: 'Завершить упражнение досрочно', exact: true }).click()
+  if (evidence) {
+    await result.getByRole('button', { name: /^Сделано/ }).click()
+    await expect(result).toContainText('147,5')
+    await expect(result).toContainText('7,25')
+    await capture(page, info, '15b-divergent-loads')
+  }
   await guide.getByRole('button', { name: 'К кардио', exact: true }).click()
   await guide.getByRole('button', { name: /^Длительность кардио/ }).click()
   await guide.getByLabel('Длительность кардио, с').fill('9')
   await guide.getByRole('button', { name: 'Сохранить', exact: true }).click()
   if (evidence) await capture(page, info, '21a-cardio-ready')
   await guide.getByRole('button', { name: 'Начать кардио', exact: true }).click()
+  await expect(guide.getByRole('button', { name: 'Пауза кардио', exact: true })).toBeVisible()
   await tick(1600)
+  await expect(guide.locator('.guide-hero strong')).toHaveText('0:08')
   await capture(page, info, '21-cardio')
   await tick(9200)
   await expect(guide.getByRole('heading', { name: 'Заминка', exact: true })).toBeVisible()
@@ -360,6 +374,13 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
   const goals = page.locator('.assistant-next-goals')
   await expect(goals).toContainText('75')
   await capture(page, info, '16-summary')
+  if (evidence) {
+    const time = page.getByRole('button', { name: /^Изменить продолжительность/ })
+    await time.click()
+    await expect(page.getByLabel('Фактическая продолжительность, мин')).toBeVisible()
+    await capture(page, info, '16b-duration-edit')
+    await time.click()
+  }
   await page.reload()
   await expect(goals).toContainText('85')
   await page.getByRole('link', { name: 'Вернуться в Ассистент', exact: true }).click()
@@ -384,6 +405,10 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
     await expect(manual).toBeEnabled()
     await expect(manual).toBeChecked()
     await capture(page, info, '26-assistant-settings')
+    await page.goto('/workouts?view=history')
+    await page.getByRole('link', { name: 'Открыть итоги', exact: true }).click()
+    await expect(page.locator('.assistant-results .progression-panel .result-goal').first()).toBeVisible()
+    await capture(page, info, '16a-manual-goals')
   }
 })
 
@@ -395,6 +420,7 @@ test('SIMPLICITY 17 · свободное занятие без профиля �
   await capture(page, info, '17-free')
   await launch.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
+  if (evidence) await capture(page, info, '17a-empty-session')
   await guide.getByRole('button', { name: 'Добавить упражнение', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Добавить упражнение' })
   await addCatalogExercise(page, picker)
