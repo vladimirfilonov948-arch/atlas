@@ -29,10 +29,12 @@ export async function openActiveEditor(page: Page) {
 
 export async function openCompletedEditor(page: Page) {
   await expect(page.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
-  const path = new URL(page.url()).pathname
+  const editor = new URL(page.url())
+  editor.search = 'edit=1'
   await page.goto('/workouts?view=history')
   await page.getByRole('link', { name: 'Редактировать результат', exact: true })
-    .and(page.locator(`[href="${path}?edit=1"]`)).click()
+    .and(page.locator(`[href="${editor.pathname}${editor.search}"]`)).click()
+  await expect(page).toHaveURL(editor.href)
 }
 
 export async function enterRepetitions(guide: Locator, reps: number) {

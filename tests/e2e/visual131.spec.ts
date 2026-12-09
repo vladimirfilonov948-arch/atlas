@@ -124,6 +124,6 @@ for(const width of [320,375,390,430,768,1024,1280,1440,1920]) for(const theme of
   await action('Следующее упражнение · Планка').click();await action('Начать подход').click()
   await page.clock.setFixedTime(now.getTime()+48000);await action('Закончить подход').click()
   await guide.getByRole('button',{name:/Сохранить ·/}).click();await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible();await action('Завершить тренировку').click()
-  await page.getByRole('region',{name:'Итоговый экран ассистента'}).waitFor();await shot('result')
+  await expect(page.getByRole('heading',{name:'Итоги тренировки',exact:true})).toBeVisible();await shot('result')
  })
 }

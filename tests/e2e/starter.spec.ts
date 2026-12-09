@@ -86,7 +86,7 @@ test('библиотека и мастер помещаются в обеих т
     }
   }
   const atlant = page.getByRole('article', { name: 'Атлант', exact: true })
-  await atlant.getByRole('button', { name: 'Подробнее', exact: true }).click()
+  await atlant.getByRole('button', { name: 'Посмотреть программу', exact: true }).click()
   await atlant.getByRole('button', { name: 'Всё тело Б' }).click()
   await expect(atlant.getByText('Ягодичный мост на полу', { exact: true })).toBeVisible()
   await atlant.getByRole('button', { name: 'Использовать' }).click()

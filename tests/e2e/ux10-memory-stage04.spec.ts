@@ -111,7 +111,7 @@ test('MEMORY 04 · готовая программа сохраняет выбр
   await page.goto('/workouts')
   await page.getByRole('button', { name: 'Готовые программы', exact: true }).click()
   const card = page.getByRole('article', { name: definition.name, exact: true })
-  await card.getByRole('button', { name: 'Подробнее', exact: true }).click()
+  await card.getByRole('button', { name: 'Посмотреть программу', exact: true }).click()
   await card.getByLabel('Освоена техника базовых упражнений').check()
   await card.getByText(/^Память упражнения/).click()
   const target = card.getByRole('region', { name: source.name, exact: true }).filter({ has: page.getByLabel('Решение MEMORY') }).first()

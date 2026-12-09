@@ -64,6 +64,7 @@ test('рассчитывает две рекомендации, атомарно
   await expect(pressCard.getByText('Принято.', { exact: true })).toBeVisible()
   await expect(pressCard.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)
 
+  await page.getByText('Жим гантелей · подходы и результаты', { exact: true }).click()
   const editedSet = workout.getByRole('article', { name: 'Рабочий подход 1' })
   await editedSet.getByRole('button', { name: 'Изменить результат' }).click()
   await editedSet.getByLabel('Фактические повторения').fill('11')

@@ -11,7 +11,7 @@ test('разделяет карточки ассистента в компакт
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/')
       const offer = page.getByRole('region', { name: 'Персональный старт' })
-      const current = page.locator('.assistant-day')
+      const current = page.getByRole('button', { name: 'Свободная тренировка', exact: true })
       await expect(offer).toBeVisible()
       await expect(current).toBeVisible()
       const [top, bottom] = await Promise.all([offer.boundingBox(), current.boundingBox()])
