@@ -1,9 +1,12 @@
+import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import type { AtlasData } from '../../src/data/model'
 import { fieldData, fieldTime } from '../field-regression-fixture'
 import { plan } from '../training-fixtures'
+import { defaultMetrics } from '../../src/domain/measurements'
+import { measurementBounds } from './measurement-bounds'
 
 async function importFixture(page: Page, data: AtlasData) {
   await page.clock.setFixedTime(fieldTime)
@@ -56,33 +59,59 @@ test('D04 · детали упражнения из Ассистента отк�
   await expect(page.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
 })
 
-for (const theme of ['light', 'dark'] as const) test(`D03 · замеры в ${theme}`, async ({ page }, info) => {
-  const labels = ['Пользовательский замер с длинным названием', 'Точный замер', 'Трёхзначное значение']
-  const metrics = labels.map((name, index) => ({ id: 'custom-' + index, name, unit: 'см', hidden: false }))
+for (const theme of ['light', 'dark'] as const) test(`D03 · замеры в ${theme}`, async ({ page, browserName }, info) => {
+  const metrics = [...defaultMetrics,
+    { id: 'biceps', name: 'Бицепс', unit: 'см', hidden: false },
+    { id: 'custom-long', name: 'Пользовательский замер с длинным названием', unit: 'см', hidden: false },
+    { id: 'custom-precision', name: 'Точный замер', unit: 'условных ед.', hidden: false },
+  ]
+  const values = [40, 109, 129, 36, 30, 90, 100.5, 59, 37.5, 35, 92, 48.38]
   await importFixture(page, {
     settings: { theme }, cycles: [{ ...plan, id: 'field-cycle', start: '2026-10-01', end: '2026-10-30', overrides: {} }],
     measurementMetrics: metrics,
-    measurements: [92, 48.375, 123.45].map((value, index) => ({ id: 'value-' + index, metric: metrics[index]!.id,
-      date: '2026-10-20', value, createdAt: fieldTime, notes: '' })),
+    measurements: metrics.flatMap(({ id }, index) => [{ id: id + '-first', metric: id, date: '2026-10-03',
+      value: values[index]! - 2, createdAt: fieldTime - 17 * 86_400_000, notes: '' },
+    { id: id + '-current', metric: id, date: '2026-10-20', value: values[index]!, createdAt: fieldTime, notes: '' }]),
   })
   for (const width of [320, 375, 390, 430]) {
-    await page.setViewportSize({ width, height: 900 })
+    await page.setViewportSize({ width, height: 1600 })
     await page.goto('/measurements')
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    await expect(page.getByRole('heading', { name: 'Изменения за цикл' })).toBeVisible()
     const card = page.getByRole('region', { name: 'Обхваты тела' })
-    await expect(card.getByRole('term').filter({ hasText: labels[0]! })).toBeVisible()
-    await card.scrollIntoViewIfNeeded()
+    await expect(card.getByRole('heading', { name: 'Изменения за цикл' })).toBeVisible()
+    await expect(card.locator('dd')).toHaveText(values.map((value, i) => `${String(value).replace('.', ',')} ${metrics[i]!.unit}`))
     await page.evaluate(() => document.fonts.ready)
-    await page.screenshot({ path: info.outputPath(`D03-замеры-${width}-${theme}.png`), animations: 'disabled' })
-    for (const label of labels) {
-      const row = card.locator('dl > div').filter({ hasText: label })
-      await expect(row.locator('dd')).toHaveCSS('white-space', 'nowrap')
-      await expect(row.locator('small')).toHaveCount(0)
-      const [name, value] = await row.locator('dt,dd').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
-      expect(name.right).toBeLessThanOrEqual(value.left)
-      expect(value.height).toBeLessThan(25)
+    await card.evaluate(panel => panel.scrollIntoView({ block: 'center' }))
+    const filename = `D03-${browserName}-${width}-${theme}`
+    const geometry = await card.evaluate(measurementBounds)
+    await card.screenshot({ path: info.outputPath(filename + '.png'), animations: 'disabled' })
+    await writeFile(info.outputPath(filename + '.json'), JSON.stringify(geometry, null, 2))
+    const { card: panel, list, rows, documentWidth } = geometry
+    const left = panel.rect.left + panel.borderLeft + 12
+    const right = panel.rect.right - panel.borderRight - 12
+    expect.soft([panel.paddingLeft, panel.paddingRight], filename).toEqual([12, 12])
+    expect.soft(Math.abs(list.rect.left - left), filename).toBeLessThanOrEqual(1)
+    expect.soft(Math.abs(list.rect.right - right), filename).toBeLessThanOrEqual(1)
+    expect.soft(documentWidth, filename).toBe(width)
+    const rightEdges = rows.flatMap(row => row.valueRects.map(rect => rect.right))
+    expect.soft(Math.max(...rightEdges) - Math.min(...rightEdges), filename).toBeLessThanOrEqual(1)
+    for (const [index, row] of rows.entries()) {
+      const context = `${filename} · ${row.name}`
+      expect.soft(row.delta, context).toBe('+2 за цикл · +2 к прошлому')
+      expect.soft(row.valueRects, context).toHaveLength(1)
+      const value = row.valueRects[0]!
+      expect.soft(Math.abs(value.right - right), context).toBeLessThanOrEqual(1)
+      expect.soft(value.left, context).toBeGreaterThanOrEqual(left - 1)
+      expect.soft(row.words.every(lines => lines === 1), context).toBe(true)
+      for (const rect of row.nameRects) {
+        expect.soft(rect.left, context).toBeGreaterThanOrEqual(left - 1)
+        expect.soft(rect.right, context).toBeLessThanOrEqual(value.left)
+      }
+      for (const rect of row.deltaRects) {
+        expect.soft(rect.left, context).toBeGreaterThanOrEqual(left - 1)
+        expect.soft(rect.right, context).toBeLessThanOrEqual(right + 1)
+      }
+      if (index > 0) expect.soft(row.rect.top - rows[index - 1]!.rect.bottom, context).toBeCloseTo(8, 0)
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
 })
