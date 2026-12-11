@@ -25,6 +25,8 @@ it('D02 · восстанавливает шесть позиций по свя�
     expect(reopened).toEqual(restored)
     await repo.importBackup(await repo.exportBackup())
     expect(await repo.getSession(original.id)).toEqual(restored)
+    const changed = await repo.saveSession({ ...original, notes: 'Правка из ранее открытой вкладки' }, original.revision)
+    expect(changed.exercises.map(row => row.origin)).toEqual(restored?.exercises.map(row => row.origin))
     expect(await db.progressionRecords.count()).toBe(6)
     expect((await db.templates.toArray())).toEqual(input.templates)
     expect(await db.progressionHistory.count()).toBe(0)

@@ -1454,7 +1454,15 @@ export class AtlasRepository {
           throw new WorkoutRepositoryError('Укажите сегодняшнюю или прошедшую дату завершённой тренировки.')
         }
         const week = moved ? weekAtDate(await this.db.cycles.toArray(), workoutDate(input)) : input.week
-        const session = parseWorkoutSession({ ...input, week, revision: expectedRevision + 1 })
+        // A tab opened before the repair can still hold the same revision without the recovered links.
+        const origins = new Map(saved.exercises.filter(exercise => exercise.origin?.programBasis !== undefined)
+          .map(exercise => [exercise.id, exercise]))
+        const exercises = input.exercises.map(exercise => {
+          const previous = origins.get(exercise.id)
+          return !exercise.origin && previous?.exerciseId === exercise.exerciseId && previous.origin
+            ? { ...exercise, origin: previous.origin } : exercise
+        })
+        const session = parseWorkoutSession({ ...input, week, exercises, revision: expectedRevision + 1 })
         if (linked && saved.endedAt === null && session.endedAt !== null) {
           await this.db.planned.put({ ...linked, status: 'completed' })
         }
