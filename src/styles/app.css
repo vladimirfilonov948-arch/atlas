@@ -1013,8 +1013,9 @@
 .insight-form legend { font-weight: 800; font-size: 13px; margin-bottom: 6px; }
 .insight-form > .atlas-split-actions { margin-block-start: var(--space-8); }
 .insight-body-list { display: grid; gap: 9px; }
-.insight-body-list > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 7px; font-size: 13px; }
-.insight-body-list dd { margin: 0; font-weight: 800; }
+.insight-body-list > div { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: baseline; gap: 3px 7px; font-size: 13px; }
+.insight-body-list dt { min-width: 0; overflow-wrap: anywhere; text-align: start; }
+.insight-body-list dd { margin: 0; font-weight: 800; text-align: end; white-space: nowrap; }
 .insight-body-list small { grid-column: 1 / -1; color: var(--muted); text-align: right; }
 .insight-history { margin-top: 12px; }
 .insight-history li, .insight-exercise-log { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 12px; padding-block: 7px; border-bottom: 1px solid var(--edge); }

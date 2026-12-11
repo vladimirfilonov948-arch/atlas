@@ -6,7 +6,7 @@ import type { CardLayout, CardLayouts, LayoutDevice, LayoutSection } from '../do
 import { nutritionEvidence } from '../domain/nutritionEvidence'
 import { forecastProgression, plannedExerciseGoal } from '../domain/guidedProgression'
 import { withWorkingWeight } from '../domain/sessionChanges'
-import { applyLoad, defaultPolicy, progressionBasis, progressionKey } from '../domain/progression'
+import { applyLoad, applySessionGoal, defaultPolicy, progressionBasis, progressionKey } from '../domain/progression'
 import { intakeKeys, parseCalories, parsePeriod, parseWater, parseWellness, publicWellness, wellnessDefaults } from '../domain/wellness'
 import type { CaloriesEntry, PeriodEntry, WaterEntry, WellnessSettings } from '../domain/wellness'
 import { buildStarterPlan, parseOnboarding, requiresManual, starterTemplates } from '../domain/starterPrograms'
@@ -936,7 +936,61 @@ export class AtlasRepository {
   }
 
   getSession(id: string) {
-    return this.run('Не удалось прочитать тренировку.', () => this.db.sessions.get(id))
+    return this.run('Не удалось прочитать тренировку.', async () => {
+      const session = await this.db.sessions.get(id)
+      if (!session || session.endedAt === null || session.exercises.every(exercise => exercise.origin)) return session
+      return this.db.transaction('rw', [this.db.sessions, this.db.planned, this.db.templates, ...this.progression.tables], async () => {
+        const saved = await this.db.sessions.get(id)
+        return saved && this.restorePlannedOrigins(saved)
+      })
+    })
+  }
+
+  private async restorePlannedOrigins(session: WorkoutSession) {
+    if (session.endedAt === null || session.exercises.every(exercise => exercise.origin)) return session
+    const plan = await this.db.planned.get({ sessionId: session.id })
+    if (!plan?.overrides?.prescriptions || plan.templateId !== session.templateId) return session
+    const template = await this.db.templates.get(session.templateId)
+    if (!template) return session
+    const composition = plannedComposition(template, plan)
+    const overrides = new Map(plan.overrides.prescriptions.map(entry => [entry.key, entry]))
+    const occupied = new Set(session.exercises.flatMap(exercise => exercise.origin ? [exercise.origin.positionId] : []))
+    const candidates = session.exercises.flatMap(exercise => {
+      if (exercise.origin) return []
+      const base = JSON.stringify(exercise.base)
+      const matches = composition.filter(row => row.exerciseId === exercise.exerciseId &&
+        JSON.stringify(overrides.get(row.key)?.value) === base)
+      const match = matches.length === 1 ? matches[0] : undefined
+      const position = match?.position
+      const override = match && overrides.get(match.key)
+      return position && override?.exerciseId === exercise.exerciseId && !occupied.has(position.id)
+        ? [{ exercise, position, override }] : []
+    })
+    const byId = new Map(session.exercises.map(exercise => [exercise.id, exercise]))
+    const recovered = []
+    for (const { exercise, position, override } of candidates) {
+      if (candidates.some(other => other.exercise.id !== exercise.id && other.position.id === position.id)) continue
+      const programBasis = progressionBasis(position.prescription)
+      const state = await this.db.progressionStates.get(progressionKey(template.id, position.id))
+      const valid = state?.basis === programBasis && state.exerciseId === exercise.exerciseId ? state : undefined
+      const original = adjustPrescription(override.value, session.week)
+      const required = exercise.sets.filter(set => set.kind === 'work').slice(0, original.workSets).map(({ id }, index) => {
+        const { target } = newSet(original, 'work', id, index)
+        const goalReps = override.reps?.[index]
+        return { id, target: goalReps !== undefined && !original.workGoals ? { ...target, goalReps } : target }
+      })
+      if (!required.length) continue
+      const restored = { ...exercise, origin: { positionId: position.id, programBasis, required,
+        policy: valid?.policy ?? { ...defaultPolicy }, ...(valid ? { generation: valid.generation } : {}) } }
+      byId.set(exercise.id, restored)
+      recovered.push(restored)
+    }
+    if (!recovered.length) return session
+    const exercises = [...byId.values()]
+    const restored = { ...session, exercises }
+    await this.db.sessions.update(session.id, { exercises })
+    await this.progression.recordRecovered(restored, recovered)
+    return restored
   }
 
   getSessionHistory() {
@@ -1280,7 +1334,14 @@ export class AtlasRepository {
             ...(state ? { generation: state.generation } : {}) },
         }
       }
-      if (local) delete adjusted.origin
+      if (!position) delete adjusted.origin
+      else if (local && adjusted.origin) {
+        const programBasis = progressionBasis(baseline)
+        const state = states.find(row => row.positionId === position.id && row.exerciseId === item.exerciseId && row.basis === programBasis)
+        const { generation: _plannedGeneration, ...origin } = adjusted.origin
+        return { ...adjusted, origin: { ...origin, programBasis, policy: state?.policy ?? { ...defaultPolicy },
+          ...(state ? { generation: state.generation } : {}) } }
+      }
       return adjusted
     })
     return session
@@ -1497,7 +1558,8 @@ export class AtlasRepository {
             throw new WorkoutRepositoryError('У ближайшего занятия уже закреплены свои параметры.')
           }
           const state = await this.db.progressionStates.get(progressionKey(template.id, item.id))
-          const { plan: value, reps } = applyLoad(item.prescription, entry.recommendation.proposed, state?.policy ?? defaultPolicy)
+          const source = session.exercises.find(exercise => exercise.id === entry.exerciseId)
+          const { plan: value, reps } = applySessionGoal(item.prescription, entry.recommendation.proposed, state?.policy ?? defaultPolicy, source)
           const override = { key, exerciseId: item.exerciseId, value, ...(reps ? { reps } : {}),
             oracle: { sessionId, revision, basis: progressionBasis(item.prescription) } }
           if (existing < 0) prescriptions.push(override)
@@ -1616,22 +1678,30 @@ export class AtlasRepository {
           const plan = plans.find((row) => !row.positions || row.positions.includes(item.id))
           if (!plan) return entry
           const current = await this.resolvePlan(template, Date.now(), true, plan.date, plan, true, { positionId: item.id })
-          const projected = entry.available && entry.record?.status === 'pending' &&
+          const suggested = entry.available && entry.record?.status === 'pending' &&
             (entry.recommendation.kind === 'reps' || entry.recommendation.kind === 'increase' || entry.recommendation.kind === 'manual')
           const exercise = current.exercises[0]
           const manual = plan.overrides?.prescriptions?.some(({ key, exerciseId, value }) =>
             key === plannedPositionKey(item.id) && exerciseId === item.exerciseId && value.kind === item.prescription.kind)
           let preview = current
-          if (projected && exercise?.origin) {
+          let projected = false
+          if (suggested && !manual && exercise?.origin) {
             const policy = exercise.origin.policy
-            const { plan: prescription, reps } = applyLoad(item.prescription, entry.recommendation.proposed, policy)
-            preview = await this.resolvePlan({ ...template,
+            const source = session.exercises.find(row => row.id === entry.exerciseId)
+            let load: ReturnType<typeof applyLoad> | undefined
+            try { load = applySessionGoal(item.prescription, entry.recommendation.proposed, policy, source) }
+            catch { /* The next plan can have limits that exclude this recommendation. */ }
+            if (load) {
+              const { plan: prescription, reps } = load
+              preview = await this.resolvePlan({ ...template,
               items: template.items.map((row) => row.id === item.id ? { ...row, prescription } : row),
             }, Date.now(), true, plan.date, plan, true, { positionId: item.id, state: {
               id: progressionKey(template.id, item.id), templateId: template.id, positionId: item.id,
               exerciseId: item.exerciseId, policy, basis: progressionBasis(prescription), generation: 'preview',
               ...(reps ? { reps } : {}),
             } })
+              projected = true
+            }
           }
           const target = preview.exercises[0]
           if (!target || target.exerciseId !== item.exerciseId) return entry

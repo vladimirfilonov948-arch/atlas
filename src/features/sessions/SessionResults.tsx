@@ -2,29 +2,19 @@ import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
-import { comparablePerformance, comparePerformance, exercisePerformance } from '../../domain/guidedProgression'
+import { exerciseHistory, isEarlierCompleted, personalRecords, previousExerciseResult } from '../../domain/analytics'
+import { comparablePerformance, exercisePerformance } from '../../domain/guidedProgression'
 import { exerciseVolume, sessionDuration, sessionStats } from '../../domain/sessions'
 import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { phaseOrder, phases } from '../../domain/workoutStages'
 import { useStoredData } from '../useStoredData'
-import { sessionDate, timeLabel, volumeLabel, weightLabel, workoutClock } from './sessionLabels'
+import { actualLabel, sessionDate, timeLabel, volumeLabel, weightLabel, workoutClock } from './sessionLabels'
 import { WarmupDetails, warmupFacts } from './WarmupDetails'
 
 const loadHistory = () => atlasRepository.getSessionHistory()
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3, signDisplay: 'exceptZero' })
 const percent = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumSignificantDigits: 3, signDisplay: 'exceptZero' })
-
-function previousExercise(session: WorkoutSession, exercise: SessionExercise, history: WorkoutSession[]) {
-  // The repository returns sessions newest first. The same ORACLE comparison gates every candidate.
-  for (const previous of history) {
-    if (!comparePerformance(session, exercise, [previous])) continue
-    for (const match of previous.exercises) {
-      const amounts = comparablePerformance(session, exercise, previous, match)
-      if (amounts) return { ...amounts, session: previous, exercise: match }
-    }
-  }
-}
 
 const workingSets = (exercise: SessionExercise) => exercise.sets.filter(({ kind, status }) => kind === 'work' && status === 'done')
 
@@ -53,14 +43,23 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
   const group = useId()
   const { data: history, error } = useStoredData(loadHistory)
   const stats = sessionStats(session)
+  const facts = history ? exerciseHistory(history) : []
+  const recorded = new Set(personalRecords(facts).filter(({ result }) => result.session.id === session.id).map(({ result }) => result.exercise.id))
   const rows = session.exercises.map(exercise => {
     const performance = exercisePerformance(exercise)
-    const comparison = history && comparePerformance(session, exercise, history)
+    const historical = previousExerciseResult(facts, session, exercise.exerciseId)
+    const comparableFacts = facts.flatMap(result => {
+      if (!isEarlierCompleted(result.session, session)) return []
+      const amounts = comparablePerformance(session, exercise, result.session, result.exercise)
+      return amounts ? [{ result, amounts }] : []
+    }).at(-1)
+    const previous = comparableFacts?.result ?? historical
+    const comparable = comparableFacts?.amounts
+    const comparison = comparable && { ...comparable, delta: comparable.current - comparable.previous }
     const relative = comparison && comparison.previous > 0 ? comparison.delta / comparison.previous : undefined
-    return { exercise, performance, comparison, relative }
+    return { exercise, performance, historical, previous, comparison, relative }
   })
   const improvements = rows.filter(({ comparison }) => comparison && comparison.delta > 0).length
-  const records = rows.filter(({ comparison }) => comparison?.record).length
   const duration = session.manualDurationSeconds === undefined ? sessionDuration(session, session.endedAt ?? session.startedAt) : session.manualDurationSeconds * 1000
   const volumes = session.exercises.flatMap(exercise => {
     const volume = exerciseVolume(exercise)
@@ -77,14 +76,13 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
           <div><dt>Выполнено упражнений</dt><dd>{stats.exercises}/{session.exercises.length}</dd></div>
           <div><dt>Рабочие подходы</dt><dd>{stats.work}</dd></div>
           <div><dt>Упражнений с ростом</dt><dd>{showHistoryCount(improvements)}</dd></div>
-          <div><dt>Личные рекорды</dt><dd>{showHistoryCount(records)}</dd></div>
+          <div><dt>Личные рекорды</dt><dd>{showHistoryCount(recorded.size)}</dd></div>
         </dl>
         {error && <p className="storage-error" role="alert">{error}</p>}
         {!!rows.length && <details className="session-results-list" open>
           <summary><span>Результаты по упражнениям</span><small>{rows.length} упр.</small></summary>
           <ol className="result-exercise-list">
-            {rows.map(({ exercise, performance, comparison, relative }) => {
-              const previous = comparison && history && previousExercise(session, exercise, history)
+            {rows.map(({ exercise, performance, comparison, historical, previous, relative }) => {
               const unit = performance.timed ? 'с' : 'повт.'
               const trend = relative === undefined ? 'missing' : relative > 0 ? 'up' : relative < 0 ? 'down' : 'equal'
               const warmups = warmupFacts(exercise)
@@ -94,7 +92,7 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                   <span className="result-exercise-name"><b>{exercise.name}</b>
                     <small>{workingSets(exercise).length} раб. подх.
                       {warmups.length > 0 && <span className="warmup-mark">Разминка · {completedWarmups}{completedWarmups !== warmups.length && '/' + warmups.length}</span>}
-                      {comparison?.record && <Trophy size={15} role="img" aria-label="Личный рекорд" />}</small></span>
+                      {recorded.has(exercise.id) && <Trophy size={15} role="img" aria-label="Личный рекорд" />}</small></span>
                   <strong className="result-change" data-trend={trend}>{relative === undefined ? history ? 'Нет данных' : '—' : percent.format(relative)}</strong>
                 </summary>
                 <div className="result-exercise-detail">
@@ -105,18 +103,20 @@ export function SessionResults({ session, onShowGoals }: { session: WorkoutSessi
                       <dd>{performance.liveActual}/{performance.livePlan} {unit} · {percent.format(performance.liveRelativeChange / 100)}</dd></div>}
                   </dl>}
                   {comparison && <dl className="result-comparison">
-                    <div><dt>Показатель</dt><dd>{previous?.local ? (performance.timed ? 'Время при сопоставимой нагрузке' : 'Повторения при сопоставимой нагрузке') :
+                    <div><dt>Показатель</dt><dd>{comparison.local ? (performance.timed ? 'Время при сопоставимой нагрузке' : 'Повторения при сопоставимой нагрузке') :
                       (performance.timed ? 'Время обязательных рабочих подходов' : 'Повторения в обязательных рабочих подходах')}</dd></div>
                     <div><dt>Изменение к прошлому результату</dt><dd>{signed.format(comparison.delta)} {unit}
                       {relative !== undefined && ` · ${percent.format(relative)}`}</dd></div>
                   </dl>}
                   <div className="result-facts-grid">
-                    {previous ? <ResultFacts title="Предыдущий результат" exercise={previous.exercise} total={comparison!.previous}
+                    {previous ? <ResultFacts title="Предыдущий результат" exercise={previous.exercise} total={comparison?.previous ?? exercisePerformance(previous.exercise).total}
                       date={sessionDate(previous.session.startedAt, previous.session.date)} /> :
                       <div className="result-facts"><h3>Предыдущий результат</h3><p>{missingHistory}</p></div>}
-                    <ResultFacts title="Текущий результат" exercise={exercise} total={previous?.current ?? performance.total}
+                    <ResultFacts title="Текущий результат" exercise={exercise} total={comparison?.current ?? performance.total}
                       date={sessionDate(session.startedAt, session.date)} />
                   </div>
+                  {historical && historical !== previous && <p className="data-description">Последний факт · {sessionDate(historical.session.startedAt, historical.date)} · {historical.sets.map(value =>
+                    actualLabel(historical.exercise.adjusted, value)).join(' / ')}</p>}
                   <WarmupDetails rows={warmups} />
                   {performance.recorded > 0 && <button type="button" className="data-button"
                     onClick={() => onShowGoals(exercise.id)}>Следующая цель ORACLE</button>}

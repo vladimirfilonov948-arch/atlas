@@ -262,13 +262,18 @@ export function MeasurementsPage() {
         <h2>{cycle ? 'Изменения за цикл' : 'Обхваты тела'}</h2>
         <dl className="insight-body-list">{metrics.filter(({ hidden }) => !hidden).map((metric) => {
           const rows = all.filter((item) => item.metric === metric.id)
-          const first = cycle && rows.filter((row) => row.date >= cycle.start && row.date <= cycle.end).at(-1)
-          const value = rows[0]?.value
+          const current = rows[0]
+          const first = cycle && current && current.date <= cycle.end && current.date >= cycle.start &&
+            rows.filter((row) => row.date >= cycle.start && row.date <= cycle.end).at(-1)
+          const value = current?.value
           const previous = rows[1]?.value
+          const changes = value === undefined ? [] : [
+            ...(first && first.id !== current?.id ? [signedNumber.format(value - first.value) + ' за цикл'] : []),
+            ...(previous !== undefined ? [signedNumber.format(value - previous) + ' к прошлому'] : []),
+          ]
           return <div key={metric.id}><dt>{metric.name}</dt>
             <dd>{value === undefined ? '—' : fmt.format(value) + ' ' + metric.unit}</dd>
-            {value !== undefined && <small>{first ? signedNumber.format(value - first.value) + ' за цикл' : ''}
-              {previous !== undefined && ` · ${signedNumber.format(value - previous)} к прошлому`}</small>}
+            {changes.length > 0 && <small>{changes.join(' · ')}</small>}
           </div>
         })}</dl>
         <button className="data-button atlas-primary" type="button" disabled={!metrics.some(({ hidden }) => !hidden)}

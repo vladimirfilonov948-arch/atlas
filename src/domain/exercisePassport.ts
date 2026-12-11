@@ -94,11 +94,20 @@ export function passportGoalValue(goal: ProgressionLoad, plan: Prescription, met
   if (metric === 'reps' && goal.reps?.length) return goal.reps.reduce((sum, reps) => sum + reps, 0)
 }
 
-export function passportComparison(current: PassportRow, previous: PassportRow) {
+export function passportComparison(current: PassportRow, previous: PassportRow, metric?: PassportMetric) {
   if (passportContext(current.exercise) !== passportContext(previous.exercise) || current.session.week?.type !== previous.session.week?.type) return
-  const comparison = comparablePerformance(current.session, current.exercise, previous.session, previous.exercise)
+  const comparison = metric && metric !== 'reps' && metric !== 'time'
+    ? comparePassportMetric(current, previous, metric)
+    : comparablePerformance(current.session, current.exercise, previous.session, previous.exercise)
   if (comparison) return { ...comparison, delta: comparison.current - comparison.previous,
     percent: comparison.previous > 0 ? (comparison.current - comparison.previous) * 100 / comparison.previous : undefined }
+}
+
+function comparePassportMetric(current: PassportRow, previous: PassportRow, metric: 'weight' | 'volume') {
+  if (!current.fact || !previous.fact || current.exercise.exerciseId !== previous.exercise.exerciseId) return
+  const value = passportValue(current.fact, metric)
+  const reference = passportValue(previous.fact, metric)
+  if (value !== undefined && reference !== undefined) return { current: value, previous: reference }
 }
 
 export function passportRecords(rows: PassportRow[]) {

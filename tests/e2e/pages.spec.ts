@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { createBackup } from '../../src/data/backup'
 import { createSession, finishSession } from '../../src/domain/sessions'
 import { press, template } from '../session-fixtures'
+import { fieldData } from '../field-regression-fixture'
 import { profile } from '../training-fixtures'
 import { wellnessDefaults } from '../../src/domain/wellness'
 
@@ -16,6 +17,56 @@ const mime: Record<string, string> = {
   html: 'text/html', js: 'text/javascript', css: 'text/css', webmanifest: 'application/manifest+json',
   png: 'image/png', svg: 'image/svg+xml', ico: 'image/x-icon', webp: 'image/webp', woff: 'font/woff', woff2: 'font/woff2',
 }
+
+const published161 = process.env.ATLAS_PRODUCTION_161_DIST
+const published170 = process.env.ATLAS_PRODUCTION_170_DIST
+if (published161 && published170) test('D04 · обновляет 1.6.1 → 1.7.0 → 1.7.1 на одном адресе и открывает новые итоги', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const host = await servePages('/', published161)
+  try {
+    const data = fieldData()
+    const session = data.sessions[1]!
+    const path = host.url + 'workouts/session/' + session.id
+    await page.goto(host.url + 'settings')
+    await expect(page.getByText('1.6.1', { exact: true })).toBeVisible()
+    await expect(page.getByText('Готов к работе без интернета', { exact: true })).toBeVisible()
+    const id = await readPwaId(page, host.url)
+    await page.getByLabel('Файл резервной копии').setInputFiles({ name: 'synthetic.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(createBackup({ ...data, settings: { theme: 'dark' } }))) })
+    await page.getByRole('button', { name: 'Заменить данные', exact: true }).click()
+    await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+    const before = await readDatabase(page)
+    expect(before.data.sessions).toHaveLength(2)
+
+    for (const [version, directory] of [['1.7.0', published170], ['1.7.1', 'dist']] as const) {
+      const asset = await page.locator('script[type=module]').getAttribute('src')
+      const installing = context.waitForEvent('serviceworker')
+      host.deploy(directory)
+      await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+      await installing
+      await page.getByRole('button', { name: 'Обновить приложение' }).click()
+      await expect(page.getByText('Обновление завершено', { exact: true })).toBeVisible()
+      await expect(page.getByText(version, { exact: true })).toBeVisible()
+      await expect(page.locator('script[type=module]')).not.toHaveAttribute('src', asset!)
+      expect(await readPwaId(page, host.url)).toBe(id)
+      expect(await readDatabase(page)).toEqual(before)
+    }
+
+    await context.setOffline(true)
+    const response = await page.goto(path)
+    expect(response?.fromServiceWorker()).toBe(true)
+    await expect(page.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Итоговый экран ассистента' })).toHaveCount(0)
+    const results = page.getByRole('region', { name: 'Результаты по упражнениям' })
+    await results.locator('summary').first().click()
+    await expect(results.locator('details[open]').getByText(/Прошлый результат/)).toBeVisible()
+    const after = await readDatabase(page)
+    const oldFact = (before.data.sessions as typeof data.sessions).find(row => row.id === session.id)!
+    const newFact = (after.data.sessions as typeof data.sessions).find(row => row.id === session.id)!
+    expect(newFact.exercises.map(row => row.sets)).toEqual(oldFact.exercises.map(row => row.sets))
+    expect(newFact.exercises.map(row => row.origin?.positionId)).toEqual(data.templates[0]!.items.map(({ id }) => id))
+  } finally { await host.close() }
+})
 
 async function servePages(base: string, initial: string, previousRelease = false) {
   let directory = initial

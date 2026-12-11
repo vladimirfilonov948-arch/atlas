@@ -9,7 +9,7 @@ import { cycleWeeks } from './training'
 
 export const recordLabels = { load: 'Рабочий вес', added: 'Дополнительный вес', assistance: 'Меньший противовес', reps: 'Повторения', volume: 'Объём', seconds: 'Продолжительность' } as const
 
-export function comparableKey(exercise: SessionExercise) {
+export function comparableKey(exercise: Pick<SessionExercise, 'base'>) {
   const { base } = exercise
   return [base.kind, ...(base.kind === 'external' || base.kind === 'weighted' || base.kind === 'assisted' ? [base.unit, base.weightBasis] : [])].join(':')
 }
@@ -34,6 +34,20 @@ export function exerciseHistory(sessions: WorkoutSession[], exerciseId?: string)
 }
 
 export type ExerciseResult = ReturnType<typeof exerciseHistory>[number]
+
+export function isEarlierCompleted(candidate: WorkoutSession, current: WorkoutSession) {
+  if (candidate.endedAt === null) return false
+  const date = workoutDate(candidate)
+  const currentDate = workoutDate(current)
+  return date < currentDate || date === currentDate && candidate.startedAt < current.startedAt
+}
+
+export function previousExerciseResult(history: ExerciseResult[], session: WorkoutSession, exerciseId: string) {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const row = history[index]!
+    if (row.exercise.exerciseId === exerciseId && isEarlierCompleted(row.session, session)) return row
+  }
+}
 
 export function personalRecords(history: ExerciseResult[]) {
   const best = new Map<string, number>()
@@ -109,11 +123,13 @@ export function trainingStatistics(sessions: WorkoutSession[], plans: PlannedWor
 
 export function strengthForecast(history: ExerciseResult[], plans: PlannedWorkout[], cycles: TrainingCycle[], today: string) {
   const latest = history.at(-1)
-  if (!latest || latest.base === undefined || !['external', 'assisted', 'weighted'].includes(latest.exercise.base.kind)) return
+  if (!latest || latest.base === undefined || !latest.exercise.origin || latest.exercise.origin.programBasis !== undefined ||
+    !['external', 'assisted', 'weighted'].includes(latest.exercise.base.kind)) return
   const comparable = history.filter((row) => row.session.templateId === latest.session.templateId && row.key === latest.key &&
-    row.exercise.origin?.positionId === latest.exercise.origin?.positionId && (!row.session.week || row.session.week.type === 'heavy') && row.base !== undefined)
+    row.exercise.origin?.positionId === latest.exercise.origin?.positionId && row.exercise.origin?.programBasis === undefined &&
+    (!row.session.week || row.session.week.type === 'heavy') && row.base !== undefined)
     .filter((row, index, list) => list.findIndex((item) => item.session.id === row.session.id) === index)
-  if (comparable.length < 6 || !latest.exercise.origin) return
+  if (comparable.length < 6) return
   const multiplier = latest.exercise.base.kind === 'assisted' ? -1 : 1
   const steps: Array<{ size: number; sessions: number }> = []
   let lastStep = 0

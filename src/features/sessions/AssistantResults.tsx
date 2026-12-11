@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { MoreHorizontal } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
+import { exerciseHistory, personalRecords, previousExerciseResult } from '../../domain/analytics'
 import { formatDay, todayDate } from '../../domain/dates'
 import { comparePerformance } from '../../domain/guidedProgression'
 import { trainingRoles } from '../../domain/programPresets'
@@ -48,9 +49,11 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
   const stat = sessionStats(session)
   const time = session.manualDurationSeconds === undefined ? sessionDuration(session, session.endedAt ?? session.startedAt) : session.manualDurationSeconds * 1000
   const recordedTime = workoutClock(time)
-  const rows = session.exercises.map(exercise => ({ exercise, comparison: history && comparePerformance(session, exercise, history) }))
+  const facts = history ? exerciseHistory(history) : []
+  const rows = session.exercises.map(exercise => ({ exercise, comparison: history && comparePerformance(session, exercise, history),
+    previous: previousExerciseResult(facts, session, exercise.exerciseId) }))
   const improvements = rows.filter(({ comparison }) => comparison && comparison.delta > 0).length
-  const records = rows.filter(({ comparison }) => comparison?.record).length
+  const records = new Set(personalRecords(facts).filter(({ result }) => result.session.id === session.id).map(({ result }) => result.exercise.id)).size
   const next = data && nextPlanned(data.schedule.planned, undefined, date)
   const nextName = next && data.schedule.templates.find(template => template.id === next.templateId)?.name
   const goals = data?.goals.flatMap(row => {
@@ -61,6 +64,9 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
     const warning = row.recommendation.warnings[0]
     return saved || warning ? [{ exercise, saved, warning }] : []
   })
+  const needsGoalDecision = data?.goals.some(row => row.record?.status === 'pending' && row.available &&
+    ['reps', 'increase', 'manual'].includes(row.recommendation.kind) &&
+    session.exercises.some(exercise => exercise.id === row.exerciseId && exercise.origin?.programBasis !== undefined))
   return <>
     <PageHeading title="Итоги тренировки" action={<details className="atlas-card-menu assistant-summary-actions">
       <summary aria-label="Действия с тренировкой"><MoreHorizontal size={20} aria-hidden /></summary>
@@ -107,10 +113,12 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
       </section>
       {!!rows.length && <section className="surface atlas-panel" aria-label="Результаты по упражнениям">
         <h2>Результаты по упражнениям</h2>
-        {rows.map(({ exercise, comparison }) => <details className="assistant-result-exercise" key={exercise.id}
+        {rows.map(({ exercise, previous }) => <details className="assistant-result-exercise" key={exercise.id}
           open={focusExercise === exercise.id ? true : undefined}>
           <summary><span><b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}</span></summary>
-          {comparison && <p className="data-description">Прошлый результат · {comparison.previous} {exercise.base.kind === 'timed' ? 'с' : 'повт.'}</p>}
+          {previous && <p className="data-description">Прошлый результат · {formatDay(previous.date)} · {previous.sets.map(value =>
+            actualLabel(previous.exercise.adjusted, value)).join(' / ')}
+            {!previous.exercise.equipment && exercise.equipment && ' · оборудование не указано'}</p>}
           <div className="assistant-result-facts">{exercise.sets.filter(set => set.actual).map(set => {
             const index = exercise.sets.filter(row => row.kind === set.kind).indexOf(set) + 1
             return openedSet === set.id ? <div key={set.id}>{renderSet(exercise, set, index)}</div>
@@ -121,7 +129,7 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
           <Link className="data-button" to={`/workouts/session/${encodeURIComponent(session.id)}?edit=1&exercise=${encodeURIComponent(exercise.id)}`}>Детали упражнения</Link>
         </details>)}
       </section>}
-      {manualGoals ? <section className="surface atlas-panel"><h2 id="session-goals-title">Цели следующих тренировок</h2>
+      {manualGoals || needsGoalDecision ? <section className="surface atlas-panel"><h2 id="session-goals-title">Цели следующих тренировок</h2>
         <SessionRecommendations session={committed} compact scheduleRevision={scheduleRevision} onChanged={onGoalsChanged} /></section>
         : !!goals?.length && <section className="surface atlas-panel">
           <h2>Цели следующих тренировок</h2><ul className="assistant-next-goals">{goals.map(({ exercise, saved, warning }) =>
