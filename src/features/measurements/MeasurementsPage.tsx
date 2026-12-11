@@ -258,7 +258,7 @@ export function MeasurementsPage() {
         </div>
       </section> },
       { id: 'body', title: 'Обхваты тела', content:
-<section className="surface atlas-panel insight-panel" aria-label="Обхваты тела">
+<section className="surface atlas-panel insight-panel insight-body-panel" aria-label="Обхваты тела">
         <h2>{cycle ? 'Изменения за цикл' : 'Обхваты тела'}</h2>
         <dl className="insight-body-list">{metrics.filter(({ hidden }) => !hidden).map((metric) => {
           const rows = all.filter((item) => item.metric === metric.id)
