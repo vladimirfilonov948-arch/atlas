@@ -1,7 +1,7 @@
 import type { TrainingRole } from './programPresets'
 import { dayNumber } from './dates'
 import { forecastProgression, oracleModelVersion } from './guidedProgression'
-import { applyLoad, baseLoad, defaultPolicy, loadFromWorkGoals, progressionBasis, progressionEvidence, progressionKey, targetsEqual } from './progression'
+import { applyLoad, baseLoad, defaultPolicy, loadFromWorkGoals, progressionBasis, progressionEvidence, progressionKey, sourceProgramBasis, targetsEqual } from './progression'
 import { parsePrescription, workGoalsFor } from './workouts'
 import { confirmedWorkGoal, goalFromTarget } from './workProgression'
 import { workoutDate } from './sessions'
@@ -148,7 +148,7 @@ function checkedGoal(source: Source, row: ProgressionRecord, data: MemoryData) {
   if (row.status !== 'accepted' || row.needsReview || row.sourceDeleted || !row.applied ||
     session.endedAt !== row.sourceEndedAt || row.sourceId !== row.recommendation.sourceSessionId ||
     row.templateId !== session.templateId || row.positionId !== exercise.origin?.positionId ||
-    row.basis !== progressionBasis(exercise.base) || row.generation !== exercise.origin?.generation ||
+    row.basis !== sourceProgramBasis(exercise) || row.generation !== exercise.origin?.generation ||
     row.evidence !== progressionEvidence(exercise, includeWarmup, row.modelVersion === oracleModelVersion) || !verifiedWorkingFacts(source)) return
   const forecast = forecastProgression(session, exercise)
   const revisedCount = row.applied.workSets

@@ -369,6 +369,17 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
     {leaving.dialog}{confirmation}
   </>
 
+  const exerciseDetails = history && advanced && session.exercises.find(exercise => exercise.id === parameters.get('exercise'))
+  if (exerciseDetails) return <>
+    <PageHeading title="Детали упражнения" />
+    {renderExercise(exerciseDetails)}
+    {error && <p className="storage-error" role="alert">{error}</p>}
+    <Link className="data-button" to={`/workouts/session/${encodeURIComponent(session.id)}?exercise=${encodeURIComponent(exerciseDetails.id)}`}>
+      К итогам тренировки
+    </Link>
+    {leaving.dialog}{confirmation}
+  </>
+
   return (
     <>
       {passportBack && <Link className="return-link" to={passportBack} state={{ passportFrom: passportPath(location.state?.passportOrigin) }}>Вернуться в паспорт</Link>}

@@ -133,6 +133,7 @@ function parseOrigin(value: unknown, plan: Prescription): ProgressionOrigin {
   return {
     positionId: id(origin.positionId), policy: parsePolicy(origin.policy), required,
     ...(origin.generation !== undefined ? { generation: id(origin.generation) } : {}),
+    ...(origin.programBasis !== undefined ? { programBasis: string(origin.programBasis, 'Параметры позиции программы', 6000) } : {}),
   }
 }
 

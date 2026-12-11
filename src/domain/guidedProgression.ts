@@ -1,3 +1,4 @@
+import { comparableKey, isEarlierCompleted } from './analytics'
 import { exerciseVolume, workoutDate } from './sessions'
 import { confirmedWorkGoal, goalFromTarget, proposeWorkGoals, sameWeight } from './workProgression'
 import { baseLoad, comparableSessions, defaultPolicy, initialProgressionLoad, loadFromWorkGoals, parsePolicy, progressionEvidence, targetsEqual } from './progression'
@@ -133,6 +134,7 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     })
     const automaticBlockers = [
       ...(!exercise.origin ? ['local-exercise' as const] : []),
+      ...(exercise.origin?.programBasis !== undefined ? ['planned-override' as const] : []),
       ...(session.endedAt === null ? ['session-open' as const] : []),
       ...(countChanged ? ['changed-volume' as const] : []),
       ...(mixedWeights ? ['mixed-load' as const] : []),
@@ -220,10 +222,8 @@ export function plannedExerciseGoal(exercise: SessionExercise) {
 
 export function comparableWorkingFacts(current: SessionExercise, previous: SessionExercise) {
   const left = current.base
-  const right = previous.base
   if (current.exerciseId !== previous.exerciseId || current.equipment !== previous.equipment ||
-    left.kind !== right.kind || current.skipped || previous.skipped) return false
-  if ('baseWeight' in left && (!('baseWeight' in right) || left.unit !== right.unit || left.weightBasis !== right.weightBasis)) return false
+    comparableKey(current) !== comparableKey(previous) || current.skipped || previous.skipped) return false
   const work = current.sets.filter(({ kind }) => kind === 'work')
   const prior = previous.sets.filter(({ kind }) => kind === 'work')
   return work.length > 0 && work.length === prior.length && work.every((set, index) => {
@@ -236,27 +236,25 @@ export function comparableWorkingFacts(current: SessionExercise, previous: Sessi
 }
 
 export function comparablePerformance(session: WorkoutSession, exercise: SessionExercise, previous: WorkoutSession, other: SessionExercise) {
-  if (exercise.exerciseId !== other.exerciseId || exercise.role !== other.role ||
+  if (session.week?.type !== previous.week?.type || exercise.role !== other.role ||
     exercise.base.progression !== other.base.progression) return
   if ('minReps' in exercise.base && 'minReps' in other.base &&
     (exercise.base.method !== other.base.method || exercise.base.tempo !== other.base.tempo)) return
+  if (!comparableWorkingFacts(exercise, other)) return
   if (!exercise.origin || !other.origin) {
-    if (comparableWorkingFacts(exercise, other)) {
-      return { current: exercisePerformance(exercise).total, previous: exercisePerformance(other).total, local: true }
-    }
-  } else if (comparableSessions(session, exercise, previous, other, true) && comparableWorkingFacts(exercise, other)) {
-    const current = exercisePerformance(exercise)
-    const prior = exercisePerformance(other)
-    if (current.completed === current.required && current.recorded === current.required &&
-      prior.completed === prior.required && prior.recorded === prior.required) {
-      return { current: current.actual, previous: prior.actual, local: false }
-    }
+    return { current: exercisePerformance(exercise).total, previous: exercisePerformance(other).total, local: true }
+  }
+  if (!comparableSessions(session, exercise, previous, other, true)) return
+  const current = exercisePerformance(exercise)
+  const prior = exercisePerformance(other)
+  if (current.completed === current.required && current.recorded === current.required &&
+    prior.completed === prior.required && prior.recorded === prior.required) {
+    return { current: current.actual, previous: prior.actual, local: false }
   }
 }
 
 export function comparePerformance(session: WorkoutSession, exercise: SessionExercise, history: WorkoutSession[]) {
-  const prior = history.filter((other) => other.endedAt !== null && (workoutDate(other) < workoutDate(session) ||
-    (workoutDate(other) === workoutDate(session) && other.startedAt < session.startedAt)))
+  const prior = history.filter((other) => isEarlierCompleted(other, session))
     .sort((a, b) => workoutDate(b).localeCompare(workoutDate(a)) || b.startedAt - a.startedAt)
     .flatMap((other) => other.exercises.flatMap((item) => comparablePerformance(session, exercise, other, item) ?? []))
   const previous = prior[0]

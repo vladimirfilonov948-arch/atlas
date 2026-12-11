@@ -120,7 +120,7 @@ export function ExercisePassportPage() {
     const value = passportValue(row.fact!, metric)
     const previous = seriesRows[index - 1]
     return value === undefined ? [] : [{ date: row.date, value, note: rowContext(row, cycleNames),
-      breakBefore: !previous || passportValue(previous.fact!, metric) === undefined || !passportComparison(row, previous) }]
+      breakBefore: !previous || !passportComparison(row, previous, metric) }]
   })
   const sources = new Map(seriesRows.map(row => [row.key, row]))
   const confirmed = (memory?.recordedGoals ?? []).filter(goal => visible.some(row => row.session.id === goal.sessionId && row.exercise.id === goal.sessionExerciseId))

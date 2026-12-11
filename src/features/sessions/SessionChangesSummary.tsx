@@ -10,12 +10,12 @@ import { weightLabel } from './sessionLabels'
 export function SessionChangesSummary({ session }: { session: WorkoutSession }) {
   const candidates = session.exercises.flatMap(exercise => {
     if (!exercise.origin) return []
-    const { recommendation } = forecastProgression(session, exercise)
+    const { recommendation } = forecastProgression(session, exercise, exercise.origin.programBasis === undefined)
     if (!['increase', 'reps', 'manual'].includes(recommendation.kind)) return []
     return [{ positionId: exercise.origin.positionId, exercise, goal: recommendation.proposed }]
   })
   const changed = session.exercises.filter((item) => {
-    if (!item.origin || item.workingWeight !== undefined) return true
+    if (!item.origin || item.origin.programBasis !== undefined || item.workingWeight !== undefined) return true
     const work = item.sets.filter(({ kind }) => kind === 'work')
     const original = new Map(item.origin.required.map(row => [row.id, row.target]))
     return work.length !== original.size || work.some(set => set.status === 'done' &&

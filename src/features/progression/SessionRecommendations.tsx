@@ -113,6 +113,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
         .map((set) => actualLabel(exercise.adjusted, set.actual!))
       const previous = entry.previous
+      const historical = entry.historical
       const work = exercise.sets.filter(({ kind }) => kind === 'work')
       const performance = exercisePerformance(exercise, exercise.finishedEarly || recommendation.proposed.workSets !== undefined ? work : undefined)
       const prior = previous?.previous
@@ -247,7 +248,8 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {compact && comparison}
         {showMethod && <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={facts.length} goal={loadLabel(goal, exercise.base)}>
           {facts.length > 0 && <p>Подтверждённые результаты · {facts.join(' / ')}</p>}
-          {previous && <p>Прошлый факт · {sessionDate(previous.startedAt)} · {previous.actual.map((value) => actualLabel(exercise.adjusted, value)).join(' / ')}</p>}
+          {historical && <p>Прошлый факт · {sessionDate(historical.session.startedAt, historical.date)} · {historical.sets.map(value =>
+            actualLabel(historical.exercise.adjusted, value)).join(' / ')}</p>}
         </GoalExplanation>}
       </article>
       return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>

@@ -28,6 +28,7 @@ export interface ProgressionOrigin {
   policy: ProgressionPolicy
   required: { id: string; target: SetTarget }[]
   generation?: string
+  programBasis?: string
 }
 
 export type RecommendationKind = 'increase' | 'reps' | 'hold' | 'warning' | 'insufficient' | 'manual'
@@ -109,6 +110,16 @@ export function progressionBasis(plan: Prescription, includeMatrix = true) {
     ...('baseWeight' in plan ? [plan.unit, plan.weightBasis, plan.baseWeight, plan.weightStep] : []),
     ...(includeMatrix && plan.workGoals ? [plan.workGoals.map(({ weight, reps, seconds }) => [weight, reps, seconds])] : []),
   ])
+}
+
+export function sourceProgramBasis(exercise: SessionExercise) {
+  return exercise.origin?.programBasis ?? progressionBasis(exercise.base)
+}
+
+export function applySessionGoal(destination: Prescription, load: ProgressionLoad, policy: ProgressionPolicy, source?: SessionExercise) {
+  const count = source?.origin?.programBasis === undefined ? undefined : load.workGoals?.length ?? load.reps?.length
+  return applyLoad(destination, count !== undefined && count !== destination.workSets && load.workSets === undefined
+    ? { ...load, workSets: count } : load, policy)
 }
 
 export function baseLoad(plan: Prescription, reps?: number[]): ProgressionLoad {

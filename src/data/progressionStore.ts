@@ -1,10 +1,11 @@
 import { protectTargetFields } from '../domain/programPresets'
 import { memoryEvidence } from '../domain/memory'
 import { workoutDate } from '../domain/sessions'
+import { comparableKey, exerciseHistory, isEarlierCompleted, previousExerciseResult } from '../domain/analytics'
 import { comparablePerformance, forecastProgression, oracleDecisionToken, oracleModelVersion } from '../domain/guidedProgression'
 import {
-  applyLoad, baseLoad, defaultPolicy, loadFromWorkGoals, parsePolicy,
-  progressionBasis, progressionEvidence, progressionKey,
+  applyLoad, applySessionGoal, baseLoad, defaultPolicy, loadFromWorkGoals, parsePolicy,
+  progressionBasis, progressionEvidence, progressionKey, sourceProgramBasis,
 } from '../domain/progression'
 import type {
   ProgressionChange, ProgressionLoad, ProgressionPolicy, ProgressionRecord, ProgressionState,
@@ -31,7 +32,8 @@ function canApplyAssistantGoal(forecast: ReturnType<typeof forecastProgression>)
   if (status !== 'final' || !['reps', 'increase', 'hold'].includes(recommendation.kind) ||
     analysis.context.progression === 'manual' || recommendation.warnings.length ||
     analysis.work.some(row => row.status !== 'done' || !row.actual || !row.initialTarget) ||
-    recommendation.proposed.workSets !== undefined || analysis.automaticBlockers.includes('local-exercise')) return false
+    recommendation.proposed.workSets !== undefined || analysis.automaticBlockers.includes('local-exercise') ||
+    analysis.automaticBlockers.includes('planned-override')) return false
   // An explicit step of weight still requires the position's permission. Rep goals may reuse a weight the athlete actually recorded.
   return recommendation.kind !== 'increase' || analysis.context.kind === 'timed' || analysis.context.policy.autoWeight === true
 }
@@ -119,15 +121,28 @@ export class ProgressionStore {
   private makeRecord(session: WorkoutSession, exercise: SessionExercise): ProgressionRecord | undefined {
     if (session.endedAt === null || !exercise.origin) return
     const { positionId, generation } = exercise.origin
-    const { recommendation, evidence } = forecastProgression(session, exercise)
+    const { recommendation, evidence } = forecastProgression(session, exercise, exercise.origin.programBasis === undefined)
     return {
       id: progressionKey(session.id, exercise.id), templateId: session.templateId, positionId,
       exerciseId: exercise.exerciseId, exerciseName: exercise.name, templateName: session.name,
       sourceId: session.id, sourceExerciseId: exercise.id, sourceEndedAt: session.endedAt, sourceStartedAt: session.startedAt,
-      evidence: evidence.signature, modelVersion: evidence.modelVersion, basis: progressionBasis(exercise.base),
+      evidence: evidence.signature, modelVersion: evidence.modelVersion, basis: sourceProgramBasis(exercise),
       ...(generation !== undefined ? { generation } : {}),
       recommendation, status: 'pending', needsReview: false, sourceDeleted: false,
     }
+  }
+
+  async recordRecovered(session: WorkoutSession, recovered: SessionExercise[]) {
+    const [existing, changes] = await Promise.all([
+      this.db.progressionRecords.where('sourceId').equals(session.id).toArray(),
+      this.db.progressionHistory.filter(row => row.sessionId === session.id).toArray(),
+    ])
+    const rows = recovered.flatMap(exercise => {
+      const row = this.makeRecord(session, exercise)
+      return row && !existing.some(record => record.sourceExerciseId === exercise.id || record.positionId === row.positionId) &&
+        !changes.some(change => change.positionId === row.positionId || change.memory?.sourceExerciseId === exercise.id) ? [row] : []
+    })
+    if (rows.length) await this.db.progressionRecords.bulkAdd(rows)
   }
 
   async sessionSaved(before: WorkoutSession, after: WorkoutSession, mode: 'legacy' | 'assistant' | 'manual' = 'legacy') {
@@ -188,29 +203,33 @@ export class ProgressionStore {
     const rows = await this.db.progressionRecords.where('sourceId').equals(session.id).toArray()
     const active = await this.db.sessions.get({ activeKey: 'current' })
     const byExercise = new Map(rows.map((row) => [row.sourceExerciseId, row]))
-    const previousSessions = session.exercises.length ? await this.db.sessions.filter((row) =>
-      row.endedAt !== null && (workoutDate(row) < workoutDate(session) ||
-        (workoutDate(row) === workoutDate(session) && row.startedAt < session.startedAt))).toArray() : []
+    const previousSessions = session.exercises.length ? await this.db.sessions.filter(row => isEarlierCompleted(row, session)).toArray() : []
     previousSessions.sort((a, b) => workoutDate(b).localeCompare(workoutDate(a)) || b.startedAt - a.startedAt)
+    const history = exerciseHistory(previousSessions)
     return Promise.all(session.exercises.map(async (exercise) => {
       const row = byExercise.get(exercise.id)
-      const previous = this.previousFacts(session, exercise, previousSessions)
+      const historical = previousExerciseResult(history, session, exercise.exerciseId)
+      const amounts = historical && comparablePerformance(session, exercise, historical.session, historical.exercise)
+      const previous = historical && amounts && { ...amounts, delta: amounts.current - amounts.previous,
+        percent: amounts.previous > 0 ? (amounts.current - amounts.previous) * 100 / amounts.previous : undefined,
+        startedAt: historical.session.startedAt, actual: historical.sets }
       const includeWarmup = row?.modelVersion === oracleModelVersion
         ? !!row.recommendation.proposed.warmupGoals : true
       const forecast = forecastProgression(session, exercise, includeWarmup)
-      const analysis = { ...forecast.analysis, historical: previous, evidence: forecast.evidence, status: row?.status ?? forecast.status }
+      const analysis = { ...forecast.analysis, historical, evidence: forecast.evidence, status: row?.status ?? forecast.status }
       if (!row) {
         const localGoal = !exercise.origin && forecast.status === 'final'
-        return { exerciseId: exercise.id, recommendation: forecast.recommendation, available: false, previous, analysis, decisionToken: undefined,
+        return { exerciseId: exercise.id, recommendation: forecast.recommendation, available: false, previous, historical, analysis, decisionToken: undefined,
           localGoal, transferable: !active && localGoal }
       }
       const { item, state } = await this.position(row.templateId, row.positionId)
-      const available = !row.sourceDeleted && this.matches(row, item, state) &&
+      const available = !row.sourceDeleted && !!item && this.matches(row, item, state) &&
+        comparableKey(exercise) === comparableKey({ base: item.prescription }) &&
         (row.status !== 'pending' || !forecast.recommendation.proposed.warmupGoals || !!item && sameWarmup(item.prescription, exercise.base))
       const fresh = row.status === 'pending' && available && !row.needsReview &&
         progressionEvidence(exercise, !!row.recommendation.proposed.warmupGoals, row.modelVersion === oracleModelVersion) === row.evidence
       const recommendation = fresh ? forecast.recommendation : row.recommendation
-      return { exerciseId: exercise.id, recommendation, record: row, available, previous, analysis,
+      return { exerciseId: exercise.id, recommendation, record: row, available, previous, historical, analysis,
         decisionToken: fresh ? oracleDecisionToken(forecast) : undefined,
         target: item && item.exerciseId === exercise.exerciseId ? {
           ...baseLoad(item.prescription, state?.reps),
@@ -218,19 +237,6 @@ export class ProgressionStore {
           ...(item.prescription.warmupGoals ? { warmupGoals: item.prescription.warmupGoals } : {}),
         } : undefined }
     }))
-  }
-
-  private previousFacts(session: WorkoutSession, exercise: SessionExercise, entries: WorkoutSession[]) {
-    for (const entry of entries) {
-      for (const match of entry.exercises) {
-        const comparison = comparablePerformance(session, exercise, entry, match)
-        if (comparison) return { ...comparison, delta: comparison.current - comparison.previous,
-          percent: comparison.previous > 0 ? (comparison.current - comparison.previous) * 100 / comparison.previous : undefined,
-          startedAt: entry.startedAt, actual: match.sets.filter((item) =>
-          item.kind === 'work' && item.status === 'done' && item.actual).map((item) => item.actual!) }
-      }
-    }
-    return undefined
   }
 
   async decide(decisions: ProgressionDecision[], automatic: boolean | 'assistant' = false) {
@@ -262,7 +268,8 @@ export class ProgressionStore {
       const includeWarmup = !!row.recommendation.proposed.warmupGoals
       if (!session || session.endedAt !== row.sourceEndedAt || session.templateId !== row.templateId || !exercise ||
         exercise.exerciseId !== row.exerciseId || exercise.origin?.positionId !== row.positionId ||
-        progressionBasis(exercise.base) !== row.basis || (includeWarmup && !sameWarmup(item.prescription, exercise.base)) ||
+        sourceProgramBasis(exercise) !== row.basis || comparableKey(exercise) !== comparableKey({ base: item.prescription }) ||
+        (includeWarmup && !sameWarmup(item.prescription, exercise.base)) ||
         progressionEvidence(exercise, includeWarmup, row.modelVersion === oracleModelVersion) !== row.evidence) {
         throw new AtlasDataError('Исходный результат изменился. Пересмотрите рекомендацию.')
       }
@@ -294,7 +301,7 @@ export class ProgressionStore {
           load = { ...manual, ...(load.workSets === undefined ? {} : { workSets: load.workSets }),
             ...(load.warmupGoals ? { warmupGoals: load.warmupGoals } : {}) }
         }
-        applied = applyLoad(item.prescription, load, policy)
+        applied = applySessionGoal(item.prescription, load, policy, exercise)
       } catch (cause) {
         throw new AtlasDataError(cause instanceof Error ? cause.message : 'Недопустимая нагрузка.', { cause })
       }
