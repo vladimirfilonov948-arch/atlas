@@ -956,7 +956,7 @@ export class AtlasRepository {
     const overrides = new Map(plan.overrides.prescriptions.map(entry => [entry.key, entry]))
     const occupied = new Set(session.exercises.flatMap(exercise => exercise.origin ? [exercise.origin.positionId] : []))
     const candidates = session.exercises.flatMap(exercise => {
-      if (exercise.origin) return []
+      if (exercise.origin || plan.extras?.includes(exercise.exerciseId)) return []
       const base = JSON.stringify(exercise.base)
       const matches = composition.filter(row => row.exerciseId === exercise.exerciseId &&
         JSON.stringify(overrides.get(row.key)?.value) === base)

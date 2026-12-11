@@ -33,16 +33,18 @@ it('D02 · восстанавливает шесть позиций по свя�
   } finally { await db.delete() }
 })
 
-it('D02 · одинаковые локальные планы двух позиций оставляют архивный факт без предположений', async () => {
-  const db = new AtlasDatabase('field-regression-171-ambiguous')
+it.each(['вторая позиция', 'то же упражнение в дополнениях'])('D02 · неоднозначный архивный факт сохраняется без привязки (%s)', async (mode) => {
+  const db = new AtlasDatabase('field-regression-171-ambiguous-' + mode)
   const repo = new AtlasRepository(db)
   const input = fieldData()
   const original = input.sessions[1]!
   try {
     const template = input.templates[0]!
     const plan = input.planned[0]!
-    template.items.push({ ...template.items[0]!, id: 'check-ambiguous' })
-    plan.overrides!.prescriptions!.push({ ...plan.overrides!.prescriptions![0]!, key: plannedPositionKey('check-ambiguous') })
+    if (mode === 'вторая позиция') {
+      template.items.push({ ...template.items[0]!, id: 'check-ambiguous' })
+      plan.overrides!.prescriptions!.push({ ...plan.overrides!.prescriptions![0]!, key: plannedPositionKey('check-ambiguous') })
+    } else plan.extras = [template.items[0]!.exerciseId]
     await repo.importBackup(createBackup(input))
     const result = await repo.getSession(original.id)
     expect(result?.exercises[0]?.origin).toBeUndefined()
