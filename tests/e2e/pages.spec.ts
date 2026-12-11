@@ -20,7 +20,8 @@ const mime: Record<string, string> = {
 
 const published161 = process.env.ATLAS_PRODUCTION_161_DIST
 const published170 = process.env.ATLAS_PRODUCTION_170_DIST
-if (published161 && published170) test('D04 · обновляет 1.6.1 → 1.7.0 → 1.7.1 на одном адресе и открывает новые итоги', async ({ page, context }) => {
+const published171 = process.env.ATLAS_PRODUCTION_171_DIST
+if (published161 && published170) test('D04 · обновляет установленный АТЛАС до текущей версии и открывает новые итоги', async ({ page, context }) => {
   test.setTimeout(90_000)
   const host = await servePages('/', published161)
   try {
@@ -38,7 +39,10 @@ if (published161 && published170) test('D04 · обновляет 1.6.1 → 1.7.
     const before = await readDatabase(page)
     expect(before.data.sessions).toHaveLength(2)
 
-    for (const [version, directory] of [['1.7.0', published170], ['1.7.1', 'dist']] as const) {
+    const { version: currentVersion } = JSON.parse(await readFile('package.json', 'utf8')) as { version: string }
+    const releases = [['1.7.0', published170], ...(published171 ? [['1.7.1', published171] as const] : []),
+      [currentVersion, 'dist']] as const
+    for (const [version, directory] of releases) {
       const asset = await page.locator('script[type=module]').getAttribute('src')
       const installing = context.waitForEvent('serviceworker')
       host.deploy(directory)
