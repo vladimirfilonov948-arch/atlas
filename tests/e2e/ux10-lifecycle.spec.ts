@@ -255,7 +255,6 @@ test('U10 · своё упражнение от создания до повто
   await page.goto('/analytics')
   await page.getByRole('region', { name: 'Выполненные упражнения' }).getByRole('link', { name, exact: true }).click()
   await expect(page.locator('.passport-plan-line')).toContainText('+2 повт.')
-  await page.getByText('График и рекорды', { exact: true }).click()
   await expect(page.getByRole('group', { name: 'Фактические результаты упражнения' })).toBeVisible()
   await page.getByText('Цели ORACLE и прогноз', { exact: true }).click()
   await page.getByText('Изменения цели', { exact: true }).click()

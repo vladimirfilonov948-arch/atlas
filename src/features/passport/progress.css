@@ -1,0 +1,267 @@
+/* The menu is anchored to the heading, outside the user's rearrangeable cards. */
+.page-heading:has(.exercise-tools), .progress-toolbar { position: relative; flex-wrap: wrap; }
+.exercise-tools, .progress-row, .progress-toolbar, .progress-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.progress-row { justify-content: space-between; flex-wrap: wrap; }
+.progress-toolbar .return-link { margin-inline-end: auto; gap: var(--space-4); font-size: var(--text-body); font-weight: 700; }
+.exercise-tools .progress-menu > button, .progress-menu > button[aria-expanded=true] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+.progress-menu > button[aria-expanded=true] svg { transform: rotate(180deg); }
+.progress-dropdown {
+  position: absolute;
+  z-index: 12;
+  inset-inline-end: 0;
+  top: calc(100% + var(--space-4));
+  width: min(100%, 416px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  max-height: min(64dvh, 560px);
+  overflow: auto;
+  padding: var(--space-12);
+  box-shadow: 0 8px 28px rgb(25 23 27 / .13);
+  font-size: var(--text-body);
+}
+.progress-dropdown h2 { font-size: var(--text-panel); font-weight: 800; }
+.progress-dropdown > .passport-filters { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+.progress-dropdown .passport-filters .atlas-fields { gap: var(--space-8); }
+.progress-dropdown input, .progress-dropdown select { min-width: 0; width: 100%; }
+.progress-dropdown input[type=search] {
+  min-height: var(--control-height);
+  border: 1px solid var(--edge);
+  background: var(--canvas);
+  border-radius: var(--control-radius);
+  padding-inline: var(--space-12);
+}
+.progress-actions > button { flex: 1; }
+.exercise-previews { display: grid; }
+.exercise-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding-block: var(--space-12);
+  min-height: var(--control-height);
+  font-variant-numeric: tabular-nums;
+}
+.exercise-preview + .exercise-preview { border-top: 1px solid var(--edge); }
+.exercise-preview > span { flex: 1; }
+.exercise-preview small { display: block; color: var(--muted); font-size: var(--text-caption); }
+.exercise-preview > strong { max-width: 30%; text-align: end; }
+.exercise-preview > svg { color: var(--accent); flex: none; }
+.exercise-preview > svg:first-of-type:not(.lucide) { width: 21%; fill: var(--accent); }
+.exercise-preview polyline { fill: none; stroke: var(--accent); stroke-width: 2; }
+.exercise-preview:hover, .exercise-preview:focus-visible { color: var(--accent); }
+.passport-page {
+  gap: var(--panel-gap);
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.passport-page .page-heading { margin: 0 0 var(--space-4); }
+.passport-page .page-heading h1 { text-wrap: balance; }
+.progress-empty { display: grid; justify-items: center; gap: var(--space-8); text-align: center; }
+.progress-filtered, .progress-totals, .progress-series { font-size: var(--text-body); }
+.progress-filtered span { overflow-wrap: anywhere; }
+.progress-series { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.progress-grid-layout { display: grid; gap: var(--panel-gap); grid-template-columns: minmax(0, 1fr); }
+.progress-chart, .progress-session, .progress-overview {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  align-content: start;
+  font-size: var(--text-body);
+}
+.progress-chart { container-type: inline-size; }
+.progress-metrics {
+  display: grid;
+  gap: var(--space-4);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  background: var(--canvas);
+  border-radius: 12px;
+  padding: var(--space-4);
+}
+.progress-metrics button {
+  min-height: var(--control-height);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-2);
+  border-radius: var(--control-radius);
+  font-size: var(--text-caption);
+  font-weight: 650;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.progress-metrics strong {
+  display: grid;
+  gap: var(--space-2);
+  font-size: clamp(18px, 7cqi, 32px);
+  color: var(--ink);
+  letter-spacing: -.035em;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.progress-metrics small { font-size: var(--text-caption); font-weight: 600; letter-spacing: 0; }
+.progress-metrics button:hover { background: var(--accent-soft); }
+.progress-metrics button[aria-pressed=true] { background: var(--accent); color: var(--panel); }
+.progress-metrics button[aria-pressed=true] strong { color: inherit; }
+.progress-metrics button:disabled { cursor: auto; opacity: 1; }
+.progress-metrics button:only-child { background: none; color: var(--ink); }
+.progress-summary, .progress-difference, .progress-difference b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.progress-summary { justify-content: space-between; font-weight: 700; }
+.progress-difference { color: var(--muted); font-size: var(--text-caption); font-weight: 550; }
+.progress-difference b { font-size: var(--text-body); color: var(--accent); font-weight: 800; }
+.progress-plot svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.progress-plot text { font-size: var(--text-caption); font-weight: 600; fill: var(--muted); }
+.progress-hit { cursor: crosshair; }
+.progress-hit:focus:not(:focus-visible) { outline: none; }
+.progress-hit:focus-visible { stroke: var(--focus); stroke-width: 2; outline: none; }
+.progress-cursor { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-4); }
+.progress-cursor button { color: var(--accent); }
+.progress-cursor button:disabled { opacity: .4; cursor: default; }
+.progress-date { display: grid; text-align: center; min-height: var(--control-height); align-content: center; }
+.progress-date > span:first-child { font-size: var(--text-caption); color: var(--muted); }
+.progress-date, .progress-select { position: relative; }
+.progress-date b, .progress-select {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  font-size: var(--text-section);
+  line-height: 1.35;
+}
+.progress-date b svg { flex: none; }
+.progress-select {
+  justify-content: space-between;
+  padding: var(--space-8) var(--space-12);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--control-radius);
+  font-size: var(--text-body);
+  min-height: var(--control-height);
+}
+.progress-select::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid var(--accent);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+/* Let the visible label wrap. The native picker still covers the full target. */
+.progress-date select, .progress-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.progress-date:has(:focus-visible), .progress-select:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--control-radius);
+}
+.progress-metrics strong[data-large] { font-size: clamp(14px, 5cqi, 24px); }
+.progress-metrics:has(strong[data-large]) button { justify-content: stretch; }
+.progress-date option { background: var(--panel); color: var(--ink); }
+.progress-last { display: flex; align-items: center; justify-content: center; min-height: var(--control-height); color: var(--accent); gap: var(--space-4); font-weight: 700; }
+.progress-row > span { color: var(--muted); font-size: var(--text-caption); font-weight: 600; }
+.progress-session > div:first-child > p { margin: var(--space-2) 0 0; }
+.progress-totals b { color: var(--accent); }
+.progress-sets { width: 100%; font-size: var(--text-body); }
+.progress-sets :is(th, td) { padding: var(--space-8) var(--space-4); text-align: end; font-weight: 700; }
+.progress-sets th:first-child { text-align: start; }
+.progress-sets thead th { color: var(--muted); font-size: var(--text-caption); font-weight: 650; }
+.progress-sets tbody tr + tr { border-top: 1px solid var(--edge); }
+.progress-sets tr[data-warmup] { background: var(--warmup-surface); color: var(--warmup-ink); font-size: var(--text-caption); }
+.progress-sets tr[data-warmup] th { border-radius: 8px 0 0 8px; }
+.progress-sets tr[data-warmup] td:last-child { border-radius: 0 8px 8px 0; }
+.progress-session .passport-chart-source { padding: 0; }
+.progress-session .passport-plan-line { font-size: var(--text-caption); }
+.progress-session .return-link {
+  width: 100%;
+  justify-content: center;
+  font-weight: 750;
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+}
+.progress-session .return-link:hover { text-decoration: none; background: var(--accent); color: var(--panel); }
+.progress-overview dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); }
+.progress-overview dl > div { display: flex; flex-direction: column-reverse; text-align: center; justify-content: end; gap: var(--space-2); }
+.progress-overview dt { color: var(--muted); font-size: var(--text-caption); }
+.progress-overview dd { font-weight: 800; font-size: var(--text-subtitle); line-height: 1.25; }
+.progress-more > details.passport-panel { display: block; }
+.progress-more > details > summary { font-size: var(--text-body); }
+.progress-more > details > summary svg { color: var(--accent); flex-shrink: 0; }
+.progress-more > details[open] > :not(summary) { margin-top: var(--space-8); }
+.progress-more:empty { display: none; }
+.progress-menu select:focus-visible, .passport-page select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (min-width: 1024px) {
+  .progress-grid-layout { grid-template-columns: minmax(0, 1.8fr) minmax(316px, 1fr); align-items: start; }
+  .progress-session { gap: var(--space-16); align-self: stretch; align-content: space-between; }
+  .progress-chart { align-self: stretch; align-content: space-between; }
+  .progress-grid-layout:has(.progress-sets tr:nth-child(7)) .progress-chart { align-self: start; }
+  .progress-sets :is(th, td) { padding: var(--space-12) var(--space-8); }
+  .progress-overview dd { font-size: var(--text-display); }
+}
+@container (max-width: 17rem) {
+  .progress-metrics:has(button:nth-child(3)) { grid-auto-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr); }
+  .progress-metrics button { padding-inline: 0; }
+}
+@container (max-width: 14.5rem) {
+  .progress-metrics:has(button:nth-child(3)) { grid-auto-columns: minmax(0, .8fr) minmax(0, 1.12fr) minmax(0, 1.08fr); }
+}
+@container (max-width: 12.5rem) {
+  .progress-metrics { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+  .progress-metrics button { grid-template-columns: 1fr 1fr; grid-template-rows: auto; align-items: center; }
+}
+@media (max-width: 479px) {
+  .progress-overview dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .progress-dropdown .passport-filters .atlas-fields { grid-template-columns: minmax(0, 1fr); }
+  .exercise-tools .progress-menu > button { padding-inline: var(--space-8); gap: var(--space-4); }
+}
+@container (min-width: 450px) {
+  .progress-metrics button { padding-block: var(--space-12); font-size: var(--text-body); }
+  .progress-summary, .progress-difference b { font-size: var(--text-section); }
+  .progress-difference { font-size: var(--text-body); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .progress-metrics button, .progress-cursor button, .progress-menu > button { transition: background-color .15s, color .15s, transform .15s; }
+  .progress-metrics button:active, .progress-cursor button:active:not(:disabled), .progress-menu > button:active { transform: scale(.97); }
+  .progress-dropdown { animation: progress-open .15s ease-out; transform-origin: top right; }
+  @keyframes progress-open { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+}
+.progress-change {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding-block-end: var(--space-12);
+  border-bottom: 1px solid var(--edge);
+}
+.progress-change p { color: var(--muted); font-size: var(--text-caption); }
+.progress-change div:last-child { margin-inline-start: auto; text-align: end; }
+.progress-change :is(strong,b) { font-weight: 800; font-size: var(--text-subtitle); line-height: 1.4; }
+.progress-change b { color: var(--accent); }

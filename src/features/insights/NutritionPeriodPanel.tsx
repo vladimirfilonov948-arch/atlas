@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { CalendarCheck, Scale } from 'lucide-react'
+import { Stat } from './Stat'
 import { formatDay } from '../../domain/dates'
 import { intakeKeys, intakeNames } from '../../domain/wellness'
 import type { CaloriesEntry, IntakeKey } from '../../domain/wellness'
@@ -42,6 +44,7 @@ export function NutritionPeriodPanel({ days, trainingDays, weightChange }: {
   return <details className="surface atlas-panel nutrition-period">
     <summary>Фактическое питание за период</summary>
     <div className="nutrition-period-content">
+      <h3>В среднем за день</h3>
       <div className="nutrition-period-metrics" role="group" aria-label="Показатель питания">
         {metrics.map(item => <button key={item.key} type="button" className="data-button" aria-pressed={metric.key === item.key}
           onClick={() => setSelected(item.key)}>
@@ -49,19 +52,27 @@ export function NutritionPeriodPanel({ days, trainingDays, weightChange }: {
         </button>)}
       </div>
       <section className="nutrition-period-chart" aria-label={'Динамика · ' + intakeNames[metric.key]}>
-        <header><strong>{intakeNames[metric.key]} · дней {metric.values.length}</strong>
-          {metric.difference !== undefined && <span>{signedNumber.format(metric.difference)} {metric.unit} к плану в среднем</span>}</header>
-        <div className="nutrition-period-bars" aria-hidden="true" style={{ gridTemplateColumns: 'repeat(' + bars.length + ', minmax(0, 1fr))' }}>
-          {bars.map(bar => <span key={bar.date} data-selected={bar.date === active.date} style={{ blockSize: (bar.value / max * 100) + '%' }} />)}
+        <header>
+          <div role="status"><span>{intakeNames[metric.key]} · {formatDay(active.date)}</span>
+            <strong>{insightNumber.format(active.value)} {metric.unit}</strong></div>
+          {metric.difference !== undefined && <div><span>В среднем к плану</span>
+            <b>{signedNumber.format(metric.difference)} {metric.unit}</b></div>}
+        </header>
+        <div className="nutrition-period-bars" role="group" aria-label="Дни с записями" style={{ gridTemplateColumns: 'repeat(' + bars.length + ', minmax(0, 1fr))' }}>
+          {bars.map(bar => <button key={bar.date} type="button" onClick={() => setDate(bar.date)}
+            aria-pressed={bar.date === active.date}
+            aria-label={formatDay(bar.date) + ' ' + bar.date.slice(0, 4) + ', ' + insightNumber.format(bar.value) + ' ' + metric.unit}>
+            <span style={{ height: (bar.value / max * 100) + '%' }} />
+          </button>)}
         </div>
         <Field label="Дата на графике"><Choices value={active.date} options={Object.fromEntries(metric.values.map(({ date: day }) => [
           day, formatDay(day) + ' ' + day.slice(0, 4),
         ]))} onChange={(event) => setDate(event.currentTarget.value)} /></Field>
-        <p className="data-description" role="status">{formatDay(active.date)} · {insightNumber.format(active.value)} {metric.unit}</p>
+        <p className="data-description">Дней с записями <b>{metric.values.length}</b> · {formatDay(bars[0]!.date)} – {formatDay(bars.at(-1)!.date)}</p>
       </section>
       <dl className="nutrition-period-totals">
-        <div><dt>Тренировочных дней с учётом питания</dt><dd>{trained} из {trainingDays.size}</dd></div>
-        {weightChange !== undefined && <div><dt>Изменение массы тела</dt><dd>{signedNumber.format(weightChange)} кг</dd></div>}
+        <Stat icon={CalendarCheck} label="Тренировочных дней с учётом питания">{trained} из {trainingDays.size}</Stat>
+        {weightChange !== undefined && <Stat icon={Scale} label="Изменение массы тела">{signedNumber.format(weightChange)} кг</Stat>}
       </dl>
     </div>
   </details>

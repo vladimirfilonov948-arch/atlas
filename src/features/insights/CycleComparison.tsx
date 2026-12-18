@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { CalendarDays, CalendarCheck, Repeat2, Target, Dumbbell, CalendarRange } from 'lucide-react'
+import { Stat } from './Stat'
 import { Link, useSearchParams } from 'react-router-dom'
 import { cycleExerciseChanges, cycleObservation } from '../../domain/cycleComparison'
 import type { CycleObservation } from '../../domain/cycleComparison'
@@ -26,14 +28,21 @@ function CycleTotals({ result }: { result: CycleObservation }) {
     <h3>{cycle.name}</h3>
     <p className="data-description">{status} · {dateLabel(result.start)} — {dateLabel(result.selectedEnd)}</p>
     <dl className="passport-summary">
-      <div><dt>Наблюдаемые дни</dt><dd>{result.days}</dd></div>
-      <div><dt>Тренировки</dt><dd>{result.days ? counts.done : '—'}</dd></div>
-      <div><dt>Частота</dt><dd>{number(result.frequency, ' / нед.')}</dd></div>
-      <div><dt>Выполнение плана</dt><dd>{counts.planned ? `${result.completed}/${counts.planned} · ${fmt.format(result.completed * 100 / counts.planned)}%` : '—'}</dd></div>
-      <div><dt>Рабочие подходы</dt><dd>{result.days ? counts.work : '—'}</dd></div>
-      <div><dt>Подходы в неделю</dt><dd>{number(result.workPerWeek)}</dd></div>
+      <Stat icon={CalendarDays} label="Наблюдаемые дни">{result.days}</Stat>
+      <Stat icon={CalendarCheck} label="Тренировки">{result.days ? counts.done : '—'}</Stat>
+      <Stat icon={Repeat2} label="Частота">{number(result.frequency, ' / нед.')}</Stat>
+      <Stat icon={Target} label="Выполнение плана">{counts.planned ? `${result.completed}/${counts.planned} · ${fmt.format(result.completed * 100 / counts.planned)}%` : '—'}</Stat>
+      <Stat icon={Dumbbell} label="Рабочие подходы">{result.days ? counts.work : '—'}</Stat>
+      <Stat icon={CalendarRange} label="Подходы в неделю">{number(result.workPerWeek)}</Stat>
     </dl>
-    {result.days > 0 && <p className="data-description">По {dateLabel(result.end)} · вне плана {result.unscheduled} · пропущено {counts.skipped} · отменено {counts.cancelled}</p>}
+    {result.days > 0 && <>
+      <p className="data-description">По {dateLabel(result.end)}</p>
+      <dl className="training-schedule">
+        <div><dt>Вне плана</dt><dd>{result.unscheduled}</dd></div>
+        <div><dt>Пропущено</dt><dd>{counts.skipped}</dd></div>
+        <div><dt>Отменено</dt><dd>{counts.cancelled}</dd></div>
+      </dl>
+    </>}
     {!!result.conflicts && <p className="data-description">Несогласованная принадлежность · {result.conflicts} сесс. за период</p>}
   </article>
 }
@@ -113,7 +122,7 @@ export function CycleComparison({ data, measurements, nutrition }: {
             {change.state === 'Сопоставимо' ? <div>
               <strong>{signedNumber.format(change.comparison.delta)} {change.current.exercise.base.kind === 'timed' ? 'с' : 'повт.'}
                 {change.comparison.percent === undefined ? '' : ' · ' + signedNumber.format(change.comparison.percent) + '%'}</strong>
-              <p className="data-description">{change.comparison.previous} → {change.comparison.current} · {dateLabel(change.previous.date)} → {dateLabel(change.current.date)} · {change.leftCount}/{change.rightCount} наблюд.</p>
+              <p className="data-description"><b>{change.comparison.previous} → {change.comparison.current}</b> · {dateLabel(change.previous.date)} – {dateLabel(change.current.date)} · {change.leftCount}/{change.rightCount} наблюд.</p>
             </div> : <span className="data-description">{change.state}</span>}
           </li>)}</ul>
         </details>
@@ -143,7 +152,7 @@ export function CycleComparison({ data, measurements, nutrition }: {
           <summary>Выполнение целей питания</summary>
           <div className="passport-compare-grid">{results.map(result => <article key={result.cycle.id}>
             <h3>{result.cycle.name}</h3>
-            <p className="data-description">Заполнено {result.daysWithIntake} из {result.days} дней</p>
+            <p className="data-description">Заполнено <b>{result.daysWithIntake} из {result.days}</b> дней</p>
             <ul className="passport-list">{result.nutrition.map(item => <li key={item.key}><span>{intakeNames[item.key]}</span>
               {item.count ? <div><strong>{number(item.actual, item.key === 'kcal' ? ' ккал' : ' г')}</strong>
                 <span className="data-description"> · {signedNumber.format(item.delta!)} к расчётной цели · {item.count} дн.</span>
