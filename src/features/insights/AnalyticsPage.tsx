@@ -1,5 +1,6 @@
 import { HorizontalBrowse } from '../../components/HorizontalBrowse'
 import { CycleComparison } from './CycleComparison'
+import { ExerciseMenu } from '../passport/ExerciseMenu'
 import { ExerciseIndex } from '../passport/ExerciseIndex'
 import { PassportLink } from '../passport/PassportLink'
 import { PersonalizedCards } from '../../components/PersonalizedCards'
@@ -11,23 +12,27 @@ import { workoutDate } from '../../domain/sessions'
 import { TrainingProfilePanel } from './TrainingProfilePanel'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarCheck, Dumbbell, Timer, Trophy } from 'lucide-react'
+import { CalendarCheck, Clock3, Dumbbell, Flame, HeartPulse, Repeat2, Scale, Timer, Trophy } from 'lucide-react'
 import { PageHeading } from '../../components/ui'
 import { recordLabels, trainingStatistics } from '../../domain/analytics'
 import { dayNumber, dayString, formatDay, todayDate } from '../../domain/dates'
 import { activeCycle, dailyWeights, weightTrend } from '../../domain/measurements'
+import { volumeLabel, weightLabel } from '../sessions/sessionLabels'
 import { muscles } from '../../domain/workouts'
 import { Choices, Field } from '../formFields'
 import { useScheduleData } from '../calendar/PlannedWorkout'
 import { useMeasurements } from '../measurements/MeasurementsPage'
-import { insightNumber as fmt, signedNumber } from './InsightChart'
+import { Stat } from './Stat'
+import './analytics.css'
+import { InsightChart, insightNumber as fmt, signedNumber } from './InsightChart'
 
 const periods = { week: 'Неделя', month: 'Месяц', cycle: 'Текущий цикл', all: 'Всё время' }
 const kilogramsPerPound = 0.45359237
 
 function duration(seconds: number) {
   const minutes = Math.round(seconds / 60)
-  return minutes >= 60 ? `${Math.floor(minutes / 60)} ч ${minutes % 60} мин` : `${minutes} мин`
+  return <>{minutes >= 60 && <>{Math.floor(minutes / 60)} <small>ч</small> </>}
+    {(minutes < 60 || minutes % 60 > 0) && <>{minutes % 60} <small>мин</small></>}</>
 }
 
 export function AnalyticsPage() {
@@ -75,41 +80,53 @@ export function AnalyticsPage() {
   }))
   const periodWeights = weights.filter(({ date }) => date >= start && date <= end)
   const weightChange = periodWeights.length >= 2 ? periodWeights.at(-1)!.value - periodWeights[0]!.value : undefined
+  const lastWeight = weights.at(-1)
   const cards = [
-    { label: 'Тренировок', value: stats.done, hint: `В плане ${stats.planned} · ожидают ${stats.waiting}`, icon: CalendarCheck },
-    { label: 'Время в зале', value: duration(stats.seconds), hint: `В среднем ${duration(stats.average)}`, icon: Timer },
-    { label: 'Рабочих подходов', value: stats.work, hint: <>
-      <span className="insight-set-breakdown">
-        <span>Рабочих повторений {stats.reps - stats.warmupReps}</span>
-        <span className="warmup-mark">Разминка {stats.warmup} подх. · {stats.warmupReps} повт.</span>
-      </span>
-    </>, icon: Dumbbell },
-    { label: 'Личных рекордов', value: stats.records.length, hint: 'По сопоставимым результатам', icon: Trophy },
+    { label: 'Тренировок', value: stats.done, icon: CalendarCheck },
+    { label: 'Время в зале', value: duration(stats.seconds), icon: Clock3 },
+    { label: 'В среднем', value: stats.done ? duration(stats.average) : '—', icon: Timer },
+    { label: 'Рабочих подходов', value: stats.work, icon: Dumbbell },
+    { label: 'Рабочих повторений', value: stats.reps - stats.warmupReps, icon: Repeat2 },
+    { label: 'Личных рекордов', value: stats.records.length, icon: Trophy },
   ]
   return <>
-    <PageHeading title="Аналитика" action={layout.action} />
+    <PageHeading title="Аналитика" action={<div className="exercise-tools"><ExerciseMenu data={data} />{layout.action}</div>} />
     {error && <p className="storage-error" role="alert">{error}</p>}
     <div className="insight-filters atlas-fields">
       <Field label="Период аналитики"><Choices options={periods} value={period} onChange={(event) => updateFilter('period', event.target.value)} /></Field>
       <Field label="Тренировочный цикл"><Choices options={{ '': 'Автоматически', ...Object.fromEntries(cycles.map(({ id, name }) => [id, name])) }}
         value={cycleId} onChange={(event) => updateFilter('cycle', event.target.value)} /></Field>
     </div>
-    <div className="panel-stack">
+    <div className="panel-stack analytics-panels">
     <CycleComparison data={data} measurements={measurements} nutrition={nutrition} />
     <PersonalizedCards layout={layout} stackBeforeWideCard={!layout.positions.length} cards={[
       { id: 'profile', title: 'Тренировочный профиль', optional: true, content: <TrainingProfilePanel data={data} /> },
       { id: 'food', title: 'Питание за период', optional: true, content: foodDays.length
         ? <NutritionPeriodPanel days={foodDays} trainingDays={periodTrainingDays} weightChange={weightChange} /> : null },
       { id: 'training', title: 'Тренировочный план', content:
-<section className="surface atlas-panel insight-panel" aria-label="Тренировочная статистика">
+<section className="surface atlas-panel insight-panel training-overview" aria-label="Тренировочная статистика">
         <h2>Тренировочный план</h2>
-        <div className="insight-kpis">{cards.map(({ label, value, hint, icon: Icon }) => <div key={label}>
-          <Icon size={17} aria-hidden="true" /><span>{label}</span><strong>{value}</strong><small>{hint}</small>
-        </div>)}</div>
-        <p className="data-description">{stats.percent === undefined ? 'В выбранном периоде нет плана.' : `Выполнено ${stats.percent}% плана`} · пропущено {stats.skipped} · отменено {stats.cancelled}</p>
-        <p className="data-description">Кардио {duration(stats.cardio)}</p>
+        <div className="insight-kpis">
+          <dl className="analytics-numbers">{cards.map(({ label, value, icon }) =>
+            <Stat key={label} label={label} icon={icon}>{value}</Stat>)}</dl>
+          <div className="training-extras">
+            <div className="warmup-mark"><span><Flame size={16} aria-hidden />Разминка</span>{' '}
+              <span><b>{stats.warmup}</b> подх. · <b>{stats.warmupReps}</b> повт.</span></div>
+            <div><span><HeartPulse size={16} aria-hidden />Кардио</span>
+              <b>{duration(stats.cardio)}</b></div>
+          </div>
+        </div>
+        {stats.percent === undefined ? <p className="data-description">В выбранном периоде нет плана.</p> :
+          <dl className="training-schedule">
+            <div><dt>Выполнено</dt><dd>{stats.percent}%</dd></div>
+            <div><dt>В плане</dt><dd>{stats.planned}</dd></div>
+            <div><dt>Ожидают</dt><dd>{stats.waiting}</dd></div>
+            <div><dt>Пропущено</dt><dd>{stats.skipped}</dd></div>
+            <div><dt>Отменено</dt><dd>{stats.cancelled}</dd></div>
+          </dl>}
         {completedSets > 0 && <details className="workout-disclosure">
           <summary>Итоги за период</summary>
+          <p className="data-description">Личные рекорды учитывают только сопоставимые результаты.</p>
           <dl className="analytics-training-totals">
             {recordedVolumes.length > 0 && <div>
               <dt>Поднято всего</dt><dd>{fmt.format(liftedKilograms)} кг</dd>
@@ -130,14 +147,22 @@ export function AnalyticsPage() {
           </li>)}</ul>
         </div>
         {(weights.length > 0 || stats.records.length > 0) && <div className="insight-block">
-          {weights.length > 0 && <p>Последний вес <strong>{fmt.format(weights.at(-1)!.value)} кг</strong>
-            {trend.rate !== undefined && ' · ' + signedNumber.format(trend.rate) + ' кг/нед.'}</p>}
+          {lastWeight && <div className="analytics-weight">
+            <div><span><Scale size={16} aria-hidden />Вес · {formatDay(lastWeight.date)}</span>
+              <strong>{fmt.format(lastWeight.value)} кг</strong>
+              {trend.rate !== undefined && <b>{signedNumber.format(trend.rate)} кг/нед.</b>}
+            </div>
+            {periodWeights.length > 1 && <div><InsightChart compact label="Масса тела за период"
+              lines={[{ name: 'Масса тела', tone: 'accent', points: periodWeights }]} />
+              <span>{formatDay(periodWeights[0]!.date)} – {formatDay(periodWeights.at(-1)!.date)}</span></div>}
+          </div>}
           {stats.records.length > 0 && <details className="workout-disclosure"><summary>Последние личные рекорды</summary>
             <HorizontalBrowse label="Недавние рекорды" className="record-browse">
               {stats.records.slice(-8).reverse().map(({ result, kind, value }) =>
                 <article key={JSON.stringify([result.session.id, result.exercise.id, kind])}>
                   <p className="data-description">{formatDay(result.date)} · {recordLabels[kind]}</p>
-                  <strong>{fmt.format(value)}</strong>
+                  <strong>{kind === 'volume' ? volumeLabel(result.exercise, value) :
+                    fmt.format(value) + ' ' + (kind === 'reps' ? 'повт.' : kind === 'seconds' ? 'с' : weightLabel(result.exercise.base))}</strong>
                   <PassportLink id={result.exercise.exerciseId}>{result.exercise.name}</PassportLink>
                 </article>)}
             </HorizontalBrowse>

@@ -331,7 +331,9 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
               }}>{kind === 'work' ? '+ Рабочий подход' : '+ Разминочный подход'}</button>
           ))}
         </div>
-        <PassportLink id={exercise.exerciseId} />
+        <PassportLink id={exercise.exerciseId} query={history ? new URLSearchParams({
+          chartDate: workoutDate(session), chartRow: JSON.stringify([session.id, exercise.id]),
+        }).toString() : ''} />
       </section>
     )
   }

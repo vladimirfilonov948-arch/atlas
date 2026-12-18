@@ -1,50 +1,37 @@
 import { useCallback, useMemo, useState } from 'react'
+import { ChevronLeft, Settings2, Trophy, History, Target, ChartNoAxesCombined } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { PageHeading } from '../../components/ui'
 import { atlasRepository } from '../../data/repository'
 import { recordLabels, strengthForecast } from '../../domain/analytics'
-import { formatDay, todayDate } from '../../domain/dates'
+import { isDate, todayDate } from '../../domain/dates'
 import { catalogById, equipmentNames } from '../../domain/exerciseCatalog'
-import { passportComparison, passportContext, passportGoalValue, passportMetrics, passportValue, performedExercises, passportForecast, passportRecords } from '../../domain/exercisePassport'
-import type { PassportMetric, PassportRow } from '../../domain/exercisePassport'
-import { forecastProgression, plannedExerciseGoal } from '../../domain/guidedProgression'
-import { cycleWeeks, weekTypes } from '../../domain/training'
+import { passportComparison, passportContext, passportGoalValue, passportValue, performedExercises, passportForecast, passportRecords } from '../../domain/exercisePassport'
+import type { PassportRow } from '../../domain/exercisePassport'
+import { plannedExerciseGoal } from '../../domain/guidedProgression'
+import { cycleWeeks } from '../../domain/training'
 import { baseLoad, progressionBasis } from '../../domain/progression'
-import { loadKinds, weightUnits } from '../../domain/workouts'
+import { loadKinds } from '../../domain/workouts'
 import { useScheduleData } from '../calendar/PlannedWorkout'
 import { ExerciseGoalChange } from '../insights/ExerciseGoalChange'
-import { Field } from '../formFields'
-import { InsightChart, insightNumber as fmt, signedNumber } from '../insights/InsightChart'
+import { InsightChart, insightNumber as fmt } from '../insights/InsightChart'
 import type { ChartLine, ChartMarker } from '../insights/InsightChart'
 import { loadLabel } from '../progression/LoadFields'
-import { actualLabel, weightLabel } from '../sessions/sessionLabels'
+import { actualLabel, volumeLabel, weightLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { useUnsavedChanges } from '../useUnsavedChanges'
 import { LibraryExerciseDialog } from '../workouts/LibraryExerciseDialog'
 import { PassportFilters, usePassportPeriod } from './PassportFilters'
 import { passportPath } from './PassportLink'
+import { ExerciseProgress, PeriodChange, SessionDetails, SessionSource, rowContext } from './ExerciseProgress'
+import { ProgressMenu } from './ProgressMenu'
+import { dateLabel, progressSeries, unitFor } from './progress'
 
-const dateLabel = (date: string) => formatDay(date) + ' ' + date.slice(0, 4)
-const metrics = Object.keys(passportMetrics) as PassportMetric[]
 const pageSize = 15
-
-function rowContext(row: PassportRow, cycles: Map<string, string>) {
-  const week = row.session.week
-  return row.membership.conflict ? 'Принадлежность к циклу не согласована' : row.membership.id
-    ? [cycles.get(row.membership.id) ?? week?.cycleName ?? 'Сохранённый цикл',
-      week && (week.type === 'light' ? 'Разгрузочная неделя' : weekTypes[week.type] + ' неделя') + ' № ' + week.number].filter(Boolean).join(' · ')
-    : 'Вне цикла'
-}
 
 function SeriesCaption({ row }: { row: PassportRow }) {
   const { base, equipment } = row.exercise
   return <>{[loadKinds[base.kind], weightLabel(base), equipment && equipmentNames[equipment]].filter(Boolean).join(' · ')}</>
-}
-
-function SessionSource({ row }: { row: PassportRow }) {
-  const { pathname, search, state } = useLocation()
-  return <Link className="return-link" to={'/workouts/session/' + encodeURIComponent(row.session.id)}
-    state={{ fromPassport: pathname + search, passportOrigin: state?.passportFrom }}>Открыть тренировку</Link>
 }
 
 export function ExercisePassportPage() {
@@ -97,17 +84,13 @@ export function ExercisePassportPage() {
   const { data: journal, error: journalError } = useStoredData(readJournal)
   const visible = rows.filter(period.includes)
   const current = visible.at(-1)
-  const groups = new Map(visible.flatMap(row => row.fact ? [[passportContext(row.exercise), row] as const] : []))
-  const seriesParam = period.params.get('series')
-  const series = seriesParam && groups.has(seriesParam) ? seriesParam : [...groups.keys()].at(-1)
-  const seriesRows = visible.filter(row => row.fact && passportContext(row.exercise) === series)
-  const available = metrics.filter(metric => seriesRows.some(row => passportValue(row.fact!, metric) !== undefined))
-  const metric = available.find(value => value === period.params.get('metric')) ??
-    (available.includes('weight') ? 'weight' : available[0]) ?? 'reps'
+  const sourceRow = visible.find(row => row.key === period.params.get('chartRow'))
+  const query = new URLSearchParams(period.params)
+  if (sourceRow?.fact) query.set('series', passportContext(sourceRow.exercise))
+  const model = progressSeries(visible, query)
+  const { groups, series, seriesRows, metric } = model
   const seriesLast = seriesRows.at(-1)
-  const base = seriesLast?.exercise.base
-  const unit = metric === 'reps' ? 'повт.' : metric === 'time' ? 'с' : metric === 'weight' && base ? weightLabel(base) :
-    base && 'unit' in base ? weightUnits[base.unit] + '·повт.' + (base.weightBasis === 'perDumbbell' ? ' на гантель' : '') : ''
+  const unit = seriesLast ? unitFor(seriesLast, metric) : ''
   const cycles = data?.cycles ?? []
   const cycleNames = new Map(cycles.map(cycle => [cycle.id, cycle.name]))
   const markers: ChartMarker[] = cycles.flatMap<ChartMarker>(cycle => [
@@ -141,83 +124,93 @@ export function ExercisePassportPage() {
   const visibleKeys = new Set(seriesRows.map(row => row.key))
   const records = passportRecords(rows.filter(row => row.fact && passportContext(row.exercise) === series))
     .filter(({ result }) => visibleKeys.has(JSON.stringify([result.session.id, result.exercise.id])))
-  const comparison = current && [...visible].reverse().find(row => row !== current && passportComparison(current, row))
-  const delta = current && comparison ? passportComparison(current, comparison) : undefined
   const back = passportPath(location.state?.passportFrom)
-  const plans = current?.fact && forecastProgression(current.session, current.exercise).analysis.comparisons
-  const originalPlan = plans && plans.fullOriginalPlan
-  const actualPlan = plans && plans.fullCurrentPlan
-  const samePlan = originalPlan && actualPlan && originalPlan.reference === actualPlan.reference &&
-    originalPlan.referenceSets === actualPlan.referenceSets
-  const comparisonUnit = current?.exercise.base.kind === 'timed' ? 'с' : 'повт.'
-  const workAmount = current?.fact?.sets.length
-  const lastResult = current?.fact
+  const hasOverlay = !!goalPoints.length || !!orientation
+  const warmup = sourceRow && !sourceRow.fact ? sourceRow :
+    !sourceRow && !current?.fact && !period.params.has('series') ? current : undefined
+  const equipment = seriesLast?.exercise.equipment
+  const filtered = !!period.query
+  const dateRange = [isDate(period.from) && 'с ' + dateLabel(period.from), isDate(period.through) && 'по ' + dateLabel(period.through)]
+    .filter(Boolean).join(' ')
+  const selectedCycle = period.cycle && (cycleNames.get(period.cycle) ?? 'Цикл из истории')
+  const workingSets = visible.reduce((n, row) => n + (row.fact?.sets.length ?? 0), 0)
 
   return <div className="passport-page">
-    <Link className="return-link" to={back ?? '/analytics'}>{back ? 'Назад к источнику' : 'К аналитике'}</Link>
-    <PageHeading title={name ?? 'Паспорт упражнения'} action={exercise && <button type="button" className="data-button"
-      aria-haspopup="dialog" onClick={() => setEditingLibrary(true)}>Настройки в библиотеке</button>} />
+    <div className="progress-toolbar">
+      <Link className="return-link" aria-label={back ? 'Назад к источнику' : 'К аналитике'} to={back ?? '/analytics'}>
+        <ChevronLeft size={18} aria-hidden />{!back || back.startsWith('/analytics') ? 'Аналитика' : 'Назад'}</Link>
+      {!!rows.length && <ProgressMenu title="Период и цикл" label={filtered ? 'Период' : 'Всё время'}>
+        {close => <>
+          <PassportFilters period={period} cycles={cycles} />
+          <div className="progress-actions">
+            <button type="button" className="data-button" onClick={period.reset}>Сбросить</button>
+            <button type="button" className="data-button atlas-primary data-button-accent" onClick={close}>Готово</button>
+          </div>
+        </>}
+      </ProgressMenu>}
+      {exercise && <button type="button" className="icon-button" aria-label="Настройки в библиотеке" title="Настройки в библиотеке"
+        aria-haspopup="dialog" onClick={() => setEditingLibrary(true)}><Settings2 size={18} aria-hidden /></button>}
+    </div>
+    <PageHeading title={name ?? 'Паспорт упражнения'} />
     {editingLibrary && exercise && <LibraryExerciseDialog exercise={exercise}
       onClose={() => setEditingLibrary(false)} onSaved={() => setEditingLibrary(false)} onEditState={reportEdit} />}
     {leaving.dialog}
     {(error || memoryError || planError || journalError) && <p role="alert" className="storage-error">{error ?? memoryError ?? planError ?? journalError}</p>}
     {data && !name && <p>Упражнение не найдено. <Link className="return-link" to="/workouts?view=exercises">Открыть библиотеку</Link></p>}
-    {name && <section className="surface atlas-panel insight-panel passport-panel" aria-label="Паспорт упражнения">
-      {rows.length ? <>
-        <dl className="passport-summary">
-          <div><dt>Первое выполнение</dt><dd>{dateLabel(rows[0]!.date)}</dd></div>
-          <div><dt>Последнее выполнение</dt><dd>{dateLabel(rows.at(-1)!.date)}</dd></div>
-          <div><dt>Записей в истории</dt><dd>{rows.length}{entry?.archived ? ' · архив' : ''}</dd></div>
-        </dl>
-        <PassportFilters period={period} cycles={cycles} />
-        {current ? <div className="passport-latest">
-          <div><h2>Последний факт за период</h2><p>{dateLabel(current.date)} · {rowContext(current, cycleNames)}</p></div>
-          <strong>{workAmount === undefined ? 'Разминка' : workAmount + ' раб. подх.'}
-            {lastResult?.seconds !== undefined && ' · ' + fmt.format(lastResult.seconds) + ' с (лучший)'}
-            {lastResult && current.exercise.base.kind !== 'timed' && ' · ' + fmt.format(lastResult.reps) + ' повт.'}</strong>
-          {(plans || delta) && <div className="passport-plan-line">
-            {originalPlan && <span>{samePlan ? 'Факт к обоим планам' : 'Факт к исходному плану'} {originalPlan.actual}/{originalPlan.reference} {comparisonUnit}
-              {originalPlan.actualSets !== originalPlan.referenceSets && ` · ${originalPlan.actualSets}/${originalPlan.referenceSets} подх.`}</span>}
-            {actualPlan && !samePlan && <span>Факт к актуальному плану {actualPlan.actual}/{actualPlan.reference} {comparisonUnit}
-              {actualPlan.actualSets !== actualPlan.referenceSets && ` · ${actualPlan.actualSets}/${actualPlan.referenceSets} подх.`}</span>}
-            {delta && comparison && <span>К {dateLabel(comparison.date)} {signedNumber.format(delta.delta)} {comparisonUnit}
-              {delta.percent === undefined ? '' : ' · ' + signedNumber.format(delta.percent) + '%'}</span>}
-          </div>}
-          {lastResult?.load !== undefined && <strong>{fmt.format(lastResult.load)} {weightLabel(current.exercise.base)}</strong>}
-          <SessionSource row={current} />
-        </div> : <p className="data-description">За этот период выполнений нет.</p>}
-      </> : <p className="data-description">Подтверждённых выполнений пока нет.</p>}
+    {name && <section className="panel-stack exercise-passport" aria-label="Паспорт упражнения">
+      {filtered && <div className="progress-row progress-filtered">
+        <span>{[selectedCycle, dateRange].filter(Boolean).join(' · ')}</span>
+        <button type="button" className="return-link" onClick={period.reset}>Сбросить период</button>
+      </div>}
+      {groups.size > 1 && <div className="progress-series">
+        <label className="progress-select">
+          <span>{seriesLast && <SeriesCaption row={seriesLast} />}</span>
+          <select aria-label="Серия нагрузки" value={series} onChange={event => period.update('series', event.target.value)}>
+            {[...groups.entries()].map(([key, row], index) => <option key={key} value={key}>
+              {index + 1}. <SeriesCaption row={row} /> · {dateLabel(row.date)}
+            </option>)}
+          </select>
+        </label>
+        <p className="data-description">Серии сравниваются отдельно. Все тренировки есть в истории.</p>
+      </div>}
+      {!current ? <div className="surface atlas-panel progress-empty">
+        {rows.length ? <><p>За этот период выполнений нет.</p>
+          <button type="button" className="data-button" onClick={period.reset}>Показать всю историю</button></> :
+          <><p>Подтверждённых выполнений пока нет.</p><Link className="return-link" to="/workouts">К тренировкам</Link></>}
+      </div> : <>
+        {warmup && <SessionDetails row={warmup} rows={visible} cycles={cycleNames} />}
+        {model.available.length > 0 && <ExerciseProgress model={model} period={period} cycles={cycleNames} markers={markers} rows={visible} />}
+        {seriesLast && !model.available.length && <SessionDetails row={seriesLast} rows={visible} cycles={cycleNames} />}
+        <section className="surface atlas-panel progress-overview">
+          <div className="progress-row"><h2>Сводка{filtered ? ' за период' : ''}</h2>
+            <span>{filtered ? 'Выбранный период' : 'За всё время'}</span>
+          </div>
+          <PeriodChange model={model} />
+          <dl>
+            <div><dt>Записей</dt><dd>{visible.length}{entry?.archived ? ' · архив' : ''}</dd></div>
+            <div><dt>Рабочих подходов</dt><dd>{workingSets}</dd></div>
+            <div><dt>Разминочных</dt><dd>{visible.reduce((n, row) => n + row.sets.filter(set => set.kind === 'warmup').length, 0)}</dd></div>
+            <div><dt>Рекордов{groups.size > 1 ? ' в серии' : ''}</dt><dd>{records.length}</dd></div>
+          </dl>
+          {(filtered || groups.size > 1 || !seriesLast) && <p className="data-description">Всего записей {rows.length} · {dateLabel(rows[0]!.date)} – {dateLabel(rows.at(-1)!.date)}</p>}
+        </section>
+      </>}
     </section>}
+    <div className="panel-stack progress-more">
     {nextGoal && <details className="surface atlas-panel workout-disclosure passport-panel">
-      <summary>{nextGoal.date ? 'Цель занятия · ' + dateLabel(nextGoal.date) : 'Цель из шаблона'}</summary>
+      <summary><Target size={18} aria-hidden />{nextGoal.date ? 'Цель занятия · ' + dateLabel(nextGoal.date) : 'Цель из шаблона'}</summary>
       <p className="analytics-next-goal"><strong>{loadLabel(nextGoal.load, nextGoal.plan)} · {nextGoal.count} подх.</strong></p>
     </details>}
-    {!!seriesRows.length && <details className="surface atlas-panel workout-disclosure passport-panel" open={selectedDate ? true : undefined}>
-      <summary>График и рекорды</summary>
-      <div className="atlas-fields passport-filters">
-        {groups.size > 1 && <Field label="Серия нагрузки"><select value={series} onChange={event => {
-          period.update('series', event.target.value)
-        }}>{[...groups.entries()].map(([key, row], index) => <option key={key} value={key}>
-          {index + 1}. <SeriesCaption row={row} /> · {dateLabel(row.date)}
-        </option>)}</select></Field>}
-        <Field label="Показатель"><select value={metric} onChange={event => period.update('metric', event.target.value)}>
-          {available.map(metric => <option key={metric} value={metric}>{passportMetrics[metric]}</option>)}
-        </select></Field>
-      </div>
-      <InsightChart key={JSON.stringify([series, metric, period.query])} label="Фактические результаты упражнения" lines={graph}
-        markers={markers} selectByDate unit={unit} initialDate={selectedDate} onDateChange={date => period.update('chartDate', date)} />
-      {markers.some(marker => marker.end && factPoints.some(point => point.date >= marker.date && point.date <= marker.end!)) &&
-        <p className="data-description">Затенение — разгрузочные недели. Вертикальные линии — границы циклов.</p>}
-      {selectedDate && seriesRows.filter(row => row.date === selectedDate).map(row =>
-        <div className="passport-chart-source" key={row.key}><span>{row.session.name}</span><SessionSource row={row} /></div>)}
-      <h3>Личные рекорды</h3>
+    {!!seriesRows.length && <details className="surface atlas-panel workout-disclosure passport-panel">
+      <summary><Trophy size={18} aria-hidden />Личные рекорды{equipment && ' · ' + equipmentNames[equipment]}</summary>
       {records.length ? <ul className="passport-list">{records.slice().reverse().map(({ result, kind, value }, i) => <li key={i}>
-        <span>{dateLabel(result.date)} · {recordLabels[kind]}</span><strong>{fmt.format(value)} {kind === 'reps' ? 'повт.' :
-          kind === 'seconds' ? 'с' : kind === 'volume' && 'unit' in result.exercise.base ? weightUnits[result.exercise.base.unit] + '·повт.' : weightLabel(result.exercise.base)}</strong>
+        <span>{dateLabel(result.date)} · {recordLabels[kind]}</span><strong>{kind === 'volume' ?
+          volumeLabel(result.exercise, value) : fmt.format(value) + ' ' +
+          (kind === 'reps' ? 'повт.' : kind === 'seconds' ? 'с' : weightLabel(result.exercise.base))}</strong>
       </li>)}</ul> : <p className="data-description">В этой серии пока нет обновлённых рекордов.</p>}
     </details>}
     {!!visible.length && <details className="surface atlas-panel workout-disclosure passport-panel">
-      <summary>История подходов · {visible.length}</summary>
+      <summary><History size={18} aria-hidden />История подходов · {visible.length}</summary>
       <ul className="passport-list passport-log">{visible.slice().reverse().slice(0, page * pageSize).map(row => <li key={row.key}>
         <div><strong>{dateLabel(row.date)} · {row.session.name}</strong><p className="data-description">{rowContext(row, cycleNames)} · <SeriesCaption row={row} /></p></div>
         <ol>{row.sets.map(set => <li key={set.id}><span>{set.kind === 'warmup' ? 'Разминка' : 'Рабочий'}</span>
@@ -226,8 +219,10 @@ export function ExercisePassportPage() {
       </li>)}</ul>
       {visible.length > page * pageSize && <button type="button" className="data-button" onClick={() => setPage(page + 1)}>Показать ещё подходы</button>}
     </details>}
-    {(!!confirmed.length || !!future || !!otherDecisions.length || !!journal?.length) && <details className="surface atlas-panel workout-disclosure passport-panel">
-      <summary>Цели ORACLE и прогноз</summary>
+    {(hasOverlay || !!confirmed.length || !!future || !!otherDecisions.length || !!journal?.length) && <details className="surface atlas-panel workout-disclosure passport-panel">
+      <summary><ChartNoAxesCombined size={18} aria-hidden />Цели ORACLE и прогноз</summary>
+      {hasOverlay && <InsightChart key={JSON.stringify([series, metric, period.query])} label="Факт, подтверждённая цель и прогноз"
+        lines={graph} markers={markers} selectByDate unit={unit} initialDate={selectedDate} />}
       {!!confirmed.length && <><h3>Подтверждённые цели</h3><ul className="passport-list">
         {confirmed.slice().sort((a, b) => b.date.localeCompare(a.date)).map(goal => <li key={goal.id}>
           <span>{dateLabel(goal.date)} · {goal.program}</span><strong>{loadLabel(goal.load, goal.plan)}</strong>
@@ -242,5 +237,6 @@ export function ExercisePassportPage() {
           <span>{decision.program} · {decision.status}</span>{decision.load && <strong>{loadLabel(decision.load)}</strong>}
         </li>)}</ul></details>}
     </details>}
+    </div>
   </div>
 }

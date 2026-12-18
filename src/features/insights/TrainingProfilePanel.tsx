@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ChartNoAxesCombined } from 'lucide-react'
+import { ChartNoAxesCombined, Dumbbell, Split, Network } from 'lucide-react'
+import { Stat } from './Stat'
 import { Link } from 'react-router-dom'
 import { todayDate } from '../../domain/dates'
 import { activeCycle } from '../../domain/measurements'
@@ -40,6 +41,14 @@ function Radar({ profile, selected, choose }: { profile: Profile; selected: Prof
   </svg>
 }
 
+function LoadBreakdown({ value }: { value: { directSets: number; direct: number; indirect: number } }) {
+  return <dl className="profile-load">
+    <div><dt>Прямые</dt><dd>{value.directSets}</dd></div>
+    <div><dt>Распред.</dt><dd>{amount.format(value.direct)}</dd></div>
+    <div><dt>Косвенные</dt><dd>{amount.format(value.indirect)}</dd></div>
+  </dl>
+}
+
 export function TrainingProfilePanel({ data, compact = false }: { data?: Data | undefined; compact?: boolean }) {
   const today = todayDate()
   const [period, setPeriod] = useState<ProfilePeriod>('week')
@@ -66,7 +75,8 @@ export function TrainingProfilePanel({ data, compact = false }: { data?: Data | 
     <div className="profile-layout" data-populated={profile.max > 0}>
       <div className="profile-visual">{profile.max > 0 ? <>
       <Radar key={`${period}:${cycleId}`} profile={profile} selected={id} {...(!compact ? { choose } : {})} />
-      <p className="profile-scale">Шкала распределённого эквивалента относительно максимума{!compact && '. Масштаб меняется при смене периода.'}</p>
+      <p className="profile-scale">{compact ? 'Шкала распределённого эквивалента относительно максимума' :
+        <>Максимум за период <b>{amount.format(profile.max)} экв. подх.</b></>}</p>
     </> : <p className="profile-empty">{period === 'cycle' && !cycle ? 'Выбрать пока не из чего. Добавь тренировочный цикл.' :
       'За этот период нет подтверждённых рабочих подходов с прямой нагрузкой.'}</p>}</div>
     {compact ? <Link className="return-link" to="/analytics#training-profile">Открыть тренировочный профиль</Link> : <div className="profile-readout">
@@ -77,21 +87,24 @@ export function TrainingProfilePanel({ data, compact = false }: { data?: Data | 
           </button>)}
         </div>
         <div className="profile-details" aria-live="polite">
-          <p className="atlas-kicker">Выбранная группа</p><h3>{profileGroups[id].name}</h3>
+          <h3>{profileGroups[id].name}</h3>
           <dl className="profile-totals">
-            <div><dt>Прямые подходы</dt><dd>{detail.directSets}</dd></div>
-            <div><dt>Распределённый эквивалент</dt><dd>{amount.format(detail.direct)}</dd></div>
-            <div><dt>Косвенное участие</dt><dd>{amount.format(detail.indirect)}</dd></div>
+            <Stat icon={Dumbbell} label="Прямые подходы">{detail.directSets}</Stat>
+            <Stat icon={Split} label="Распределённый эквивалент">{amount.format(detail.direct)}</Stat>
+            <Stat icon={Network} label="Косвенное участие">{amount.format(detail.indirect)}</Stat>
 
           </dl>
           {profile.max > 0 && <progress aria-label="Относительная прямая нагрузка" aria-valuetext={`${Math.round(detail.direct / profile.max * 100)}% от максимума периода`} value={detail.direct} max={profile.max} />}
-          <p className="data-description">По мышцам, записанным при старте занятия. Каждый рабочий подход делится поровну между основными мышцами для расчёта эквивалента.</p>
+          <details className="workout-disclosure profile-method">
+            <summary>Как считается нагрузка</summary>
+            <p className="data-description">Каждый рабочий подход делится поровну между основными мышцами, записанными при старте занятия. На диаграмме внешний контур соответствует наибольшему распределённому эквиваленту за выбранный период. При смене периода масштаб меняется.</p>
+          </details>
           <ul className="profile-breakdown">{[...detail.muscles].map(([muscle, value]) => <li key={muscle}>
-            <span>{muscles[muscle]}</span><span>{value.directSets} прям. · {amount.format(value.direct)} распр. · {amount.format(value.indirect)} косв.</span>
+            <span>{muscles[muscle]}</span><LoadBreakdown value={value} />
           </li>)}</ul>
           {detail.exercises.size > 0 && <details className="workout-disclosure"><summary>Упражнения выбранной группы</summary>
             <ul className="profile-breakdown">{[...detail.exercises].map(([exerciseId, value]) => <li key={exerciseId}>
-              <span>{value.name}</span><span>{value.directSets} прям. · {amount.format(value.direct)} распр. · {amount.format(value.indirect)} косв.</span>
+              <span>{value.name}</span><LoadBreakdown value={value} />
             </li>)}</ul>
           </details>}
         </div>

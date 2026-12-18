@@ -10,17 +10,22 @@ export function usePassportPeriod() {
   const cycle = params.get('exerciseCycle') ?? ''
   const from = params.get('from') ?? ''
   const through = params.get('through') ?? ''
-  const update = (key: string, value: string) => setParams(current => {
+  const change = (patch: Record<string, string>) => setParams(current => {
     const next = new URLSearchParams(current)
-    if (key !== 'chartDate') next.delete('chartDate')
-    if (value) next.set(key, value)
-    else next.delete(key)
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
     return next
   }, { replace: true, preventScrollReset: true, state })
+  const selection = { chartDate: '', chartRow: '' }
+  const update = (key: string, value: string) => change({ ...(key === 'metric' ? {} : selection), [key]: value })
+  const selectRow = (row: PassportRow) => change({ chartDate: row.date, chartRow: row.key })
+  const reset = () => change({ ...selection, exerciseCycle: '', from: '', through: '' })
   const includes = (row: PassportRow) => (!cycle || row.membership.id === cycle) &&
     (!isDate(from) || row.date >= from) && (!isDate(through) || row.date <= through)
   const query = new URLSearchParams([...params].filter(([key]) => ['exerciseCycle', 'from', 'through'].includes(key))).toString()
-  return { params, update, cycle, from, through, includes, query }
+  return { params, update, selectRow, reset, cycle, from, through, includes, query }
 }
 
 export function PassportFilters({ period, cycles }: { period: ReturnType<typeof usePassportPeriod>; cycles: TrainingCycle[] }) {
