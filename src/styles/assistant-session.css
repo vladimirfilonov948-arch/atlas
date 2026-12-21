@@ -509,7 +509,7 @@ body:has(.guide) .picker-custom-editor .workout-muscle-options label:has(:checke
 .starter-shell .atlas-field :is(input:not([type=checkbox],[type=radio]),select) { background:var(--tile); min-height:46px; border:none; border-radius:12px; }
 .starter-shell .starter-actions .data-button { min-height:48px; border-radius:14px; justify-content:center; }
 .starter-shell .starter-actions .data-button-accent { flex:1 0 100%; }
-:is(.assistant-first,.assistant-aside,.assistant-day) .atlas-launch .atlas-form { gap:16px; }
+:is(.assistant-first,.assistant-aside,.assistant-day) .atlas-launch .atlas-form { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:0; }
 :is(.assistant-first,.assistant-aside,.assistant-day) .atlas-launch .dialog-actions { margin:0; gap:8px; }
 :is(.assistant-first,.assistant-aside,.assistant-day) .atlas-launch .dialog-actions button { min-height:48px; border-radius:14px; }
 @media (width < 560px) {
@@ -530,3 +530,4 @@ body:has(.guide) .picker-custom-editor .workout-muscle-options label:has(:checke
 .exercise-dialog .position-prescription .numeric-field button { border-radius:50%; height:44px; min-height:44px; }
 .exercise-dialog .position-prescription .numeric-field input { font-weight:700; appearance:textfield; text-align:center; }
 .exercise-dialog .position-prescription .numeric-field input::-webkit-inner-spin-button { appearance:none; }
+:is(.assistant-first,.assistant-aside,.assistant-day) .atlas-launch .atlas-form > :is(h2,.data-description) { margin:0; }
