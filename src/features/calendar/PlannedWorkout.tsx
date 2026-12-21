@@ -371,7 +371,7 @@ function PreviewContents({ session, assistant, positionKeys, onEditPosition, pos
 }
 
 export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStage, positionNotice, onChanged, compact = false, assistant = false, showAssistantDate = false, readOnly = false, exercises = [], cycle, onMoved }: {
-  onEditStage?: (request: PlanStageRequest) => void; positionNotice?: PositionNotice | undefined
+  onEditStage?: (request: PlanStageRequest, targets?: Map<string, SessionExercise>) => void; positionNotice?: PositionNotice | undefined
   showAssistantDate?: boolean
   plan: Planned; template: WorkoutTemplate | undefined; onEdit?: (targets?: Map<string, SessionExercise>) => void; onEditPosition?: (key: string, exercise?: SessionExercise) => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; readOnly?: boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
 }) {
@@ -394,6 +394,8 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
       return positions.map(({ key }) => key)
     }
   })() : undefined
+  const dayTargets = assistant && preview && positionKeys
+    ? new Map(positionKeys.map((key, index) => [key, preview.exercises[index]!])) : undefined
   const info = template && preview ? planInfo(template, preview) : undefined
   const pending = template?.pendingWeights
   const pendingItems = pending?.length && template ? [...plannedComposition(template, plan), ...pending] : undefined
@@ -433,8 +435,7 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
                 menu.open = false
                 menu.querySelector('summary')?.focus({ preventScroll: true })
               }
-              onEdit?.(assistant && preview && positionKeys
-                ? new Map(positionKeys.map((key, i) => [key, preview.exercises[i]!])) : undefined)
+              onEdit?.(dayTargets)
             }}>Изменить занятие</button>
             {assistant && <><Link to={calendarPath(plan.date, plan.id)}>{showAssistantDate ? 'Перенести занятие' : 'Расписание'}</Link><Link to="/workouts">Программы и упражнения</Link></>}
             <button type="button" onClick={() => setAction('skipped')}>Пропустить занятие</button>
@@ -474,7 +475,7 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
         </li>)}
       </ul> : previewError ? <p className="storage-error" role="alert">{previewError}</p>
         : preview ? <PreviewContents session={preview} assistant={assistant} positionKeys={positionKeys} onEditPosition={onEditPosition}
-          onEditStage={readOnly ? undefined : onEditStage} detailed={showProgram}
+          onEditStage={readOnly || !onEditStage ? undefined : request => onEditStage(request, dayTargets)} detailed={showProgram}
           onTarget={(exercise, position, field) => {
             if (template) setTarget({ exercise, position, field, plan, template })
           }}

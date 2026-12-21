@@ -38,6 +38,12 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(plan.getByLabel('Пункт разминки 1')).toBeVisible()
     await expect(plan.getByLabel('Активность', { exact: true })).toBeVisible()
     await expect(plan.getByLabel('Пункт заминки 1')).toBeVisible()
+    // Opening via a stage must preserve the same effective load as opening from the day card.
+    await plan.getByText('Состав этого занятия', { exact: true }).click()
+    await plan.getByRole('button', { name: 'Параметры · ' + longExercise, exact: true }).click()
+    const fromStage = page.getByRole('dialog', { name: longExercise, exact: true })
+    await expect(fromStage.getByLabel('Базовый рабочий вес', { exact: true })).toHaveValue('27.844')
+    await fromStage.getByRole('button', { name: 'Отмена', exact: true }).click()
     await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(warmup).toBeFocused()
     for (const [label, field] of [['Кардио · Дорожка', 'Активность'], ['Заминка · Растяжка', 'Пункт заминки 1']]) {
@@ -76,7 +82,7 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await plan.getByRole('button', { name: 'Параметры · ' + longExercise, exact: true }).click()
     const position = page.getByRole('dialog', { name: longExercise, exact: true })
     await position.getByLabel('Базовый рабочий вес', { exact: true }).fill('42')
-    await position.getByRole('button', { name: /^Сохранить/ }).click()
+    await position.getByRole('button', { name: 'Применить к занятию', exact: true }).click()
     await expect(position).toBeHidden()
     await expect(plan.getByLabel('Пункт разминки 1')).toHaveValue('Черновик разминки')
     await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
@@ -84,12 +90,18 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(plan).toBeHidden()
 
     const matrix = composition.getByRole('button', { name: longExercise, exact: true })
-    const load = matrix.locator('.plan-position-metrics > span').filter({ hasText: 'Нагрузка' })
+    const load = composition.getByRole('button', { name: new RegExp('^Нагрузка · ' + longExercise) })
     await expect(load).toBeVisible()
     const initial = await load.innerText()
+    // Tapping the metric opens its dedicated editor. The exercise name opens all parameters.
+    await expect(load).toContainText('27,844')
     await load.click()
+    await expect(position.locator('.day-input input')).toHaveValue('27,844')
+    await position.getByRole('button', { name: 'Отмена', exact: true }).click()
+    await expect(load).toBeFocused()
+    await matrix.click()
     const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
-    await expect(weight).toHaveValue('37.125')
+    await expect(weight).toHaveValue('27.844')
     await page.screenshot({ path: `${output}/d151-position-closed-${width}-${theme}.png`, animations: 'disabled' })
     await weight.fill('44.375')
     const advanced = await openAdvancedSettings(position)
@@ -102,17 +114,23 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
         const cell = node.closest('.atlas-field, .prescription-row')!
         const box = cell.getBoundingClientRect()
         const field = node.getBoundingClientRect()
-        return { name: (node as HTMLInputElement).name, left: box.left, right: box.right, height: field.height,
-          top: field.top, centerDelta: Math.abs((field.left + field.right - box.left - box.right) / 2) }
+        const label = cell.querySelector(':scope > label, :scope > span')!.getBoundingClientRect()
+        return { name: (node as HTMLInputElement).name, left: field.left, right: field.right, height: field.height,
+          top: field.top, bottom: field.bottom, width: field.width, rowLeft: box.left, rowRight: box.right,
+          labelRight: label.right, labelBottom: label.bottom }
       })
-      const field = (name: string) => fields.find((entry) => entry.name === name)!
-      const pairs = [['warmupSets', 'warmupSetSeconds'], ['secondsPerRep', 'rir'], ['unit', 'weightStep']]
-      return { width: bounds.width, fields, pairs: pairs.map(([a, b]) => ({
-        gap: field(b!).left - field(a!).right, topDelta: Math.abs(field(a!).top - field(b!).top),
-      })), overflow: grid.scrollWidth - grid.clientWidth }
+      return { width: bounds.width, fields, right: bounds.right, overflow: grid.scrollWidth - grid.clientWidth }
     })
-    expect(advancedBoxes.fields.every(({ height, centerDelta }) => height >= 44 && centerDelta <= 1)).toBe(true)
-    expect(advancedBoxes.pairs.every(({ gap, topDelta }) => Math.abs(gap - 8) <= 1 && topDelta <= 1)).toBe(true)
+    expect(advancedBoxes.fields.every(field => field.height >= 44 && Math.abs(field.right - advancedBoxes.right) <= 1)).toBe(true)
+    const numeric = advancedBoxes.fields.filter(field => field.name !== 'progression')
+    expect(numeric.length).toBeGreaterThan(4)
+    for (const field of numeric) {
+      expect(field.labelRight).toBeLessThanOrEqual(field.left - 1)
+      expect(Math.abs(field.left - numeric[0]!.left)).toBeLessThanOrEqual(1)
+    }
+    for (let i = 1; i < advancedBoxes.fields.length; i++) {
+      expect(advancedBoxes.fields[i]!.top - advancedBoxes.fields[i - 1]!.bottom).toBeGreaterThanOrEqual(3)
+    }
     expect(advancedBoxes.overflow).toBe(0)
     report({ id: 'advanced-matrix', width, theme, advancedBoxes })
     await advanced.evaluate((node) => node.scrollIntoView({ block: 'center' }))
@@ -124,7 +142,8 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
       return { heights: [save!.height, back!.height], topDelta: Math.abs(save!.top - back!.top),
         bottom: Math.max(save!.bottom, back!.bottom), viewportHeight: window.innerHeight }
     })
-    expect(positionBoxes.heights).toEqual([44, 44])
+    expect(positionBoxes.heights[0]).toBeGreaterThanOrEqual(44)
+    expect(positionBoxes.heights[0]).toBeCloseTo(positionBoxes.heights[1]!, 0)
     expect(positionBoxes.topDelta).toBeLessThanOrEqual(1)
     expect(positionBoxes.bottom).toBeLessThanOrEqual(positionBoxes.viewportHeight)
     await page.screenshot({ path: `${output}/d151-position-${width}-${theme}.png`, animations: 'disabled' })

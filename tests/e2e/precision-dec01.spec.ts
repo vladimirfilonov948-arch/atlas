@@ -77,11 +77,30 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
       else await current.getByLabel('Действия с тренировкой').click()
       await snap('A-assistant', ['.atlas-workout-card', '.assistant-metrics', '.assistant-metrics > *', '.assistant-metrics b', '.atlas-card-menu a', 'summary'])
       if (!baseline) {
-        const [card, row] = await Promise.all([current.locator('.atlas-workout-card').boundingBox(), metrics.boundingBox()])
-        expect(Math.abs(row!.x + row!.width - card!.x - card!.width)).toBeLessThanOrEqual(1)
-        const cells = await metrics.locator(':scope > span').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().width))
-        expect(cells).toHaveLength(3)
-        expect(Math.max(...cells) - Math.min(...cells)).toBeLessThanOrEqual(1)
+        const geometry = await metrics.evaluate(row => {
+          const cover = row.closest('.day-cover')!
+          const box = cover.getBoundingClientRect()
+          const style = getComputedStyle(cover)
+          const line = row.getBoundingClientRect()
+          const cells = [...row.children].map(element => {
+            const rect = element.getBoundingClientRect()
+            return { left: rect.left, right: rect.right, top: rect.top, width: rect.width,
+              overflow: element.scrollWidth - element.clientWidth }
+          })
+          return { left: line.left - box.left - parseFloat(style.paddingLeft),
+            right: box.right - parseFloat(style.paddingRight) - line.right,
+            width: line.width, cells }
+        })
+        expect(Math.abs(geometry.left)).toBeLessThanOrEqual(1)
+        expect(geometry.right).toBeGreaterThanOrEqual(-1)
+        expect(geometry.width).toBeLessThanOrEqual(441)
+        expect(geometry.cells).toHaveLength(3)
+        for (const [index, cell] of geometry.cells.entries()) {
+          expect(cell.width).toBeGreaterThanOrEqual(minimumControl)
+          expect(cell.overflow).toBeLessThanOrEqual(1)
+          expect(Math.abs(cell.top - geometry.cells[0]!.top)).toBeLessThanOrEqual(1)
+          if (index) expect(cell.left - geometry.cells[index - 1]!.right).toBeCloseTo(4, 0)
+        }
         for (const link of ['Расписание', 'Программы и упражнения']) {
           expect((await current.getByRole('link', { name: link, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(minimumControl)
         }
@@ -105,7 +124,7 @@ for (const width of [320, 375, 390, 430, 474, 475, 767, 768, 899, 900, 1024, 105
       await expect(guide.getByRole('button', { name: 'Закончить подход' })).toBeVisible()
       if (!baseline) {
         const target = guide.getByRole('group', { name: 'Цель по повторениям', exact: true })
-        await expect(target.getByText('Цель повторений', { exact: true })).toBeVisible()
+        await expect(target.getByText('Повторы', { exact: true })).toBeVisible()
         await expect(target.locator('b')).toHaveText(/^\d+ повт\.$/)
       }
       await snap('A-running', ['.guide-content', '.guide-exercise-heading p', '.guide-approach > *', '.guide-hero strong', '.set-strip', '.guide-primary', '.guide-fields summary'])
