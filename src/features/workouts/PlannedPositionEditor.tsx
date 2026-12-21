@@ -12,8 +12,26 @@ import { Field, errorMessage, formText } from '../formFields'
 import { readRepGoals } from '../progression/LoadFields'
 import { PrescriptionFields, readPrescription } from './PrescriptionFields'
 
-export function PlannedPositionEditor({ name, value, source, memory, onApply, onClose, onEditState, formRef, navigation = false, repGoals }: {
-  repGoals?: { initial?: number[] | undefined };
+export function readPlannedTarget(input: FormData, repGoals = true): { plan: Prescription; reps?: number[] } {
+  const plan = readPrescription(input)
+  const text = formText(input, 'plannedReps').trim()
+  if (!repGoals || plan.kind === 'timed' || !text) return { plan }
+  const previous = readRepGoals(text, plan.workSets)
+  // Resize only untouched targets. An explicitly typed series must match the new count.
+  const reps = text === formText(input, 'initialPlannedReps')
+    ? Array.from({ length: plan.workSets }, (_, i) =>
+      Math.max(plan.minReps, Math.min(plan.maxReps, previous[i] ?? plan.minReps)))
+    : previous
+  if (reps.length !== plan.workSets || reps.some(value => value < plan.minReps || value > plan.maxReps)) {
+    throw new Error('Укажите цель в пределах диапазона для каждого рабочего подхода.')
+  }
+  return plan.workGoals
+    ? { plan: parsePrescription({ ...plan, workGoals: plan.workGoals.map((goal, index) => ({ ...goal, reps: reps[index] })) }) }
+    : { plan, reps }
+}
+
+export function PlannedPositionEditor({ name, value, source, memory, onApply, onClose, onEditState, formRef, navigation = false, weightUnset = false, repGoals }: {
+  weightUnset?: boolean; repGoals?: { initial?: number[] | undefined };
   name: string; value?: Prescription; source?: CatalogExercise; memory?: MemoryPosition
   onApply: (value: Prescription, reps?: number[], inheritance?: MemoryChoice) => void | Promise<void>; onClose: () => void
   navigation?: boolean; onEditState?: (dirty: boolean, busy: boolean) => void; formRef?: RefObject<HTMLFormElement | null>
@@ -44,21 +62,11 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
     <form className="atlas-form position-prescription" ref={form} onInput={() => setDirty(true)} onChange={() => setDirty(true)} onSubmit={(event) => {
       event.preventDefault()
       const input = new FormData(event.currentTarget)
-      void apply(() => {
-        const plan = readPrescription(input)
-        const text = formText(input, 'plannedReps').trim()
-        if (!repGoals || plan.kind === 'timed' || !text) return { plan }
-        const reps = readRepGoals(text, plan.workSets)
-        if (reps.length !== plan.workSets || reps.some(value => value < plan.minReps || value > plan.maxReps)) {
-          throw new Error('Укажите цель в пределах диапазона для каждого рабочего подхода.')
-        }
-        return plan.workGoals
-          ? { plan: parsePrescription({ ...plan, workGoals: plan.workGoals.map((goal, index) => ({ ...goal, reps: reps[index] })) }) }
-          : { plan, reps }
-      })
+      void apply(() => readPlannedTarget(input, !!repGoals))
     }}>
-      <PrescriptionFields compact fixed repsReadOnly={!repGoals} {...(value ? { value } : source ? { source } : {})} />
+      <PrescriptionFields compact fixed weightUnset={weightUnset} repsReadOnly={!repGoals} separateRepGoals={!!repGoals && !value?.workGoals} {...(value ? { value } : source ? { source } : {})} />
       {repGoals && !value?.workGoals && (value?.kind ?? source?.kind) !== 'timed' && <Field label="Цели повторений по подходам">
+        <input type="hidden" name="initialPlannedReps" value={repGoals.initial?.join('/') ?? ''} />
         <input name="plannedReps" inputMode="text" maxLength={250} defaultValue={repGoals.initial?.join('/')} />
       </Field>}
       {error && <p className="storage-error" role="alert">{error}</p>}

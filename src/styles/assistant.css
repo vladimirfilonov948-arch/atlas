@@ -17,28 +17,6 @@
 .assistant-day { display: grid; gap: var(--space-8); }
 .assistant-day [aria-pressed=true],.sidebar-link.active,.mobile-link.active{background:var(--accent-soft);color:var(--accent)}
 
-.assistant-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: auto auto;
-  gap: var(--space-4);
-  column-gap: var(--panel-gap);
-}
-.assistant-metrics > div {
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  justify-items: center;
-  align-items: start;
-  min-width: 0;
-  padding: var(--space-8) var(--space-4);
-  border-radius: var(--control-radius);
-  text-align: center;
-  font-size: var(--text-caption);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-.assistant-metrics b { font-size: var(--text-section); font-variant-numeric: tabular-nums; }
 .assistant-first { display: grid; gap: var(--panel-gap); max-inline-size: 680px; }
 .assistant-quick-actions { display: grid; gap: var(--space-8); padding-block-end: var(--space-8); }
 .assistant-quick-actions .data-button { justify-content: center; text-align: center; }
@@ -65,22 +43,6 @@
   }
 }
 
-.assistant-metrics { width: 100%; }
-.assistant-metrics > span {
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  justify-items: center;
-  align-items: start;
-  min-inline-size: 0;
-  min-block-size: var(--control-height);
-  padding: var(--space-8) var(--space-4);
-  border-radius: var(--control-radius);
-  background: var(--tile);
-  font-size: var(--text-caption);
-  line-height: 1.25;
-}
-.assistant-metrics:hover > span { background: var(--accent-soft); }
 .assistant-exercise-role {
   display: block;
   margin-block-start: var(--space-4);
@@ -164,3 +126,155 @@
   .assistant-next-goals > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 }
 .assistant-next-session { text-align: center; }
+
+/* The day card and its editable targets share the same content edges. */
+.assistant-day .assistant-session-tabs .data-button { border:0; background:transparent; color:var(--muted); box-shadow:none; }
+.assistant-day .assistant-session-tabs .data-button[aria-pressed=true] {
+  background:var(--panel); color:var(--accent); box-shadow:0 1px 2px rgb(0 0 0 / .08);
+}
+/* One cover for the selected date, with the same shape as the Atlas badge. */
+.assistant-day:has(.day-cover) { border:none; background:none; padding:0; box-shadow:none; }
+.assistant-day:has(.day-cover) .assistant-session-tabs { background:var(--tile); border:1px solid var(--edge); border-radius:14px; }
+.day-cover {
+  position:relative; isolation:isolate; display:grid; gap:18px; padding:18px; border-radius:18px;
+  color:#fff9f1; background:linear-gradient(116deg,#502134,#743047 66%,#843c50);
+  box-shadow:inset 0 0 0 1px #ffecd01c;
+}
+.day-art {
+  position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; opacity:.53;
+  background:url(../assets/atlas-meridians.svg) no-repeat right -53px top -68px / 230px auto;
+  mask-image:linear-gradient(0deg,transparent calc(100% - 135px),#000 85%);
+}
+.assistant-day .day-cover .atlas-workout-heading { align-items:flex-start; margin:0; color:inherit; text-align:left; display:flex; gap:8px; }
+.assistant-day .day-cover .atlas-workout-heading h3 {
+  font:400 clamp(25px,6.8vw,34px)/1.22 "Prata",Georgia,serif; letter-spacing:-.03em; color:inherit;
+  text-shadow:0 1px 5px #502134; overflow-wrap:anywhere; text-align:left;
+}
+.day-cover .day-date { display:flex; align-items:center; gap:6px; color:#ffe4c5; font-size:13px; font-weight:650; margin-bottom:8px; }
+.day-cover .atlas-workout-heading .data-description { color:#ffe4d7; margin-top:4px; font-size:12px; }
+.day-cover .atlas-card-menu { color:var(--ink); }
+.assistant-day .day-cover .atlas-card-menu summary {
+  background:#552035a6; color:#fff7eb; border:1px solid #fff3e13d; border-radius:50%; backdrop-filter:blur(8px);
+}
+.assistant-metrics { display:grid; grid-template-columns:1fr .9fr 1.24fr; gap:4px; }
+.assistant-metrics > span { display:flex; flex-direction:column-reverse; gap:5px; align-items:flex-start; min-width:0; }
+.assistant-metrics > span > span { display:flex; align-items:center; gap:5px; color:#f8dfd9; font-size:12px; font-weight:550; }
+.assistant-metrics svg { color:#f4cd9e; }
+.assistant-metrics b { font-size:26px; font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:-.035em; line-height:1.15; }
+.assistant-metrics > :last-child b { font-size:clamp(17px,5.5vw,25px); }
+.assistant-metrics small { font-size:13px; font-weight:550; letter-spacing:0; }
+.assistant-day .day-cover .atlas-primary {
+  width:100%; min-height:50px; border-radius:12px; border:none; font-size:15px; font-weight:800;
+  background:#fff8ee; color:#65243b; box-shadow:0 2px 6px #310c2026;
+}
+.day-cover .atlas-primary svg { fill:currentColor; }
+.assistant-day .day-cover .atlas-primary:hover { background:#ffedd9; }
+.assistant-day .day-cover .atlas-primary:active { transform:scale(.987); }
+.assistant-day .atlas-plan-preview[data-matrix] { gap:8px; }
+.day-details,.day-name,.day-upcoming,.day-mode button,.day-input button,.day-exercise .plan-position-metrics button {
+  cursor:pointer; min-height:44px; color:inherit; border:0; background:none; padding:0; font:inherit;
+}
+.day-details,.day-name,.day-upcoming { display:flex; align-items:center; gap:8px; text-align:left; width:100%; }
+.day-details { justify-content:space-between; font-size:18px; letter-spacing:-.03em; font-weight:750; }
+.day-details span { display:flex; gap:4px; align-items:center; color:var(--accent); font-size:12px; font-weight:600; }
+.day-details[aria-expanded=true] svg { transform:rotate(180deg); }
+.day-confirmed { position:absolute; width:1px; height:1px; margin:0; clip-path:inset(50%); overflow:hidden; }
+.day-exercise[data-saved=true] .plan-position-metrics { box-shadow:0 0 0 1px var(--accent); border-radius:10px; }
+.day-exercise { background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:2px 12px 10px; }
+.assistant-day .plan-position { container-type:inline-size; }
+.day-order { font-size:12px; letter-spacing:.03em; color:var(--accent); font-variant-numeric:tabular-nums; font-weight:800; }
+.day-name { font-size:15px; line-height:1.35; }
+.day-name strong { flex:1; min-width:0; overflow-wrap:anywhere; }
+.day-name small { color:var(--muted); font-size:12px; }
+.day-name svg,.day-upcoming svg { color:var(--accent); flex:none; }
+.day-exercise .plan-position-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr)); }
+.day-exercise .plan-position-metrics > span { padding:0; background:var(--tile); align-content:stretch; min-width:0; }
+.day-exercise .plan-position-metrics button {
+  display:grid; align-content:center; justify-items:center; width:100%; padding:6px 4px; gap:2px; color:var(--accent);
+  font-size:14px; line-height:1.3; border-radius:inherit; font-variant-numeric:tabular-nums;
+}
+.day-exercise .plan-position-metrics small { font-size:12px; }
+.day-exercise .plan-position-metrics b { overflow-wrap:anywhere; min-width:0; max-width:100%; }
+.day-exercise .plan-position-metrics [data-kind=warmup] button {
+  display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;
+  color:var(--warmup-ink); background:var(--warmup-surface); font-size:12px;
+}
+.day-exercise .plan-position-metrics button:is(:hover,:focus-visible),.day-input button:hover { background:var(--accent-soft); }
+.day-exercise .plan-position-metrics button:active,.day-input button:active { transform:scale(.97); }
+@container (width < 420px) {
+  .day-exercise[data-detailed=true] .plan-position-metrics[data-count="5"] { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .day-exercise[data-detailed=true] .plan-position-metrics[data-count="5"] > span:nth-child(-n+3) { grid-column:span 2; }
+  .day-exercise[data-detailed=true] .plan-position-metrics[data-count="5"] > span:is(:nth-child(4),:nth-child(5)) { grid-column:span 3; }
+  .day-exercise .plan-position-metrics[data-count="4"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.assistant-no-plan h2 { display:flex; align-items:center; gap:8px; padding-block:16px; }
+.assistant-no-plan h2 svg { color:var(--accent); }
+.day-upcoming { display:grid; grid-template-columns:1fr auto; gap:4px; padding:16px; border-radius:12px; background:var(--accent-soft); }
+.day-upcoming span { font-size:12px; color:var(--accent); }
+.day-upcoming strong { font-size:16px; }
+.day-upcoming svg { grid-column:2; grid-row:1/3; }
+.exercise-dialog:has(.day-goal) { text-align:center; }
+.day-goal fieldset { display:grid; gap:16px; min-width:0; border:0; padding:0; margin:0; }
+.day-mode,.day-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.day-mode { border-radius:12px; background:var(--tile); padding:4px; gap:4px; font-size:13px; }
+.day-mode button[aria-pressed=true] { border-radius:8px; color:var(--accent); font-weight:700; background:var(--panel); }
+.day-input { display:grid; align-items:center; grid-template-columns:48px minmax(0,1fr) 48px; gap:8px; }
+.day-input label { grid-column:1/-1; font-size:14px; font-weight:600; }
+.day-input button { display:grid; place-items:center; height:48px; background:var(--accent-soft); color:var(--accent); border-radius:50%; }
+.day-input input { min-width:0; width:100%; text-align:center; font-size:28px; font-weight:700; border:1px solid var(--edge); border-radius:12px; padding:8px 0; color:var(--ink); background:var(--canvas); }
+.day-actions { position:sticky; bottom:0; padding-top:16px; background:var(--panel); }
+.day-actions .data-button { justify-content:center; min-width:0; padding-inline:4px; min-height:48px; }
+@media (width < 390px) {
+  .assistant-metrics > span > span { font-size:11px; gap:3px; }
+  .assistant-day .day-name small { max-width:46%; overflow-wrap:anywhere; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .day-details svg,.day-exercise .plan-position-metrics button,.day-input button { transition:transform 150ms ease-out,background-color 150ms ease-out; }
+}
+.day-details { padding-inline-end:4px; }
+.day-details span { padding-inline-end:4px; }
+.day-exercise[data-detailed=false] .plan-position-metrics { gap:0; border-radius:10px; background:var(--tile); }
+.day-exercise[data-detailed=false] .plan-position-metrics > span { background:transparent; min-width:0; }
+.day-exercise[data-detailed=false] .plan-position-metrics > span + span { position:relative; }
+.day-exercise[data-detailed=false] .plan-position-metrics > span + span::before {
+  content:""; position:absolute; inset:12px auto 12px 0; width:1px; background:var(--edge);
+}
+@container (width >= 520px) {
+  .day-exercise[data-detailed=false] { display:grid; grid-template-columns:minmax(0,1fr) minmax(312px,54%); gap:16px; padding:12px 16px; }
+}
+@media (width >= 1060px) {
+  .panel-stack .assistant-layout { grid-template-columns:minmax(0,1fr) minmax(260px,30%); }
+}
+@media (width < 380px) {
+  .day-cover { padding:14px; }
+}
+.day-exercise[data-detailed=false] b { font-size:17px; color:var(--ink); letter-spacing:-.035em; line-height:1.26; }
+.day-exercise[data-detailed=false] [data-metric=weight] b { color:var(--accent); }
+.day-exercise b em { color:var(--muted); font-style:normal; font-size:12px; font-weight:550; letter-spacing:0; }
+@media (width < 365px) {
+  .assistant-metrics svg { display:none; }
+  .day-exercise[data-detailed=false] b { font-size:15px; }
+  .day-exercise b em { font-size:11px; }
+}
+@media (width >= 760px) {
+  .day-cover { padding:24px; }
+  .day-art { background-size:320px auto; background-position:right -16px top -68px; mask-image:linear-gradient(0deg,transparent,#000 76%); }
+  .assistant-metrics { max-width:440px; }
+  .day-cover .atlas-primary { max-width:360px; }
+}
+.exercise-dialog:has(.day-goal) { border-radius:24px; padding:24px 20px 20px; }
+.exercise-dialog:has(.day-goal)::backdrop { backdrop-filter:blur(5px); background:#1b0d1a70; }
+.day-goal[data-separate=false] .day-input { gap:12px; }
+.day-goal[data-separate=false] input[id^=goal-] { font-size:40px; border-color:transparent; color:var(--accent); background:transparent; letter-spacing:-.04em; }
+.day-goal[data-separate=true] fieldset { gap:8px; }
+.day-series-label { margin:8px auto 4px; font-size:13px; font-weight:600; color:var(--muted); }
+.day-goal[data-separate=true] .day-input { grid-template-columns:24px 44px 1fr 44px; }
+.day-goal[data-separate=true] .day-input label { grid-column:auto; color:var(--muted); font-size:12px; }
+.day-goal[data-separate=true] .day-input button { height:44px; }
+.day-goal[data-separate=true] .day-input input { font-size:23px; padding:6px 0; }
+@media (width < 560px) {
+  .exercise-dialog:has(.day-goal) {
+    margin:auto auto 0; width:100%; max-width:none; border-radius:24px 24px 0 0;
+    padding-bottom:calc(16px + env(safe-area-inset-bottom));
+  }
+}

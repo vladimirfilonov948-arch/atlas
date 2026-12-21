@@ -201,8 +201,8 @@ test('U08: на отдыхе цель остаётся рядом с тайме�
       await expect(rest.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toBeVisible()
       const [primary, target, timer] = await Promise.all([skip.boundingBox(),
         rest.locator('.guide-approach-goal').boundingBox(), rest.locator('.guide-approach > .guide-hero').boundingBox()])
-      expect(Math.abs(target!.y + target!.height / 2 - timer!.y - timer!.height / 2)).toBeLessThanOrEqual(1)
-      expect(Math.abs(target!.x - timer!.x - timer!.width - 8)).toBeLessThanOrEqual(1)
+      expect(target!.y).toBeGreaterThanOrEqual(timer!.y + timer!.height - 1)
+      expect(target!.height).toBeGreaterThanOrEqual(44)
       expect(primary!.height).toBeGreaterThanOrEqual(44)
       const buttons = await rest.locator('.rest-controls > button').evaluateAll(nodes =>
         nodes.map(node => ({ y: node.getBoundingClientRect().y, height: node.getBoundingClientRect().height })))

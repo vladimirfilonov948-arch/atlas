@@ -41,7 +41,7 @@ export interface PlannedWorkout {
 
 export interface PlannedOverrides {
   order?: string[]
-  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[]; carryWorkSets?: true;
+  prescriptions?: { key: string; exerciseId: string; value: Prescription; reps?: number[]; fixedTarget?: true; carryWorkSets?: true;
     oracle?: { sessionId: string; revision: number; basis: string } }[]
   warmup?: WarmupItem[]
   cardio?: CardioPlan | null
@@ -79,6 +79,7 @@ function parseOverrides(value: unknown): PlannedOverrides | undefined {
     const oracle = entry.oracle === undefined ? undefined : record(entry.oracle)
     return { key: key(entry.key), exerciseId: string(entry.exerciseId, 'Упражнение', 100), value,
       ...(Array.isArray(entry.reps) ? { reps: [...entry.reps] as number[] } : {}),
+      ...(entry.fixedTarget === true && !oracle ? { fixedTarget: true as const } : {}),
       ...(entry.carryWorkSets === true ? { carryWorkSets: true as const } : {}),
       ...(oracle ? { oracle: { sessionId: string(oracle.sessionId, 'Исходная тренировка', 100),
         revision: number(oracle.revision, 'Ревизия тренировки', 0, Number.MAX_SAFE_INTEGER, true),
@@ -109,6 +110,16 @@ export function plannedCatalogExercise(id: string, prescription?: Prescription):
   if (source?.stage !== 'strength' || !prescription || source.kind !== prescription.kind) return
   const draft = parseExerciseDraft({ ...source, prescription })
   return { ...draft, id, archived: false }
+}
+
+// Only for composing a preview. An unassigned weight stays hidden until explicit input.
+export function includePendingPositions(template: WorkoutTemplate): WorkoutTemplate {
+  if (!template.pendingWeights?.length) return template
+  const items = [...template.items]
+  for (const { order, prescription, ...row } of [...template.pendingWeights].sort((a, b) => a.order - b.order)) {
+    items.splice(order, 0, { ...row, prescription: parsePrescription({ ...prescription, baseWeight: 0 }) })
+  }
+  return { ...template, items }
 }
 
 export function plannedComposition(template: WorkoutTemplate, plan?: PlannedInput) {

@@ -193,7 +193,7 @@ test('U10 · своё упражнение от создания до повто
   await showComposition(upcoming)
   await expect(upcoming.locator('.atlas-plan-preview')).toContainText(name)
   const nextMatrix = upcoming.locator('.atlas-plan-preview').getByRole('button', { name, exact: true })
-  await expect(nextMatrix.locator('.plan-position-metrics > span')).toContainText(['Подходы2', 'Нагрузка22 кг', 'Повторы11/12 повт.'])
+  await expect(nextMatrix.locator('..').locator('.plan-position-metrics > span')).toContainText(['Подходы2', 'Нагрузка22 кг', 'Повторы11/12 повт.'])
   await upcoming.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
   await record(guide, 8)
   await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()

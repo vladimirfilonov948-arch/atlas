@@ -33,6 +33,10 @@ export function ExercisePicker({ exercises, limit, close, choose, create, onEdit
     return () => element?.close()
   }, [])
 
+  useLayoutEffect(() => {
+    if (creating) ref.current?.scrollTo(0, 0)
+  }, [creating])
+
   function toggle(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) :
       current.length < limit ? [...current, id] : current)

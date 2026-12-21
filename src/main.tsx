@@ -10,6 +10,7 @@ import './styles/training.css'
 import './styles/nutrition.css'
 import './styles/programs.css'
 import './styles/assistant.css'
+import './styles/assistant-session.css'
 import './styles/layout.css'
 import { startOffline } from './app/offline'
 

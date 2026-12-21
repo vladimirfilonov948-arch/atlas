@@ -84,9 +84,9 @@ export function WorkoutLaunch({ plan, templates = [], onMoved }: {
             disabled={busy} onChange={(event) => setShift(event.currentTarget.checked)} />Сдвинуть последующие автоматические занятия</label>}
           {selectedDate > today && <label className="progression-check"><input type="checkbox" checked={sameDay}
             disabled={busy} onChange={(event) => setSameDay(event.currentTarget.checked)} />Разрешить второе занятие в этот день</label>}
-        </> : <Field label="Тренировочная программа"><Choices value={template} disabled={busy}
+        </> : available.length ? <Field label="Тренировочная программа"><Choices value={template} disabled={busy}
           options={{ '': 'Без программы', ...Object.fromEntries(available.map(({ id, name }) => [id, name])) }}
-          onChange={(event) => setTemplate(event.currentTarget.value)} /></Field>}
+          onChange={(event) => setTemplate(event.currentTarget.value)} /></Field> : <p className="data-description">Добавляй упражнения по ходу занятия.</p>}
         {error && <p className="storage-error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button className="data-button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Отмена</button>

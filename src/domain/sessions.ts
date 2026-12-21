@@ -210,7 +210,7 @@ export function snapshotExercise(
 
 export function createSession(
   template: WorkoutTemplate, library: Exercise[], cycles: TrainingCycle[], now: number, nextId: () => string,
-  states: ProgressionState[] = [], guided = false, date?: string,
+  states: ProgressionState[] = [], guided = false, date?: string, fixedTargets?: ReadonlySet<string>,
 ): WorkoutSession {
   const week = weekAtDate(cycles, date ?? todayDate(new Date(now)))
   const byId = new Map(library.map((exercise) => [exercise.id, exercise]))
@@ -220,7 +220,7 @@ export function createSession(
     if (!exercise) throw new Error('В шаблоне отсутствует упражнение.')
     const stored = byPosition.get(progressionKey(template.id, item.id))
     const state = stored?.exerciseId === exercise.id && stored.basis === progressionBasis(item.prescription) ? stored : undefined
-    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, week, state?.reps, item.role)
+    const snapshot = snapshotExercise(exercise, item.prescription, nextId(), nextId, fixedTargets?.has(item.id) ? undefined : week, state?.reps, item.role)
     const required = snapshot.sets.filter((set) => set.kind === 'work').map(({ id, target }) => ({ id, target: { ...target } }))
     return {
       ...snapshot, origin: {
@@ -252,7 +252,7 @@ export function clearSetResult(set: SessionSet, status: 'pending' | 'skipped', n
 }
 
 export function changeExercisePlan(
-  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string,
+  exercise: SessionExercise, plan: Prescription, count: number, nextId: () => string, remainingReps?: number[],
 ): SessionExercise {
   let adjusted = parsePrescription(withWorkSetCount(plan, Math.max(1, count)))
   const workDone = exercise.sets.filter((set) => set.kind === 'work' && set.status !== 'pending').length
@@ -263,6 +263,9 @@ export function changeExercisePlan(
   }
   const pending = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'pending')
   const remaining = count - workDone
+  if (remainingReps && (remainingReps.length !== remaining || adjusted.kind === 'timed')) {
+    throw new Error('Проверьте цели оставшихся рабочих подходов.')
+  }
   // Retain entered results and ids. Removing a draft with entered facts must be explicit.
   if (pending.slice(remaining).some((set) => JSON.stringify(set.draft) !== JSON.stringify(emptySetDraft))) {
     throw new Error('У удаляемых подходов есть черновики. Уберите их по одному после подтверждения.')
@@ -293,6 +296,14 @@ export function changeExercisePlan(
     })
   for (let index = pending.length; index < remaining; index += 1) {
     sets.push({ ...newSet(adjusted, 'work', nextId()), target: updatedTarget(workIndex++) })
+  }
+  if (remainingReps && adjusted.kind !== 'timed') {
+    let i = 0
+    for (const row of sets) {
+      if (row.kind !== 'work' || row.status !== 'pending') continue
+      const goalReps = number(remainingReps[i++], 'Цель повторений', adjusted.minReps, adjusted.maxReps, true)
+      row.target = { ...row.target, goalReps }
+    }
   }
   if (adjusted.workGoals && count > 0) {
     const workGoals = sets.filter(set => set.kind === 'work').map(set => goalFromTarget(adjusted, set.target))

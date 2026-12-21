@@ -39,6 +39,7 @@ export function ExerciseEditor({ exercise, source, compact = false, onClose, onS
     }
   }
 
+  const aliases = <Field label="Альтернативные названия"><input name="aliases" maxLength={240} defaultValue={exercise?.aliases ?? source?.aliases} /></Field>
   return (
     <section className={compact ? "picker-custom-editor" : "surface calendar-panel workout-editor"} aria-labelledby="exercise-editor">
       <h2 id="exercise-editor">{exercise ? 'Редактировать упражнение' : 'Новое упражнение'}</h2>
@@ -48,7 +49,7 @@ export function ExerciseEditor({ exercise, source, compact = false, onClose, onS
             <Field label="Название упражнения"><input name="name" maxLength={120} defaultValue={exercise?.name ?? source?.name} required /></Field>
             <Field label="Оборудование"><Choices name="equipment" options={{ '': 'Не указано', ...equipmentNames }}
               defaultValue={exercise?.equipment ?? source?.equipment ?? ''} /></Field>
-            <Field label="Альтернативные названия"><input name="aliases" maxLength={240} defaultValue={exercise?.aliases ?? source?.aliases} /></Field>
+            {!compact && aliases}
           </div>
           <div className="workout-muscles">
             {([['primary', 'Основные группы мышц', exercise?.primaryMuscles ?? source?.primaryMuscles],
@@ -67,6 +68,7 @@ export function ExerciseEditor({ exercise, source, compact = false, onClose, onS
               ))}
           </div>
           <PrescriptionFields compact={compact} {...(exercise ? { value: exercise.prescription } : source ? { source } : {})} />
+          {compact && <details className="extra-names"><summary>Другие названия</summary>{aliases}</details>}
           <div className="cycle-notes">
             <Field label="Заметки к упражнению"><textarea name="notes" rows={2} maxLength={4000} defaultValue={exercise?.notes ?? source?.notes} /></Field>
           </div>

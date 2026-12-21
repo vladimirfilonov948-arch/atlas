@@ -58,7 +58,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     const current = page.getByRole('region', { name: 'Сегодняшняя тренировка' })
     await showComposition(current)
     const matrix = current.getByRole('button', { name: exercise.name, exact: true })
-    await expect(matrix.locator('[data-kind=warmup]')).toHaveText('Разминка2 подх.')
+    await expect(matrix.locator('..').locator('[data-kind=warmup]')).toHaveText('Разминка2 подх.')
     await capture('matrix', matrix)
     await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
     const guide = page.getByRole('region', { name: 'Тренировочный ассистент' })
@@ -157,7 +157,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     await page.clock.setFixedTime(new Date(tomorrow + 'T12:00:00'))
     await page.goto('/')
     await showComposition(current)
-    await expect(matrix.locator('[data-kind=warmup]')).toHaveText(state === 'accepted'
+    await expect(matrix.locator('..').locator('[data-kind=warmup]')).toHaveText(state === 'accepted'
       ? 'Разминка2 подх. · 5 кг × 10 / 7 кг × 10' : 'Разминка2 подх.')
     await capture('next', matrix)
     if (state === 'accepted') {

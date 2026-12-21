@@ -1,3 +1,6 @@
+import { ClipboardCheck, ListOrdered, NotebookPen, BookOpen } from 'lucide-react'
+import { ExerciseOrder, SetDetails, WorkoutTool } from './WorkoutTools'
+import { SetDial, WarmupIcon } from './SetDial'
 import { PassportLink } from '../passport/PassportLink'
 import { ContextHelp } from '../wellness/ContextHelp'
 import { trainingRoles } from '../../domain/programPresets'
@@ -9,17 +12,17 @@ import type { WellnessSettings, feelings } from '../../domain/wellness'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Timer } from 'lucide-react'
+import { ArrowRight, ChevronRight, Minus, Pause, Pencil, Plus, Shrink, SlidersHorizontal, Timer, Play, Check, Target } from 'lucide-react'
 import { newRecordId } from '../../data/repository'
 import { confirmActual } from '../../domain/sessionValidation'
 import {
   draftFromActual, updateExercise, pauseSession, remainingRest, resumeSession, sessionDuration, sessionStats,
-  startRest, techniques, updateSet,
+  startRest, updateSet,
 } from '../../domain/sessions'
 import type { SessionSet, SessionExercise, SetDraft, WorkoutSession } from '../../domain/sessions'
 import { advancePhase, cardioTime, enterPhase, presentPhases, phases } from '../../domain/workoutStages'
 import type { GuidedFlow } from '../../domain/workoutStages'
-import { Choices, Field, errorMessage } from '../formFields'
+import { Field, errorMessage } from '../formFields'
 import { actualLabel, timeLabel, weightLabel, workoutClock } from './sessionLabels'
 import { LiveSessionTools } from './LiveSessionTools'
 import { changeStageLength, draftWeight, followSetWeight, withStarterWeight, withWorkingWeight } from '../../domain/sessionChanges'
@@ -56,10 +59,6 @@ interface Props {
   feeling?: keyof typeof feelings | undefined
 }
 
-function Hero({ label, children }: { label?: string; children: ReactNode }) {
-  return <div className="guide-hero">{label && <span>{label}</span>}<strong>{children}</strong></div>
-}
-
 function Progress({ value, max, label }: { value: number; max: number; label: string }) {
   return <progress className="guide-progress" aria-label={label} max={Math.max(1, max)} value={Math.min(value, max)} />
 }
@@ -67,6 +66,7 @@ function Progress({ value, max, label }: { value: number; max: number; label: st
 export function GuidedWorkout({ session, committed, now, busy, error, retry, change, onFinish, onCancel, renderSet, library, suggestGentle, wellness, feeling, onDraftDirty }: Props) {
   const { flow } = session
   const [positionEditor, setPositionEditor] = useState<string>()
+  const [onlyReps, setOnlyReps] = useState(false)
   const [positionDirty, setPositionDirty] = useState(false)
   const positionDialog = useRef<HTMLDialogElement>(null)
   const positionTitle = useId()
@@ -108,6 +108,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   const stage = Math.max(0, phasesPresent.indexOf(flow.phase)) + 1
   const current = session.exercises.find((item) => pending(item).some((set) => set.id === flow.setRun?.id)) ??
     session.exercises.find((item) => item.id === (flow.review ?? session.selectedId))
+  const instructions = current && library.find(item => item.id === current.exerciseId)?.notes.trim()
   const set = current && (pending(current).find((entry) => entry.id === flow.setRun?.id) ?? pending(current)[0])
   const run = set && flow.setRun?.id === set.id ? flow.setRun : undefined
   const index = current ? session.exercises.indexOf(current) : -1
@@ -285,20 +286,26 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
 
   function main(label: string, action: () => void) {
     return <div className="guide-primary"><button type="button" className="data-button data-button-accent"
-      disabled={blocked || paused} onClick={() => switchPanel(action)}>{label}<ArrowRight size={18} aria-hidden="true" /></button></div>
+      disabled={blocked || paused} onClick={() => switchPanel(action)}>{label === 'Начать подход' ? <Play size={18} fill="currentColor" aria-hidden /> :
+        label === 'Закончить подход' ? <Check size={20} aria-hidden /> : null}
+        {label}{!label.endsWith('подход') && <ArrowRight size={18} aria-hidden="true" />}</button></div>
   }
 
   const adjustingSets = counts && !flow.review && run?.elapsed === undefined
   const sessionTools = !paused && (<LiveSessionTools key={flow.phase} onPickerDirty={setPickerDirty} onWarmupAdded={setAddedWarmup} counts={!!adjustingSets} session={session} current={current} set={set} library={library} now={now} change={change}
       onInspect={id => switchPanel(() => setPastId(id))} onCancel={onCancel} suggestGentle={suggestGentle} settings={wellness} feeling={feeling} blocked={blocked || correctionDirty || weightDirty} />)
   const editedPosition = session.exercises.find(({ id }) => id === positionEditor)
-  const requestPosition = () => current && switchPanel(() => setPositionEditor(current.id))
+  const requestPosition = (quick = false) => current && switchPanel(() => {
+    setOnlyReps(quick)
+    setPositionEditor(current.id)
+  })
   let content: ReactNode
   let foldouts: ReactNode
   if (paused) {
-    content = <><h2>Тренировка на паузе</h2><Hero label="Активное время">{workoutClock(elapsed)}</Hero>
+    content = <><h2>Тренировка на паузе</h2><div className="pause-clock"><SetDial paused /><strong data-long={elapsed >= 3600000}>{workoutClock(elapsed)}</strong><small>Активное время</small></div>
+      {current && flow.phase === 'strength' && <p className="pause-exercise">{current.name}</p>}
       <div className="guide-primary"><button type="button" className="data-button data-button-accent" disabled={blocked}
-        onClick={() => change((latest) => resumeSession(latest, Date.now()))}>Продолжить тренировку</button></div></>
+        onClick={() => change((latest) => resumeSession(latest, Date.now()))}><Play size={18} fill="currentColor" aria-hidden />Продолжить тренировку</button></div></>
   } else if (past) {
     content = <><header className="guide-exercise-heading"><h2>{past.name}</h2>
       {past.role && <small className="assistant-exercise-role">{trainingRoles[past.role]}</small>}</header>
@@ -308,7 +315,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     const warmup = flow.phase === 'warmup'
     const checklist = warmup ? flow.plan.warmup : flow.plan.cooldown ?? []
     const complete = nextStage
-    content = <><h2>{phases[flow.phase]}</h2>
+    content = <><div className="phase-icon" aria-hidden>{warmup ? <WarmupIcon size={56} /> : <Check size={44} />}</div><h2>{phases[flow.phase]}</h2>
       <ul className="guide-checklist">{checklist.map((item) => {
         const done = flow.warmupDone.includes(item.id)
         const clock = flow.warmupRun?.id === item.id ? Math.max(0, (item.amount ?? 0) * 1000 - elapsed + flow.warmupRun.at) : undefined
@@ -336,7 +343,10 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     const complete = nextStage
     content = <><h2>Кардио</h2>
       {durationControl('cardio', cardio.seconds, undefined, !started && !time)}
-      {(started || time > 0) && <Hero>{timeLabel(Math.max(0, cardio.seconds * 1000 - time))}</Hero>}
+      {(started || time > 0) && <div className="guide-approach"><div className="guide-hero">
+        <SetDial rest={1 - time / Math.max(1, cardio.seconds * 1000)} />
+        <strong>{timeLabel(Math.max(0, cardio.seconds * 1000 - time))}</strong><span>{cardio.name}</span>
+      </div></div>}
       <Progress value={time} max={cardio.seconds * 1000} label="Прогресс кардио" />
       {main(started || time ? 'Закончить кардио' : 'Начать кардио', started || time ? complete
         : () => updateFlow((entry, active) => ({ ...entry, cardioAt: active })))}
@@ -372,7 +382,10 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       return updateSet(latest, current.id, set.id, row => row.status === 'pending' && row.target.seconds !== undefined
         ? { ...row, target: { ...row.target, seconds: value } } : row)
     })
-    const goal = repGoal !== undefined ? <p className="ready-rep-goal">Цель: <strong>{repGoal} повторений</strong></p>
+    const goal = repGoal !== undefined ? (set.kind === 'work' && !run && !current.starterPositionId
+      ? <button className="ready-rep-goal" type="button" disabled={blocked} onClick={() => requestPosition(true)} aria-haspopup="dialog">
+        <Target size={18} aria-hidden /><strong>{repGoal} повторений</strong><Pencil size={14} aria-hidden /></button>
+      : <p className="ready-rep-goal"><Target size={18} aria-hidden /><strong>{repGoal} повторений</strong></p>)
       : targetSeconds !== undefined && <StepCounter key={set.id} label="Цель по времени" value={targetSeconds}
       unit="с" min={1} max={3600} disabled={blocked} {...(!run ? { exact: setTimeGoal } : {})} exactOnly />
     const sameKind = current.sets.filter((entry) => entry.kind === set.kind)
@@ -403,15 +416,22 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       if (recoverWeight) setEntryError(undefined)
       closeWeightEditor()
     }}>
+      {run && <strong className="load-time"><Timer size={15} aria-hidden />{timeLabel(seconds * 1000)}</strong>}
+      <div className="adjust-load">
+      {([-1, 1] as const).map(sign => <button key={sign} type="button" className="data-button" aria-label={sign === 1 ? 'Добавить вес' : 'Снизить вес'}
+        onClick={() => setWeightEditor({ ...editor, raw: stepWeight(editor.raw || '0', sign * ('weightStep' in current.adjusted ? current.adjusted.weightStep : 1)) })}>
+        {sign === 1 ? <Plus size={20} /> : <Minus size={20} />}</button>)}
       <Field label={(needsStarterWeight ? 'Стартовый вес · ' : !run && !resting ? 'Рабочий вес · ' : 'Фактический вес · ') + weightLabel(current.adjusted)}><input autoFocus inputMode="decimal" required pattern="[0-9]+([.,][0-9]{1,3})?" value={editor.raw}
-        onChange={event=>setWeightEditor({...editor,raw:event.currentTarget.value})} /></Field>
+        onChange={event=>setWeightEditor({...editor,raw:event.currentTarget.value})} /></Field></div>
       {set.kind==='work' && !needsStarterWeight && <label><input type="checkbox" checked={editor.single} onChange={event=>setWeightEditor({...editor,single:event.currentTarget.checked})}/> Только для этого подхода</label>}
       <div className="data-actions"><button className="data-button" disabled={blocked || draftWeight(editor.raw)===undefined || Number(editor.raw.replace(',','.'))>2000}>Сохранить вес</button>
       <button type="button" className="data-button" onClick={closeWeightEditor}>Отмена</button></div>
     </form>
     const goalContext = <>
       {repGoal !== undefined ? <div className="guide-approach-goal" role="group" aria-label="Цель по повторениям">
-        <span>Цель повторений</span><b>{repGoal}<span className="sr-only"> повт.</span></b>
+        <span>Повторы</span><b>{repGoal}<span className="sr-only"> повт.</span></b>
+        {resting && !run && set.kind === 'work' && !needsStarterWeight && <button className="edit-rest-target"
+          aria-label="Изменить повторы после отдыха" type="button" disabled={blocked} onClick={() => requestPosition(true)}><Pencil size={12} aria-hidden /></button>}
       </div> : <div className="guide-approach-goal">{goal}</div>}
       {'unit' in current.adjusted && <button type="button" className="guide-approach-weight" ref={weightTrigger}
         aria-label={run ? 'Изменить фактический вес' : 'Изменить рабочий вес'} disabled={blocked} onClick={openWeight}>
@@ -427,11 +447,13 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           const status = entry.status === 'done' ? 'выполнен' : entry.status === 'skipped' ? 'пропущен' : 'запланирован'
           return <li key={entry.id} data-kind={entry.kind} data-status={entry.status}
             aria-current={entry.id === set.id ? 'step' : undefined} aria-label={`${label} ${number}, ${status}`}>
-            <button type="button" aria-label={'Управление подходом ' + (index + 1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
+            <button type="button" title={label + ' ' + number + ', ' + status} aria-label={'Управление подходом ' + (index + 1)} aria-expanded={inspect === entry.id || correction?.id === entry.id}
               onClick={() => inspectSet(entry)}>
               {entry.kind === 'warmup'
-                ? <span className="warmup-chip">Р{number}{entry.status !== 'pending' &&
-                  <span aria-hidden="true">{entry.status === 'done' ? '✓' : '–'}</span>}</span>
+                ? <span className="warmup-chip">
+                  {entry.status === 'done' ? <Check size={18} aria-hidden /> : entry.status === 'skipped' ? <Minus size={16} aria-hidden /> : <WarmupIcon />}
+                  <span className="sr-only">Р{number}{entry.status === 'pending' ? '' : entry.status === 'done' ? '✓' : '–'}</span>
+                </span>
                 : entry.status === 'done' ? '✓' : entry.status === 'skipped' ? '–' : number}
             </button>
           </li>
@@ -444,39 +466,33 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           setInspect(undefined)
           setCounts(!counts)
         })}>
-        <span>{current.sets.length}</span>
+        <SlidersHorizontal size={17} aria-hidden /><span className="sr-only">{current.sets.length}</span>
       </button>
     </div>
     const hasWorkFact = savedExercise?.sets.some(row => row.kind === 'work' && row.status === 'done' && row.actual)
     foldouts = <>
-      {!resting && !inspecting && !counts && <details className="guide-fields" key={set.id}>
-        <summary>Детали подхода</summary>
-        <div className="atlas-fields">
-          <Field label="RIR">
-            {plan.rir !== undefined && <small className="data-description">Цель {plan.rir}</small>}
-            <input aria-label="RIR" type="number" inputMode="numeric" min={0} max={10} value={set.draft.rir}
-              onChange={(event) => updateDraft({ rir: event.currentTarget.value })} />
-          </Field>
-          <Field label="Техника"><Choices options={{ '': 'Без оценки', ...techniques }} value={set.draft.technique}
-            onChange={(event) => updateDraft({ technique: event.currentTarget.value as SetDraft['technique'] })} /></Field>
-          <label className="progression-check"><input type="checkbox" checked={set.draft.pain}
-            onChange={(event) => updateDraft({ pain: event.currentTarget.checked })} />Боль или дискомфорт</label>
-          <Field label="Заметки"><textarea maxLength={2000} value={set.draft.notes}
-            onChange={(event) => updateDraft({ notes: event.currentTarget.value })} /></Field>
-        </div>
-      </details>}
-      {factActions && <details className="guide-fields"><summary>Записанные подходы</summary>{factActions}</details>}
+      {!resting && !inspecting && !counts && <WorkoutTool title="Детали подхода" icon={NotebookPen} key={set.id}>
+        <SetDetails draft={set.draft} timed={current.adjusted.kind === 'timed'} goal={set.target.rir ?? plan.rir} onChange={updateDraft} />
+      </WorkoutTool>}
+      {factActions && <WorkoutTool title="Записанные подходы" icon={ClipboardCheck}>{factActions}</WorkoutTool>}
     </>
     content = <>
       <div className="guide-exercise-top">
         <header className="guide-exercise-heading">
           <h2><button type="button" className="guide-position-trigger" aria-label={'Изменить план · ' + current.name}
-            disabled={blocked || !!run || needsStarterWeight} onClick={requestPosition}>{current.name}</button></h2>
+            disabled={blocked || !!run || needsStarterWeight} onClick={() => requestPosition()}>{current.name}{!run && !needsStarterWeight && <ChevronRight size={17} aria-hidden />}</button></h2>
           {current.role && <small className="assistant-exercise-role">{trainingRoles[current.role]}</small>}
           {wellness?.assistantDetails && !run && !resting && tempo && <p>Темп {tempo}</p>}
         </header>
-        {!resting && (run ? <div className="guide-approach"><Hero label="Время подхода">{timeLabel(seconds * 1000)}</Hero>{goalContext}</div> : goal)}
       </div>
+      {!resting && indicators}
+      {warmupSet && !resting && <span className="sr-only" role="status">Разминочный подход {setIndex} из {sameKind.length}</span>}
+      {run && editor && weightField}
+      {run && <div className="guide-approach"><div className="guide-hero">
+        <SetDial warmup={warmupSet} running complete={ended} />
+        <strong aria-label="Время подхода">{timeLabel(seconds * 1000)}</strong>
+        <span>{ended ? 'Готово' : warmupSet ? 'Разминка' : 'Подход ' + setIndex}</span>
+      </div>{goalContext}</div>}
       {resting && session.rest ? <>
         <SessionRest rest={session.rest} now={now} paused={false} onChange={rest => {
           const update = () => change(latest => ({ ...latest, rest }))
@@ -485,20 +501,22 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
         }} compact onEditingChange={setRestEditing} goalCards={goalContext} beforeActions={<>{indicators}{weightField}</>} />
       </> : <>
         {!run && weighted && 'unit' in current.adjusted ? editor ? weightField : <div className="live-weight">
-            <button type="button" className="data-button" aria-label="Уменьшить вес" disabled={blocked || needsStarterWeight} onClick={() => adjustWeight(stepWeight(setWeight || '0', -('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>−</button>
+            <button type="button" className="data-button" aria-label="Уменьшить вес" disabled={blocked || needsStarterWeight} onClick={() => adjustWeight(stepWeight(setWeight || '0', -('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}><Minus size={20} aria-hidden /></button>
             <button type="button" ref={weightTrigger} className="weight-value" aria-label={needsStarterWeight ? 'Указать стартовый вес' : 'Изменить рабочий вес'}
               aria-describedby={needsWarmupWeight ? 'guide-weight-hint' : undefined} onClick={openWeight}>
-              <small>{set.kind === 'warmup' ? 'Разминочный вес' : needsStarterWeight ? 'Стартовый вес' : 'Рабочий вес'}</small>
-              <strong>{setWeight ? weightNumber.format(Number(setWeight.replace(',','.'))) : '—'} <em>{weightUnits[current.adjusted.unit]}</em></strong>
+              <SetDial warmup={warmupSet} />
+              <small>{warmupSet ? 'Разминка' : needsStarterWeight ? 'Стартовый вес' : 'Подход ' + setIndex}</small>
+              <strong data-long={(setWeight?.length ?? 0) > 5}>{setWeight ? weightNumber.format(Number(setWeight.replace(',','.'))) : '—'} <em>{weightUnits[current.adjusted.unit]}</em></strong>
               <small>{current.adjusted.weightBasis === 'perDumbbell' ? 'На одну гантель' : current.adjusted.kind === 'assisted' ? 'Противовес' : ''}</small>
             </button>
-            <button type="button" className="data-button" aria-label="Увеличить вес" disabled={blocked || needsStarterWeight} onClick={() => adjustWeight(stepWeight(setWeight || '0', ('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}>+</button>
+            <button type="button" className="data-button" aria-label="Увеличить вес" disabled={blocked || needsStarterWeight} onClick={() => adjustWeight(stepWeight(setWeight || '0', ('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}><Plus size={20} aria-hidden /></button>
           </div> : null}
         {!run && !editor && needsWarmupWeight && <p id="guide-weight-hint" className="guide-weight-hint">
           Укажите разминочный вес перед началом подхода.
         </p>}
-        {indicators}
-        {warmupSet && <strong className="warmup-mark">Разминочный подход {setIndex} из {sameKind.length}</strong>}
+        {!run && !editor && <div className="ready-target" data-solo={!weighted}>
+          {!weighted && <SetDial warmup={warmupSet} />}{goal}
+        </div>}
         {(ended ? <>
           {current.adjusted.kind === 'timed'
             ? main('Сохранить · ' + seconds.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' с',
@@ -526,7 +544,6 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           const { setRun: _run, ...ready } = entry
           return ready
         })}>Отменить подход</button>}
-        {run && weightField}
       </>}
       {current.sets.filter(s=>s.id===inspect).map(s=>renderSet(current,s))}
       {wellness?.assistantDetails && !restEditing && hasWorkFact && preview}
@@ -534,7 +551,9 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
   }
 
   return <><h1 className="training-heading" id="page-title" tabIndex={-1}>Тренировка</h1><div className="training-layout"><section className={"surface guide"+(adjustingSets?" adjusting-sets":"")} aria-label="Тренировочный ассистент" aria-busy={busy}
-      data-active-set={(!paused && !!run) || undefined}>
+      data-mode={paused ? 'paused' : past || flow.review ? 'result' : flow.phase !== 'strength' ? flow.phase
+        : set ? resting ? 'rest' : set.kind : 'result'}
+      data-phase={paused ? "paused" : flow.phase} data-active-set={(!paused && !!run) || undefined}>
     {!paused && <><header className="guide-top">
       <span>{flow.phase === 'strength' && current ? 'Упражнение ' + (index+1) + ' из ' + session.exercises.length : 'Этап ' + stage + ' из ' + phasesPresent.length}</span>
       <strong><Timer size={16} aria-hidden="true" />{workoutClock(elapsed)}</strong>
@@ -576,7 +595,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       {editedPosition && <>
         <h2 id={positionTitle}>{editedPosition.name}</h2>
         <p className="exercise-dialog-scope">План текущей тренировки</p>
-        <SessionPlanForm key={editedPosition.id} exercise={editedPosition} onDirty={() => setPositionDirty(true)}
+        <SessionPlanForm onlyReps={onlyReps} key={editedPosition.id} exercise={editedPosition} onDirty={() => setPositionDirty(true)}
           onClose={() => switchPanel(closePosition)} onSave={(next) => {
             change((latest) => updateExercise(latest, editedPosition.id, () => next))
             closePosition()
@@ -595,23 +614,21 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
     {error && <div role="alert" className="storage-error">{error} <button className="data-button" type="button"
       onClick={() => void retry()}>Повторить сохранение</button></div>}
     <footer className="guide-footer">
-      <Link className="data-button" to="/">Свернуть</Link>
+      <Link className="data-button" to="/"><Shrink size={16} aria-hidden />Свернуть</Link>
       {!paused && <button type="button" className="data-button" disabled={blocked} aria-label="Пауза тренировки"
-        onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}>Пауза</button>}
+        onClick={() => switchPanel(() => change((latest) => pauseSession(latest, Date.now())))}><Pause size={16} aria-hidden />Пауза</button>}
     </footer>
   </section><aside className="training-side">
-    {paused && <details className="surface atlas-panel training-order">
-      <summary>Порядок занятия</summary>
-      <ol>{session.exercises.map(exercise => <li key={exercise.id} aria-current={exercise.id === current?.id ? 'step' : undefined}>
-        <b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}
-      </li>)}</ol>
-    </details>}
+    {paused && <WorkoutTool title="Порядок занятия" className="training-order" icon={ListOrdered}>
+      <ExerciseOrder exercises={session.exercises} current={current} />
+    </WorkoutTool>}
     {!paused && !wellness?.helpDisabled && flow.phase === 'warmup' && flow.plan.warmup.some(item => item.reference?.notes) &&
-      <details className="surface training-help"><summary>Как выполнять</summary>
+      <details className="surface training-help"><summary><BookOpen size={17} aria-hidden />Как выполнять</summary>
         <ul>{flow.plan.warmup.filter(item => item.reference?.notes).map(item => <li key={item.id}><strong>{item.name}</strong><p>{item.reference?.notes}</p></li>)}</ul>
       </details>}
-    {!paused && flow.phase === 'strength' && current && !wellness?.helpDisabled && <details className="surface training-help"><summary>Как выполнять</summary>
+    {!paused && flow.phase === 'strength' && current && !wellness?.helpDisabled && <details className="surface training-help"><summary><BookOpen size={17} aria-hidden />Как выполнять</summary>
       <div className="training-help-copy"><p>{current.primaryMuscles.map(m => muscles[m]).join(', ')}</p>
+      {instructions && <p className="exercise-instructions">{instructions}</p>}
       {'method' in current.adjusted && current.adjusted.method && <p>{methodNames[current.adjusted.method]}</p>}
       <PassportLink id={current.exerciseId} /></div></details>}
     {!paused && (flow.phase === 'warmup' || flow.phase === 'strength') && <ContextHelp path={'/workouts/session/' + session.id} />}

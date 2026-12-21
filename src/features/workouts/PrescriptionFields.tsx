@@ -37,9 +37,13 @@ export function readPrescription(data: FormData, blankWeight = false) {
     }
     return tokens.map(token => Number(token.replace(',', '.')))
   }
+  // An explicit series takes priority. Otherwise a changed common value
+  // replaces the old series, which would mask it when parsing the plan.
   const reps = values('workGoalReps', 'reps')
-  const weights = values('workGoalWeights', 'weight')
-  const seconds = values('workGoalSeconds', 'seconds')
+  const weights = values('workGoalWeights', 'weight') ??
+    (original.length && 'baseWeight' in plan && plan.baseWeight !== original[0]?.weight ? [plan.baseWeight] : undefined)
+  const seconds = values('workGoalSeconds', 'seconds') ??
+    (original.length && plan.kind === 'timed' && plan.durationSeconds !== original[0]?.seconds ? [plan.durationSeconds] : undefined)
   if (!original.length && !reps && !weights && !seconds) return plan
   const fallback = defaultWorkGoal(plan)
   const workGoals = Array.from({ length: plan.workSets }, (_, index): WorkGoal => {
@@ -74,8 +78,8 @@ function NumberField({ name, label, min, max, value, step = 1, required = true, 
   </div></div>
 }
 
-export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder, repsReadOnly = false }: {
-  repsReadOnly?: boolean;
+export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder, separateRepGoals = false, repsReadOnly = false }: {
+  repsReadOnly?: boolean; separateRepGoals?: boolean;
   builder?: { goal: ProgramGoal | ''; role?: TrainingRole; fields: PresetField[]; onEdit: () => void };
   optionalWeight?: boolean; weightUnset?: boolean; initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
 }) {
@@ -213,7 +217,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
         <NumberField name="maxReps" label="Максимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
       </>}
     </div>
-    {!weightUnset && <details className="prescription-advanced" key={context}>
+    {!weightUnset && (weighted || timed || (!repsReadOnly && !separateRepGoals)) && <details className="prescription-advanced" key={context}>
       <summary>Цели отдельных подходов</summary>
       <div className="prescription-options">
         {individual && <input type="hidden" name="previousWorkGoals" value={JSON.stringify(individual)} />}
@@ -222,7 +226,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
         </Field>}
         {timed ? <Field label="Секунды по подходам">
           <input name="workGoalSeconds" inputMode="text" defaultValue={individual?.map(goal => goal.seconds).join('/')} placeholder="Через косую черту" />
-        </Field> : !repsReadOnly && <Field label="Повторения по подходам">
+        </Field> : !repsReadOnly && !separateRepGoals && <Field label="Повторения по подходам">
           <input name="workGoalReps" inputMode="text" defaultValue={individual?.map(goal => goal.reps).join('/')} placeholder="Через косую черту" />
         </Field>}
       </div>

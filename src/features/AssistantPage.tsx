@@ -1,3 +1,5 @@
+import { ChevronRight, Moon, Plus } from 'lucide-react'
+import type { SessionExercise } from '../domain/sessions'
 import { ExerciseDialog } from '../components/ExerciseDialog'
 import type { PlanStageRequest, PositionNotice } from './calendar/PlannedWorkout'
 import { PersonalizedCards } from '../components/PersonalizedCards'
@@ -22,7 +24,8 @@ export function AssistantPage() {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const { data, error, reload } = useScheduleData()
   const notice = useLocation().state?.sessionNotice
-  const [positionRequest, setPositionRequest] = useState<{ key: string }>()
+  const [positionRequest, setPositionRequest] = useState<{ key: string; exercise?: SessionExercise }>()
+  const [dayTargets, setDayTargets] = useState<Map<string, SessionExercise>>()
   const [stageRequest, setStageRequest] = useState<PlanStageRequest>()
   const [directPosition, setDirectPosition] = useState(false)
   const [positionNotice, setPositionNotice] = useState<PositionNotice>()
@@ -67,11 +70,12 @@ export function AssistantPage() {
     setPlanNotice('')
     setPositionNotice(undefined)
   }
-  function openPlan(request?: PlanStageRequest) {
+  function openPlan(request?: PlanStageRequest, targets?: Map<string, SessionExercise>) {
     if (!plan || editing) return
     rememberTrigger()
     setPositionRequest(undefined)
     setStageRequest(request)
+    setDayTargets(targets)
     setDirectPosition(false)
     setEditing(plan)
   }
@@ -81,7 +85,7 @@ export function AssistantPage() {
     setStageRequest(undefined)
   }
   const form = !active && editing && editing.id === plan?.id && data && <PlanForm key={'editor-' + editing.id} plan={editing} date={editing.date}
-    positionRequest={positionRequest} stageRequest={stageRequest} directPosition={directPosition} requireIdle compactActions
+    dayTargets={dayTargets} positionRequest={positionRequest} stageRequest={stageRequest} directPosition={directPosition} requireIdle compactActions
     cycle={data.cycles.find((row) => row.id === editing.cycleId)} templates={data.templates} exercises={data.exercises}
     onEditState={reportEdit} onClose={directPosition ? closeEditor : () => leaving.request(closeEditor)} onSaved={(saved) => {
       if (directPosition && positionRequest) setPositionNotice({ key: positionRequest.key, plan: saved })
@@ -103,38 +107,47 @@ export function AssistantPage() {
       {error && <p role="alert">{error}</p>}
       {first && <div className="assistant-first">
         <StarterOffer />
-        <div className="assistant-quick-actions"><WorkoutLaunch /><Link className="data-button" to="/workouts?create=program">Создать свою программу</Link></div>
+        <div className="assistant-quick-actions"><WorkoutLaunch /><Link className="data-button" to="/workouts?create=program"><Plus size={18} aria-hidden />Создать свою программу</Link></div>
       </div>}
       {active ? <section className="surface atlas-panel assistant-day" aria-label="Активная тренировка">
-        <h2>{assistantWorkoutName(active.name, active.templateId)}</h2>
-        <p className="data-description">{active.pausedAt !== null ? 'На паузе' : active.flow?.setRun ? 'Выполнение подхода'
+        <div className="day-cover"><div className="day-art" aria-hidden="true" />
+        <header className="atlas-workout-heading"><div>
+        <p className="day-date">{active.pausedAt !== null ? 'На паузе' : active.flow?.setRun ? 'Выполнение подхода'
           : active.rest ? 'Отдых' : active.flow ? phases[active.flow.phase] : 'Тренировка'}</p>
+        <h3>{assistantWorkoutName(active.name, active.templateId)}</h3>
+        </div></header>
+        <div className="resume-detail"><strong>{active.exercises.find(item => item.id === active.selectedId)?.name}</strong>
+          <b>{Math.round(progress?.progress ?? 0)}%</b></div>
         <progress className="guide-progress" aria-label="Прогресс тренировки" max={100} value={progress?.progress} />
-        <Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link>
+        <Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link></div>
       </section> : data && !first && <div className="assistant-layout"><section aria-label={previous ? "Предыдущая тренировка" : next ? "Следующая тренировка" : "Сегодняшняя тренировка"} className="surface atlas-panel assistant-day">
         {(history.length > 0 || lastIndex > 0) && <div className="data-actions assistant-session-tabs" role="group" aria-label="Выбор тренировки">
-          {index > -history.length && <button type="button" className="data-button" onClick={() => select(index - 1)}>Предыдущая</button>}
+          {(history.length > 0) && <button type="button" className="data-button" disabled={index === -history.length} aria-pressed={index < 0} onClick={() => select(index - 1)}>Предыдущая</button>}
           <button type="button" className="data-button" aria-pressed={index === 0} onClick={() => select(0)}>Текущая</button>
-          {index < lastIndex && <button type="button" className="data-button" onClick={() => select(index + 1)}>Следующая</button>}
+          {lastIndex > 0 && <button type="button" className="data-button" disabled={index === lastIndex} aria-pressed={index > 0} onClick={() => select(index + 1)}>Следующая</button>}
         </div>}
         {previous ? <SessionDayResult session={previous} assistant /> :
           <>{plan ? <><PlannedCard assistant showAssistantDate={next} key={plan.id} plan={plan} exercises={data.exercises}
             template={data.templates.find(t => t.id === plan.templateId)} cycle={data.cycles.find(c => c.id === plan.cycleId)} onChanged={reload}
-            positionNotice={positionNotice} onEdit={() => openPlan()} onEditStage={openPlan} onEditPosition={(key) => {
+            positionNotice={positionNotice} onEdit={targets => openPlan(undefined, targets)} onEditStage={openPlan} onEditPosition={(key, exercise) => {
               if (!editing) {
                 rememberTrigger()
                 setStageRequest(undefined)
+                setDayTargets(undefined)
                 setDirectPosition(true)
                 setEditing(plan)
               }
-              setPositionRequest({ key })
+              setPositionRequest({ key, ...(exercise ? { exercise } : {}) })
             }} />
             {planNotice && <p className="data-feedback" role="status">{planNotice}</p>}
             {planForm}</> :
             <div className="assistant-no-plan">
-              <h2>{data.planned.some(p => !p.hidden) ? 'День отдыха' : 'Нет занятия на сегодня'}</h2>
-              {upcoming && <><strong>{assistantWorkoutName(data.templates.find(t => t.id === upcoming.templateId)?.name ?? 'Тренировка', upcoming.templateId)}</strong>
-                <time dateTime={upcoming.date}>{formatDay(upcoming.date)}</time></>}
+              <h2>{upcoming && <Moon size={20} aria-hidden />}{data.planned.some(p => !p.hidden) ? 'День отдыха' : 'Нет занятия на сегодня'}</h2>
+              {upcoming && <button type="button" className="day-upcoming" onClick={() => select(1)}>
+                <span>Следующее занятие · <time dateTime={upcoming.date}>{formatDay(upcoming.date)}</time></span>
+                <strong>{assistantWorkoutName(data.templates.find(t => t.id === upcoming.templateId)?.name ?? 'Тренировка', upcoming.templateId)}</strong>
+                <ChevronRight size={20} aria-hidden />
+              </button>}
               {!data.planned.length && <Link className="data-button" to="/calendar">Расписание</Link>}
             </div>}</>}
       </section>{(cycle || index === 0) && <aside className="assistant-aside">
