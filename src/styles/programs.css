@@ -41,7 +41,8 @@
 .picker-section, .picker-create { border: 1px solid var(--edge); border-radius: 10px; padding: 0 10px; text-align: left; }
 .picker-section > summary, .picker-create { display: flex; gap: 8px; min-height: var(--control-height); align-items: center; cursor: pointer; font-weight: 750; }
 .picker-section > summary svg, .picker-create svg { color: var(--accent); flex: none; }
-.picker-category { margin-bottom: 7px; }
+.picker-section:has(> .picker-category) { padding-block: 10px; }
+.picker-category + .picker-category { margin-top: 7px; }
 .picker-category > summary { display: flex; gap: 8px; align-items: center; min-height: 40px; border-radius: 7px; padding: 5px 10px; cursor: pointer; background: var(--canvas); font-weight: 750; }
 .picker-category > summary small { margin-inline-start: auto; color: var(--muted); }
 .picker-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--control-height); padding: 7px 10px; border-bottom: 1px solid var(--edge); text-align: left; }

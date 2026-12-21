@@ -1,3 +1,4 @@
+import { SetTargets } from '../workouts/SetTargets'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { newRecordId } from '../../data/repository'
@@ -27,6 +28,7 @@ export function SessionPlanForm({ onlyReps = false, exercise, onSave, onClose, o
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     try {
+      if (data.has('invalidSet')) throw new Error('Проверьте подход № ' + data.get('invalidSet'))
       const count = number(formNumber(data, 'sets'), 'Рабочие подходы', 1, 50, true)
       const restSeconds = formNumber(data, 'rest')
       const next = plan.kind === 'timed'
@@ -42,13 +44,13 @@ export function SessionPlanForm({ onlyReps = false, exercise, onSave, onClose, o
     <form className="atlas-form session-plan" onChange={onDirty} onSubmit={submit}>
       {plan.kind !== 'timed' && fields.length > 0 && <fieldset className="remaining-targets">
         <legend>Повторения по подходам · {plan.minReps === plan.maxReps ? plan.minReps : plan.minReps + '–' + plan.maxReps}</legend>
-        <div>{fields.map((row, i) => <label key={row.index}>
-          <span>{row.index}</span>
-          <input type="number" inputMode="numeric" min={plan.minReps} max={plan.maxReps} required
-            aria-label={'Цель подхода ' + row.index + ', повт.'} value={row.value}
-            onFocus={event => event.currentTarget.select()}
-            onChange={event => setEdits({ ...edits, [i]: event.currentTarget.value })} />
-        </label>)}</div>
+        <SetTargets base={{ reps:String(plan.minReps) }} count={fields.length} min={plan.minReps} max={plan.maxReps}
+          controlled={{
+            indices:fields.map(row=>row.index),
+            labels:fields.map(row=>'Цель подхода '+row.index+', повт.'),
+            values:fields.map(row=>row.value),
+            onChange:values=>{ setEdits(Object.fromEntries(values.entries())); onDirty() },
+          }} />
       </fieldset>}
       <div className="atlas-fields session-facts" hidden={onlyReps}>
         <Field label="Рабочих подходов"><input type="number" name="sets" min={1} max={50} required

@@ -38,7 +38,7 @@ test('Цели Ассистента сохраняются на выбранну
   await expect(weight).toContainText('25,5 кг')
   await expect(weight).toBeFocused()
   await page.getByRole('button', { name: /^Повторы · Жим/ }).click()
-  await dialog.locator('.day-input input').first().fill('11')
+  await dialog.getByLabel('Повторы · подход 1').fill('11')
   await save.click()
   await expect(page.getByText('11/9/8 повт.')).toBeVisible()
   await page.getByRole('button', { name: /^Время · Планка/ }).click()
@@ -97,7 +97,7 @@ test('Цели Ассистента сохраняют повторы при с�
   const save = dialog.getByRole('button', { name: /^Сохранить/ })
   await page.getByRole('button', { name: /^Повторы · Жим/ }).click()
   await dialog.getByRole('button', { name: 'По подходам' }).click()
-  await dialog.locator('.day-input input').first().fill('11')
+  await dialog.getByLabel('Повторы · подход 1').fill('11')
   await save.click()
   await expect(page.getByText('11/8/8 повт.')).toBeVisible()
   await edit.click()
@@ -111,7 +111,10 @@ test('Цели Ассистента сохраняют повторы при с�
   await expect(page.getByText('11/8/8 повт.')).toBeVisible()
   await page.reload()
   await edit.click()
-  await expect(dialog.getByLabel('Цели повторений по подходам')).toHaveValue('11/8/8')
+  await dialog.locator('.round-editor > summary').click()
+  for (const [i,value] of ['11','8','8'].entries()) {
+    await expect(dialog.getByLabel('Повторы · подход '+(i+1))).toHaveValue(value)
+  }
 })
 
 test('Панели Ассистента сохраняют детали, время и порядок после перезагрузки', async ({ page }) => {
@@ -166,4 +169,66 @@ test('Панели Ассистента сохраняют детали, вре�
   await expect(technique).toHaveAttribute('aria-pressed', 'true')
   await expect(details.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(details.getByLabel('Заметки')).toHaveValue('Контроль темпа')
+})
+
+test('Камни редактируют вес и повторы вместе, копируют, сбрасывают и сохраняют серию', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.clock.setFixedTime(new Date(date + 'T12:00:00'))
+  await page.goto('/settings')
+  await page.getByLabel('Файл резервной копии').setInputFiles({
+    name: 'series.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(createBackup({
+      settings: {}, exercises: [press, plank], templates: [template], planned,
+    }))),
+  })
+  await page.getByRole('dialog').getByRole('button', { name: 'Заменить данные' }).click()
+  await expect(page.getByText(/Данные импортированы/)).toBeVisible()
+  await page.goto('/')
+  const dialog = page.getByRole('dialog', { name: press.name, exact: true })
+  const open = async () => {
+    await page.getByRole('button', { name: press.name, exact: true }).click()
+    await dialog.locator('.round-editor > summary').click()
+  }
+  await open()
+  await dialog.locator('.tuning > summary').click()
+  const axis = await dialog.locator('.tuning input[type=number], .tuning select[name=unit]').evaluateAll(fields =>
+    fields.map(field => {
+      const { x, width } = field.getBoundingClientRect()
+      const style = getComputedStyle(field)
+      return { center: x + width/2, appearance: style.appearance, align: style.textAlign }
+    }))
+  expect(axis.length).toBeGreaterThanOrEqual(5)
+  for (const field of axis) {
+    expect(field.center).toBeCloseTo(axis[0]!.center, 1)
+    expect(field.align).toBe('center')
+    expect(['textfield', 'none']).toContain(field.appearance)
+  }
+  await dialog.locator('.round-editor > summary').click()
+  const weight = (i: number) => dialog.getByLabel('Вес · подход ' + i, { exact: true })
+  const reps = (i: number) => dialog.getByLabel('Повторы · подход ' + i, { exact: true })
+  const save = dialog.getByRole('button', { name: /^Сохранить/ })
+  await weight(2).fill('77,5')
+  await reps(2).fill('10')
+  await dialog.getByRole('button', { name: 'Применить ко всем' }).click()
+  await expect(weight(1)).toHaveValue('77,5')
+  await expect(reps(3)).toHaveValue('10')
+  await dialog.getByRole('button', { name: 'Сбросить' }).click()
+  await expect(weight(1)).not.toHaveValue('77,5')
+  await reps(2).fill('')
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('№ 2')
+  await dialog.locator('.set-error').click()
+  await expect(reps(2)).toBeFocused()
+  const series = [['65', '12'], ['77,5', '10'], ['87,5', '8']] as const
+  for (const [i, [w, r]] of series.entries()) {
+    await weight(i+1).fill(w)
+    await reps(i+1).fill(r)
+  }
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await open()
+  for (const [i, [w, r]] of series.entries()) {
+    await expect(weight(i+1)).toHaveValue(w)
+    await expect(reps(i+1)).toHaveValue(r)
+  }
 })

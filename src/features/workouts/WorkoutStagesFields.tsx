@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { DurationField } from '../DurationField'
 import { useState } from 'react'
 import { newRecordId } from '../../data/repository'
@@ -34,7 +35,7 @@ function StagePicker({ phase, disabled, select }: { phase: Phase; disabled?: boo
     row.stage === phase && !data.hiddenCatalog.includes(row.id) ? stageReference(row) ?? [] : []),
     ...data.activities.filter((row) => row.stage === phase)]
   return rows.length > 0 && <Field label="Выбрать из каталога"><Choices aria-label={`Каталог: ${stageNames[phase]}`} disabled={disabled ?? false} value=""
-    options={{ '': 'Выбрать пункт', ...Object.fromEntries(rows.map(({ id, name }) => [id, name])) }}
+    options={{ '': 'Из каталога', ...Object.fromEntries(rows.map(({ id, name }) => [id, name])) }}
     onChange={(event) => {
       const row = rows.find(({ id }) => id === event.target.value)
       if (row) select(row)
@@ -53,9 +54,8 @@ export function ChecklistFields({ phase, initial = [], onChange }: {
     setItems(next)
     onChange()
   }
-  return <section className="workout-stage" onChange={onChange}>
+  return <section className="workout-stage optional-stage" onChange={onChange}>
     <h3>{warmup ? 'I. Разминка' : 'IV. Заминка'}</h3>
-    {!items.length && <p className="data-description">{warmup ? 'Разминка' : 'Заминка'} не добавлена</p>}
     {items.map((item, index) => <div key={item.id} className="atlas-fields">
       <input type="hidden" name={phase + 'Id'} value={item.id} />
       {item.reference && <input type="hidden" name={item.id + '-reference'} value={JSON.stringify(item.reference)} />}
@@ -83,10 +83,10 @@ export function ChecklistFields({ phase, initial = [], onChange }: {
       setItems((current) => [...current, { id: newRecordId(), name: reference.name, reference, kind: 'check' }])
       onChange()
     }} />
-    <button className="data-button" type="button" disabled={items.length >= 30} onClick={() => {
+    <button className="data-button stage-new" type="button" disabled={items.length >= 30} onClick={() => {
       setItems((current) => [...current, { id: newRecordId(), name: '', kind: 'check' }])
       onChange()
-    }}>{warmup ? 'Добавить в разминку' : 'Добавить заминку'}</button>
+    }}><Plus size={18}/><span>{warmup ? 'Добавить в разминку' : 'Добавить заминку'}</span></button>
   </section>
 }
 
@@ -94,7 +94,7 @@ export function CardioFields({ initial, selected, onChange }: { initial?: Cardio
   const [enabled, setEnabled] = useState(!!initial || !!selected)
   const [catalogSelection, setCatalogSelection] = useState(selected)
   const [defaults, setDefaults] = useState(initial)
-  return <section className="workout-stage" onChange={onChange}>
+  return <section className="workout-stage optional-stage" onChange={onChange}>
     <h3>III. Кардио</h3>
     {enabled ? <>
       <div className="atlas-fields">
@@ -113,9 +113,8 @@ export function CardioFields({ initial, selected, onChange }: { initial?: Cardio
         onChange()
       }}>Убрать кардио</button>
     </> : <>
-      <p className="data-description">Кардио не добавлено</p>
       <StagePicker phase="cardio" select={(reference) => { setCatalogSelection(reference); setEnabled(true); onChange() }} />
-      <button className="data-button" type="button" onClick={() => { setEnabled(true); onChange() }}>Добавить кардио</button>
+      <button className="data-button stage-new" type="button" onClick={() => { setEnabled(true); onChange() }}><Plus size={18}/><span>Добавить кардио</span></button>
     </>}
   </section>
 }

@@ -122,9 +122,9 @@ export function AssistantPage() {
         <Link className="data-button data-button-accent atlas-primary" to={sessionPath(active.id)}>Продолжить тренировку</Link></div>
       </section> : data && !first && <div className="assistant-layout"><section aria-label={previous ? "Предыдущая тренировка" : next ? "Следующая тренировка" : "Сегодняшняя тренировка"} className="surface atlas-panel assistant-day">
         {(history.length > 0 || lastIndex > 0) && <div className="data-actions assistant-session-tabs" role="group" aria-label="Выбор тренировки">
-          {(history.length > 0) && <button type="button" className="data-button" disabled={index === -history.length} aria-pressed={index < 0} onClick={() => select(index - 1)}>Предыдущая</button>}
+          {index > -history.length && <button type="button" className="data-button" aria-pressed={index < 0} onClick={() => select(index - 1)}>Предыдущая</button>}
           <button type="button" className="data-button" aria-pressed={index === 0} onClick={() => select(0)}>Текущая</button>
-          {lastIndex > 0 && <button type="button" className="data-button" disabled={index === lastIndex} aria-pressed={index > 0} onClick={() => select(index + 1)}>Следующая</button>}
+          {index < lastIndex && <button type="button" className="data-button" aria-pressed={index > 0} onClick={() => select(index + 1)}>Следующая</button>}
         </div>}
         {previous ? <SessionDayResult session={previous} assistant /> :
           <>{plan ? <><PlannedCard assistant showAssistantDate={next} key={plan.id} plan={plan} exercises={data.exercises}

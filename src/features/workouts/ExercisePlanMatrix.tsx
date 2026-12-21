@@ -50,13 +50,14 @@ export function prescriptionMetrics(prescription: Prescription, pendingWeight = 
   return metrics
 }
 
-export function ExercisePlanMatrix({ name, role, metrics, onEdit, editLabel = name }: {
-  name: string; role?: TrainingRole | undefined; metrics: Metric[]; onEdit?: () => void; editLabel?: string
+export function ExercisePlanMatrix({ name, role, metrics, onEdit, shortUnits, editLabel = name }: {
+  shortUnits?: boolean; name: string; role?: TrainingRole | undefined; metrics: Metric[]; onEdit?: () => void; editLabel?: string
 }) {
   const warmup = metrics.find((metric) => metric.warmup)
   const content = <><span><strong>{name}</strong>{role && <small className="assistant-exercise-role">{trainingRoles[role]}</small>}</span>
     <span className="plan-position-metrics" data-count={metrics.length - Number(!!warmup)}>
-    {metrics.map(({ label, value, warmup }) => <span key={label} data-kind={warmup ? 'warmup' : undefined}><small>{label}</small><b>{value}</b></span>)}
+    {metrics.map(({ label, value, warmup }) => <span key={label} data-kind={warmup ? 'warmup' : undefined}><small>{label}</small><b>{shortUnits && label === 'Повторы' && value.endsWith(' повт.')
+      ? <>{value.slice(0, -6)}<span className="sr-only"> повт.</span></> : value}</b></span>)}
   </span></>
   return onEdit ? <button className="data-button plan-position-tile" type="button" aria-haspopup="dialog"
     aria-label={editLabel} aria-description={warmup && warmup.label + ' · ' + warmup.value}

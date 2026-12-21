@@ -66,7 +66,7 @@ export function ProgressionPreview({ session, exercise, factActions, simple = fa
         {individual && facts}
         <div className="guide-forecast-card guide-forecast-next">
           <span className="guide-forecast-label">Следующая цель</span>
-          {individual && next ? <GoalSetTable goal={next} plan={exercise.base} showHeading={false} />
+          {individual && next ? <GoalSetTable stones goal={next} plan={exercise.base} showHeading={false} />
             : <><strong>{nextValue}</strong>{count !== undefined && <span className="guide-forecast-subvalue">{count} подх.
               {next?.weight !== undefined && repetitions !== undefined && ` × ${repetitions} повт.`}</span>}</>}
         </div>

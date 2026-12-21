@@ -268,10 +268,6 @@
 .day-goal[data-separate=false] input[id^=goal-] { font-size:40px; border-color:transparent; color:var(--accent); background:transparent; letter-spacing:-.04em; }
 .day-goal[data-separate=true] fieldset { gap:8px; }
 .day-series-label { margin:8px auto 4px; font-size:13px; font-weight:600; color:var(--muted); }
-.day-goal[data-separate=true] .day-input { grid-template-columns:24px 44px 1fr 44px; }
-.day-goal[data-separate=true] .day-input label { grid-column:auto; color:var(--muted); font-size:12px; }
-.day-goal[data-separate=true] .day-input button { height:44px; }
-.day-goal[data-separate=true] .day-input input { font-size:23px; padding:6px 0; }
 @media (width < 560px) {
   .exercise-dialog:has(.day-goal) {
     margin:auto auto 0; width:100%; max-width:none; border-radius:24px 24px 0 0;

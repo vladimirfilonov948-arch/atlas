@@ -59,6 +59,7 @@ test('на 320 px ведёт библиотеку, меняет порядок, 
   await pick.getByRole('button', { name: 'Настроить выбранные (2)' }).click()
   await template.getByRole('button', { name: 'Добавить в программу' }).click()
   await template.getByRole('button', { name: 'Добавить в программу' }).click()
+  await template.locator('.position-more').nth(1).click()
   await template.getByRole('button', { name: 'Переместить вверх: 2' }).click()
   await expect(template.getByRole('listitem').first()).toContainText('1. Планка')
   await template.getByRole('listitem').filter({ hasText: 'Жим гантелей' }).getByRole('button', { name: 'Параметры' }).click()

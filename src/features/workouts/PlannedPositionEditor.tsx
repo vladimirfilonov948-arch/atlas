@@ -8,7 +8,7 @@ import type { MemoryPosition } from '../memory/MemoryPanel'
 import type { CatalogExercise } from '../../domain/exerciseCatalog'
 import { parsePrescription } from '../../domain/workouts'
 import type { Prescription } from '../../domain/workouts'
-import { Field, errorMessage, formText } from '../formFields'
+import { errorMessage, formText } from '../formFields'
 import { readRepGoals } from '../progression/LoadFields'
 import { PrescriptionFields, readPrescription } from './PrescriptionFields'
 
@@ -53,22 +53,21 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
       const { plan, reps } = read()
       await onApply(plan, reps, inheritance)
     }
-    catch (cause) { setError(errorMessage(cause)) }
+    catch (cause) {
+      setError(errorMessage(cause))
+      requestAnimationFrame(() => form.current?.querySelector('[role=alert]')?.scrollIntoView({block:'center'}))
+    }
     finally { setBusy(false) }
   }
-  return <ExerciseDialog title={name} scope="Параметры позиции в этом занятии" onClose={close}>
+  return <ExerciseDialog title={name} scope="Только для этого занятия" onClose={close}>
     {memory && <MemoryPanel positions={[memory]} apply={(choice, candidate) =>
       void apply(() => ({ plan: candidate.plan, reps: candidate.reps }), choice)} />}
-    <form className="atlas-form position-prescription" ref={form} onInput={() => setDirty(true)} onChange={() => setDirty(true)} onSubmit={(event) => {
+    <form className="atlas-form position-prescription" ref={form} onInput={() => { setError(undefined); setDirty(true) }} onChange={() => setDirty(true)} onSubmit={(event) => {
       event.preventDefault()
       const input = new FormData(event.currentTarget)
       void apply(() => readPlannedTarget(input, !!repGoals))
     }}>
-      <PrescriptionFields compact fixed weightUnset={weightUnset} repsReadOnly={!repGoals} separateRepGoals={!!repGoals && !value?.workGoals} {...(value ? { value } : source ? { source } : {})} />
-      {repGoals && !value?.workGoals && (value?.kind ?? source?.kind) !== 'timed' && <Field label="Цели повторений по подходам">
-        <input type="hidden" name="initialPlannedReps" value={repGoals.initial?.join('/') ?? ''} />
-        <input name="plannedReps" inputMode="text" maxLength={250} defaultValue={repGoals.initial?.join('/')} />
-      </Field>}
+      <PrescriptionFields compact fixed weightUnset={weightUnset} plannedReps={repGoals?.initial} repsReadOnly={!repGoals} separateRepGoals={!!repGoals && !value?.workGoals} {...(value ? { value } : source ? { source } : {})} />
       {error && <p className="storage-error" role="alert">{error}</p>}
       <div className="data-actions" data-position-navigation={navigation || undefined}>
         <button className="data-button data-button-accent" disabled={busy}
@@ -82,7 +81,7 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
         setDiscard(false)
         form.current?.requestSubmit()
       }}>Применить к занятию</button>}>
-      <p>Изменения в этом окне будут потеряны. Остальной черновик занятия сохранится.</p>
+      <p>Сбросятся только изменения этого упражнения.</p>
     </ConfirmDialog>
   </ExerciseDialog>
 }

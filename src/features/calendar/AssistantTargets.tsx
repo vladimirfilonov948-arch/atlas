@@ -1,3 +1,4 @@
+import { SetTargets } from '../workouts/SetTargets'
 import { useRef, useState } from 'react'
 import { CheckCircle2, ChevronRight, Minus, Plus } from 'lucide-react'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
@@ -103,6 +104,7 @@ export function DayGoalDialog({ target, close, saved }: {
     lock.current = true
     setBusy(true)
     try {
+      if (form.has('invalidSet')) throw new Error('Проверьте подход № ' + form.get('invalidSet'))
       const numbers = inputs.slice(0, count).map(v => Number(v.replace(',', '.')))
       const first = numbers[0]!
       if (inputs.slice(0, count).some(v => !/^\d+([.,]\d{1,3})?$/.test(v.trim())) ||
@@ -147,15 +149,16 @@ export function DayGoalDialog({ target, close, saved }: {
           <button type="button" aria-pressed={!separate} onClick={() => setSeparate(false)}>Для всех</button>
           <button type="button" aria-pressed={separate} onClick={() => setSeparate(true)}>По подходам</button>
         </div>}
-        {separate && <strong className="day-series-label">{label}</strong>}
-        {inputs.slice(0, count).map((v, i) => {
-          const caption = count === 1 ? label : (i + 1) + '. ' + label
+        {separate ? <SetTargets count={count} base={{ [field]: inputs[0] }} step={step} unit={unit}
+          controlled={{ values:inputs, onChange: next => { setInputs(next); setError('') } }} />
+          : inputs.slice(0, 1).map((v, i) => {
+          const caption = label
           const adjust = (sign: number) => {
             const n = Number(v.replace(',', '.')) || 0
             change(i, String(Math.max(min, Math.min(max, Number((n + sign * step).toFixed(3))))).replace('.', ','))
           }
           return <div className="day-input" key={i}>
-            <label htmlFor={'goal-' + i} aria-label={caption}>{separate ? String(i + 1).padStart(2, '0') : caption}</label>
+            <label htmlFor={'goal-' + i} aria-label={caption}>{caption}</label>
             <button type="button" aria-label={'Уменьшить · ' + caption} onClick={() => adjust(-1)}><Minus aria-hidden /></button>
             <input id={'goal-' + i} inputMode={field === 'weight' ? 'decimal' : 'numeric'} value={v} required
               onFocus={event => event.currentTarget.select()} onChange={event => change(i, event.currentTarget.value)} />

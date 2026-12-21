@@ -1,4 +1,5 @@
-import { Pencil } from 'lucide-react'
+import { SetTargets } from '../workouts/SetTargets'
+import { Check, Pencil, X } from 'lucide-react'
 import { formatDay } from '../../domain/dates'
 import { weekTypes } from '../../domain/training'
 import { exercisePerformance } from '../../domain/guidedProgression'
@@ -11,7 +12,7 @@ import type { WorkoutSession } from '../../domain/sessions'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../formFields'
-import { actualLabel, sessionDate } from '../sessions/sessionLabels'
+import { actualLabel, sessionDate, weightLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { LoadFields, loadLabel, readLoad } from './LoadFields'
 import { ExerciseGoalTransfer } from './ExerciseGoalTransfer'
@@ -50,6 +51,8 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
   const load = useCallback(() => atlasRepository.getProgression(session), [session, scheduleRevision])
   const { data, error: loadError, reload } = useStoredData(load)
   const [selected, setSelected] = useState<string[]>([])
+  const [start, setStart] = useState(0)
+  const [focusMetric, setFocusMetric] = useState<'weight' | 'reps' | 'seconds'>()
   const [editing, setEditing] = useState<string>()
   const [pending, setPending] = useState<ProgressionDecision[]>()
   const [undo, setUndo] = useState<string>()
@@ -143,7 +146,9 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         event.preventDefault()
         if (!id) return
         try {
-          propose([{ id, action: 'accept', override: readLoad(new FormData(event.currentTarget), goalPlan) }])
+          const data = new FormData(event.currentTarget)
+          if (data.has('invalidSet')) throw new Error('Проверьте значения в подходе № ' + data.get('invalidSet'))
+          propose([{ id, action: 'accept', override: readLoad(data, goalPlan) }])
         } catch (cause) {
           setError(errorMessage(cause))
         }
@@ -167,29 +172,44 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const hasLocalGoal = 'localGoal' in entry && entry.localGoal
       const individual = hasLocalGoal || goal.workGoals && (exercise.base.kind === 'timed' ? goal.seconds === undefined
         : 'baseWeight' in exercise.base && goal.weight === undefined)
+      const editGoal = (index = 0, metric?: 'weight' | 'reps' | 'seconds') => {
+        setFocusMetric(metric)
+        setStart(index)
+        if (id) setSelected(items => items.filter(item => item !== id))
+        setEditing(id)
+        setError(undefined)
+      }
       const goalFields = <>
-        {individual && <GoalSetTable goal={goal} plan={exercise.base} />}
+        {individual && <GoalSetTable stones={compact} goal={goal} plan={exercise.base}
+          onEdit={compact && ready && !busy ? editGoal : undefined} />}
         <div className={compact ? 'session-line progression-target' : 'session-line'}>
           {!individual && <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
             <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>}
           {ready ? <button className="data-button" type="button" aria-expanded={editing === id} disabled={busy}
-            onClick={() => { setEditing(editing === id ? undefined : id); setError(undefined) }}><Pencil size={14} /> Изменить вручную</button>
+            onClick={() => editing === id ? setEditing(undefined) : editGoal()}><Pencil size={14} /> Изменить вручную</button>
             : path && stored && <Link className="data-button" to={path}><Pencil size={14} /> Изменить цель</Link>}
         </div>
         {!individual && goal.reps && <ol className="progression-set-goals">
-          {goal.reps.map((value, index) => <li key={index}><span>Подход {index + 1}</span><strong>{value}</strong></li>)}
+          {goal.reps.map((value, index) => {
+            const badge = <><span>Подход {index + 1}</span><strong>{value}</strong></>
+            return <li key={index}>{compact && ready
+              ? <button type="button" disabled={busy} onClick={() => editGoal(index,'reps')} aria-label={'Изменить подход '+(index+1)+' · '+value+' повт.'}>{badge}</button>
+              : badge}</li>
+          })}
         </ol>}
         {!individual && goal.seconds !== undefined && <p className="data-description">{goal.workSets ?? exercise.base.workSets} подх. по {goal.seconds} с</p>}
       </>
       const warmup = goal.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={goal.warmupGoals}
         suggested={suggested || localEstimate} quiet={compact} />
+      const matchesPlan = compact && suggested && planned?.count === goalPlan.workSets &&
+        loadLabel(planned.load,exercise.base) === loadLabel(goal,exercise.base)
       const nextGoal = planned && <div className="analytics-next-goal">
         <span className="atlas-kicker">{planned.projected ? 'Ближайшее занятие после подтверждения' : 'Ближайшая цель'} · {formatDay(planned.date)}</span>
-        <strong className={splitPlannedLoad ? 'session-next-load' : undefined}>
+        {!matchesPlan && <strong className={splitPlannedLoad ? 'session-next-load' : undefined}>
           {splitPlannedLoad && <><span>{loadLabel({ ...planned.load, reps: [] }, exercise.base)}</span>{' '}</>}
           <span>{loadLabel(splitPlannedLoad ? { reps: planned.load.reps ?? [] } : planned.load, exercise.base)} ·{' '}
             <span className="session-next-set-count">{planned.count} подх.</span></span>
-        </strong>
+        </strong>}
         {!!planned.load.warmupGoals?.length && <span className="warmup-mark">Разминка · {warmupCountLabel(planned.load.warmupGoals.length)}</span>}
         {(planned.manual || planned.week) && <p className="data-description">
           {planned.manual ? 'Действуют индивидуальные настройки занятия.' : `${weekTypes[planned.week!]} неделя · учтены параметры периода.`}
@@ -197,28 +217,37 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       </div>
 
       const manualEditor = ready && id && editing === id && <form className="atlas-form" onSubmit={manual}>
-        <LoadFields plan={goalPlan} initial={goal} />
-        <div className="data-actions"><button className="data-button" disabled={busy}>Подтвердить своё значение</button></div>
+        {compact ? <SetTargets manual count={goalPlan.workSets} start={start} focusMetric={focusMetric}
+          unit={weightLabel(goalPlan)} initial={goal.workGoals ?? goal.reps?.map(reps => ({ reps }))}
+          step={goalPlan.kind === 'timed' ? goalPlan.durationStep : 'weightStep' in goalPlan ? goalPlan.weightStep : 1}
+          base={goalPlan.kind === 'timed' ? { seconds: String(goal.seconds ?? goalPlan.durationSeconds) } : {
+            ...('baseWeight' in goalPlan ? { weight: String(goal.weight ?? goalPlan.baseWeight) } : {}),
+            reps: String(goal.reps?.[0] ?? goalPlan.minReps),
+          }} /> : <LoadFields plan={goalPlan} initial={goal} />}
+        <div className="data-actions">
+          <button className="data-button data-button-accent" disabled={busy} aria-label="Подтвердить своё значение"><Check size={18}/> Подтвердить</button>
+          {compact && <button type="button" className="data-button" disabled={busy} onClick={()=>setEditing(undefined)}>Отмена</button>}
+        </div>
       </form>
 
-      const detail = <article className="surface progression-card" key={entry.exerciseId} aria-label={exercise.name}>
+      const changing = compact && !!manualEditor
+      const detail = <article className={compact ? 'progression-card goal-decision' : 'surface progression-card'} key={entry.exerciseId} aria-label={exercise.name}>
         {!compact && <h3>{exercise.name}</h3>}
         {!compact && comparison}
-        {compact || !hasLocalGoal
+        {changing ? manualEditor : compact || !hasLocalGoal
           ? <div className={compact ? 'progression-next progression-primary-goal' : 'progression-next'}>
             {goalFields}
             {compact && warmup}
           </div> : goalFields}
         {!compact && warmup}
-        {compact && manualEditor}
-        {compact && nextGoal}
+        {compact && !changing && nextGoal}
         {transferable && <button className="data-button data-button-accent" type="button" aria-haspopup="dialog"
           disabled={busy} onClick={() => setTransfer(exercise.id)}>Перенести цель</button>}
         {transfer === exercise.id && <ExerciseGoalTransfer session={session} exercise={exercise}
           goal={goal} onClose={() => setTransfer(undefined)} onSaved={(message) => {
             setTransfer(undefined); setNotice(message); onChanged()
           }} />}
-        {suggested && <p className="data-description"><strong>Ожидает подтверждения.</strong></p>}
+        {suggested && !changing && <p className="data-description decision-status"><strong>Ожидает подтверждения.</strong></p>}
         {!compact && nextGoal}
         {row?.status === 'accepted' && <p className="data-description"><strong>{row.auto ? 'Цель обновлена автоматически.' : 'Принято.'}</strong></p>}
         {row?.status === 'rejected' && <p className="data-description"><strong>Отклонено.</strong></p>}
@@ -232,21 +261,21 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {recommendation.warnings.length > 0 && <ul className="guide-forecast-warnings">
           {recommendation.warnings.map(warning => <li key={warning}>{warning}</li>)}
         </ul>}
-        {id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
+        {!changing && id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
           {(suggested || manualEstimate) && <button className="data-button data-button-accent" type="button" disabled={busy}
-            onClick={() => propose([{ id, action: 'accept' }])}>{manualEstimate ? 'Перенести факт' : 'Принять'}</button>}
-          {suggested && <label className="progression-check"><input type="checkbox" checked={selected.includes(id)} disabled={busy}
+            onClick={() => propose([{ id, action: 'accept' }])}>{compact && <Check size={17}/>}{manualEstimate ? 'Перенести факт' : 'Принять'}</button>}
+          {suggested && (!compact || data.length > 1) && <label className="progression-check"><input aria-label="Выбрать для общего подтверждения" type="checkbox" checked={selected.includes(id)} disabled={busy}
               onChange={(event) => setSelected(event.currentTarget.checked ? [...selected, id] : selected.filter((item) => item !== id))} />
-              Выбрать для общего подтверждения
+              {compact ? 'Выбрать вместе с другими' : 'Выбрать для общего подтверждения'}
             </label>}
           {row?.status === 'review' && available && <button className="data-button" type="button" disabled={busy}
             onClick={() => void perform(() => atlasRepository.reviewProgression(id), 'Рекомендация пересчитана.')}>Пересчитать</button>}
           {(suggested || manualEstimate || row?.status === 'review') && <button className="data-button" type="button" disabled={busy}
-            onClick={() => void perform(() => atlasRepository.decideProgression([{ id, action: 'reject' }]), 'Рекомендация отклонена.')}>Отклонить</button>}
+            onClick={() => void perform(() => atlasRepository.decideProgression([{ id, action: 'reject' }]), 'Рекомендация отклонена.')}>{compact && <X size={16}/>}Отклонить</button>}
         </div>}
         {!compact && manualEditor}
-        {compact && comparison}
-        {showMethod && <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={facts.length} goal={loadLabel(goal, exercise.base)}>
+        {compact && !changing && <details className="goal-comparison"><summary>Сравнить результаты</summary>{comparison}</details>}
+        {!changing && showMethod && <GoalExplanation session={session} exercise={exercise} recommendation={recommendation} confirmed={facts.length} goal={loadLabel(goal, exercise.base)}>
           {facts.length > 0 && <p>Подтверждённые результаты · {facts.join(' / ')}</p>}
           {historical && <p>Прошлый факт · {sessionDate(historical.session.startedAt, historical.date)} · {historical.sets.map(value =>
             actualLabel(historical.exercise.adjusted, value)).join(' / ')}</p>}
@@ -268,14 +297,34 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
     <ConfirmDialog open={pending !== undefined} title="Подтвердить изменения нагрузки?" confirmLabel="Подтвердить"
       busy={busy} danger={false} error={error} onCancel={() => { setPending(undefined); setError(undefined) }}
       onConfirm={() => { if (pending) void perform(() => atlasRepository.decideProgression(pending), 'Изменения сохранены.') }}>
-      <p>Будут обновлены выбранные позиции шаблона.</p>
+      {!compact && <p>Будут обновлены выбранные позиции шаблона.</p>}
       {pending?.map(decision => {
         const entry = data?.find(item => item.record?.id === decision.id)
         const exercise = session.exercises.find(item => item.id === entry?.exerciseId)
         if (!entry || !exercise) return null
         const { current, proposed } = entry.recommendation
         const next = decision.override ?? proposed
-        const count = proposed.workSets ?? exercise.base.workSets
+        const count = next.workSets ?? next.workGoals?.length ?? proposed.workSets ?? exercise.base.workSets
+        if (compact) {
+          const series = (load: typeof current, size: number) => {
+            const values = Array.from({length:size}, (_,i) => {
+              const set = load.workGoals?.[i]
+              const weight = set?.weight ?? load.weight
+              const reps = set?.reps ?? load.reps?.[i]
+              const seconds = set?.seconds ?? load.seconds
+              return seconds !== undefined ? seconds + ' с' : [
+                weight !== undefined ? String(weight).replace('.', ',') : undefined, reps,
+              ].filter(value => value !== undefined).join(' × ')
+            })
+            return <div className="commit-series">{values.map((value,i)=><b key={i}>{value || '·'}</b>)}</div>
+          }
+          return <section className="goal-commit" key={decision.id}>
+            <h3>{exercise.name}</h3>
+            <small>{weightLabel(exercise.base) ? weightLabel(exercise.base)+' × повт.' : exercise.base.kind === 'timed' ? 'Время' : 'Повторы'}</small>
+            <div><small>Сейчас</small>{series(current, current.workSets ?? current.workGoals?.length ?? exercise.base.workSets)}</div>
+            <div><small>В программе</small>{series(next,count)}</div>
+          </section>
+        }
         return <p key={decision.id}>{exercise.name} · {loadLabel(current, exercise.base)} · {exercise.base.workSets} подх. → {loadLabel(next, exercise.base)} · {count} подх.</p>
       })}
     </ConfirmDialog>
