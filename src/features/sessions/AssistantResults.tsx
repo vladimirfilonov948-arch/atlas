@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { MoreHorizontal } from 'lucide-react'
+import { Clock3, Dumbbell, Layers, MoreHorizontal, Pencil, TrendingUp, Trophy } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
 import { exerciseHistory, personalRecords, previousExerciseResult } from '../../domain/analytics'
 import { formatDay, todayDate } from '../../domain/dates'
@@ -12,7 +12,7 @@ import { sessionDuration, sessionStats, workoutDate } from '../../domain/session
 import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
 import { PageHeading } from '../../components/ui'
 import { Field } from '../formFields'
-import { loadLabel } from '../progression/LoadFields'
+import { SavedTargets, SetSummary } from './SetSummary'
 import { SessionRecommendations } from '../progression/SessionRecommendations'
 import { useStoredData } from '../useStoredData'
 import { actualLabel, assistantWorkoutName, workoutClock } from './sessionLabels'
@@ -89,14 +89,14 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
     <div className="panel-stack assistant-results">
       <section className="surface atlas-panel" aria-label="Сводка тренировки">
         <dl className="assistant-result-metrics">
-          <div className="assistant-result-time"><dt>Общее время</dt><dd>{recordedTime}
+          <div className="assistant-result-time"><dt><Clock3 size={16} aria-hidden />Общее время</dt><dd>{recordedTime}
             <button type="button" className="assistant-result-time-trigger" aria-label={'Изменить продолжительность · ' + recordedTime}
-              aria-expanded={field === 'time'} onClick={() => setField(field === 'time' ? undefined : 'time')} disabled={blocked} />
+              aria-expanded={field === 'time'} onClick={() => setField(field === 'time' ? undefined : 'time')} disabled={blocked}><Pencil size={12} aria-hidden /></button>
           </dd></div>
-          <div><dt>Упражнения</dt><dd>{stat.exercises}</dd></div>
-          <div><dt>Рабочие подходы</dt><dd>{stat.work}</dd></div>
-          {improvements > 0 && <div><dt>Упражнений с ростом</dt><dd>{improvements}</dd></div>}
-          {records > 0 && <div><dt>Личные рекорды</dt><dd>{records}</dd></div>}
+          <div><dt><Dumbbell size={16} aria-hidden />Упражнения</dt><dd>{stat.exercises}</dd></div>
+          <div><dt><Layers size={16} aria-hidden />Рабочие подходы</dt><dd>{stat.work}</dd></div>
+          {improvements > 0 && <div><dt><TrendingUp size={16} aria-hidden />Упражнений с ростом</dt><dd>{improvements}</dd></div>}
+          {records > 0 && <div><dt><Trophy size={16} aria-hidden />Личные рекорды</dt><dd>{records}</dd></div>}
         </dl>
         {field === 'time' && <form className="atlas-form assistant-result-editor" onSubmit={event => {
           event.preventDefault()
@@ -115,7 +115,7 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
         <h2>Результаты по упражнениям</h2>
         {rows.map(({ exercise, previous }) => <details className="assistant-result-exercise" key={exercise.id}
           open={focusExercise === exercise.id ? true : undefined}>
-          <summary><span><b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}</span></summary>
+          <summary><span><b>{exercise.name}</b>{exercise.role && <small className="assistant-exercise-role">{trainingRoles[exercise.role]}</small>}<SetSummary exercise={exercise} /></span></summary>
           {previous && <p className="data-description">Прошлый результат · {formatDay(previous.date)} · {previous.sets.map(value =>
             actualLabel(previous.exercise.adjusted, value)).join(' / ')}
             {!previous.exercise.equipment && exercise.equipment && ' · оборудование не указано'}</p>}
@@ -133,7 +133,7 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
         <SessionRecommendations session={committed} compact scheduleRevision={scheduleRevision} onChanged={onGoalsChanged} /></section>
         : !!goals?.length && <section className="surface atlas-panel">
           <h2>Цели следующих тренировок</h2><ul className="assistant-next-goals">{goals.map(({ exercise, saved, warning }) =>
-            <li key={exercise.id}><b>{exercise.name}</b>{saved && <span>{loadLabel(saved, exercise.base).replaceAll('/', ' / ')}</span>}
+            <li key={exercise.id}><b>{exercise.name}</b>{saved && <SavedTargets load={saved} exercise={exercise} />}
               {warning && <span role="alert">{warning}</span>}</li>)}</ul>
         </section>}
       {next && <section className="surface atlas-panel assistant-next-session">

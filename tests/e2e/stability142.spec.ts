@@ -40,6 +40,7 @@ test('редактирует и сохраняет состав без стар�
   await card.getByRole('button', { name: 'Редактировать', exact: true }).click()
   const editor = page.getByRole('region', { name: 'Редактировать шаблон' })
   await expect(editor.getByText('Стартовый вес не задан')).toBeVisible()
+  await editor.locator('.position-more').nth(1).click()
   await editor.getByRole('button', { name: 'Переместить вверх: 2' }).click()
   await expect(editor.getByText('Сохранено', { exact: true })).toBeVisible()
   await expect(editor.getByText('1. ' + catalog.name, { exact: true })).toBeVisible()

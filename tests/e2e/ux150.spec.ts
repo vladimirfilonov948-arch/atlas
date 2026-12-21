@@ -116,7 +116,7 @@ test('U01: правка выбранной позиции, отмена и во�
   await expect(page.getByRole('region', { name: 'Редактор планового занятия' })).toHaveCount(0)
   await expect(preview.getByText('Параметры упражнения сохранены.', { exact: true })).toBeVisible()
   await expect(second).toBeFocused()
-  await expect(second.locator('.plan-position-metrics')).toBeVisible()
+  await expect(second.locator('..').locator('.plan-position-metrics')).toBeVisible()
   await context.setOffline(true)
   await page.goto('/calendar?date=' + today)
   const day = page.getByRole('region', { name: 'Тренировки на выбранную дату' })

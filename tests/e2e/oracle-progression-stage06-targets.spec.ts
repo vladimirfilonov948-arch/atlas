@@ -56,9 +56,10 @@ test('O04/O05 · изменённый план, исправление, подт
   await expect(goal).toHaveText('10 повторений')
   await guide.getByRole('button', { name: 'Изменить план · Жим ногами' }).click()
   const editor = page.getByRole('dialog', { name: 'Жим ногами', exact: true })
-  await expect(editor.getByLabel('Минимум повторений')).toHaveValue('8')
-  await expect(editor.getByLabel('Максимум повторений')).toHaveValue('12')
-  await expect(editor.getByLabel('Цель оставшихся подходов, повт.')).not.toBeEditable()
+  await expect(editor.locator('legend')).toHaveText('Повторения по подходам · 8–12')
+  await expect(editor.getByLabel('Цель подхода 1, повт.')).toHaveAttribute('min', '8')
+  await expect(editor.getByLabel('Цель подхода 1, повт.')).toHaveAttribute('max', '12')
+  await expect(editor.getByLabel('Цель подхода 1, повт.')).toBeEditable()
   await editor.getByRole('button', { name: 'Сохранить план упражнения' }).click()
   for (const [index, reps] of [10, 11, 12].entries()) {
     await expect(goal).toHaveText('10 повторений')

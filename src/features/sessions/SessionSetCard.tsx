@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { SetDetails } from './WorkoutTools'
 import { techniques } from '../../domain/sessions'
 import type { SessionSet, SetDraft, SessionExercise } from '../../domain/sessions'
 import { Choices, Field } from '../formFields'
@@ -80,12 +81,13 @@ export function SessionSetCard({
               {'baseWeight' in plan && field('weight', `Фактический вес, ${weightLabel(plan)}`, 'decimal')}
               {plan.kind === 'timed' ? field('seconds', 'Фактическое время, с', 'decimal') : <>
                 {field('reps', 'Фактические повторения', 'numeric')}
-                {field('rir', 'Фактический RIR', 'numeric')}
+                {!inline && field('rir', 'Фактический RIR', 'numeric')}
               </>}
             </div>
             {!history && set.kind === 'work' && set.status === 'pending' && 'baseWeight' in plan &&
               <label className="starter-check"><input type="checkbox" checked={set.draft.onlyThisSet ?? !!plan.workGoals}
                 onChange={(event) => onDraft({ onlyThisSet: event.currentTarget.checked })} />Только для этого подхода</label>}
+            {inline ? <SetDetails draft={set.draft} goal={set.target.rir} timed={plan.kind === 'timed'} maxLength={4000} onChange={onDraft} /> : <>
             <button className="data-button session-extra" type="button" aria-expanded={extra} onClick={() => setExtra(!extra)}>
               Техника, самочувствие, заметки
             </button>
@@ -99,6 +101,7 @@ export function SessionSetCard({
               <Field label="Заметки к подходу"><textarea rows={2} maxLength={4000} value={set.draft.notes}
                 onChange={(event) => onDraft({ notes: event.currentTarget.value })} /></Field>
             </div>}
+            </>}
             {error && <p className="storage-error" role="alert">{error}</p>}
             <div className={inline ? 'guide-rep-actions' : 'data-actions'}>
               <button className="data-button data-button-accent"

@@ -11,6 +11,14 @@ test('выбирает из каталога и создаёт своё упра
   const open = editor.getByRole('button', { name: 'Добавить упражнение', exact: true })
   await open.click()
   const picker = page.getByRole('dialog', { name: 'Добавить упражнение' })
+  const catalog = picker.locator('.picker-section').filter({ has: page.locator('.picker-category') })
+  const [top, bottom] = await catalog.evaluate(section => {
+    const box = section.getBoundingClientRect()
+    return [section.firstElementChild!.getBoundingClientRect().top - box.top,
+      box.bottom - section.lastElementChild!.getBoundingClientRect().bottom]
+  })
+  expect(top).toBeGreaterThan(1)
+  expect(top).toBeCloseTo(bottom, 0)
   await picker.getByRole('searchbox', { name: 'Поиск упражнения' }).fill('bench press')
   await picker.getByRole('button', { name: /Жим штанги лёжа/ }).click()
   await picker.getByRole('button', { name: 'Настроить выбранные (1)' }).click()
@@ -70,6 +78,7 @@ test('показывает имя нового упражнения после �
   const edit = card.getByRole('button', { name: 'Редактировать', exact: true })
   await edit.click()
   const existing = page.getByRole('region', { name: 'Редактировать шаблон' })
+  await existing.locator('.position-more').first().click()
   await existing.getByRole('button', { name: 'Заменить', exact: true }).click()
   await picker.getByRole('button', { name: 'Создать своё упражнение' }).click()
   await picker.getByLabel('Название упражнения').fill('Мой жим')

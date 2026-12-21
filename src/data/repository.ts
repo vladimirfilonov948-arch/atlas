@@ -25,7 +25,7 @@ import type { ProgressionLoad, ProgressionPolicy, ProgressionState } from '../do
 import { ProgressionStore } from './progressionStore'
 import type { ProgressionDecision } from './progressionStore'
 import { dayNumber, dayString, isDate, todayDate } from '../domain/dates'
-import { canRun, generateSchedule, nextPlanned, parsePlanned, parseSchedule, plannedCatalogExercise, plannedComposition, plannedExtraKey, plannedStages, suggestedWorkout, plannedPositionKey } from '../domain/schedule'
+import { canRun, generateSchedule, includePendingPositions, nextPlanned, parsePlanned, parseSchedule, plannedCatalogExercise, plannedComposition, plannedExtraKey, plannedStages, suggestedWorkout, plannedPositionKey } from '../domain/schedule'
 import type { CycleSchedule, PlannedInput, PlannedWorkout } from '../domain/schedule'
 import { presentPhases } from '../domain/workoutStages'
 import { adjustPrescription, createSession, newSet, weekAtDate, workoutDate } from '../domain/sessions'
@@ -1115,9 +1115,9 @@ export class AtlasRepository {
         if (options.expectedTemplate && JSON.stringify(template) !== JSON.stringify(options.expectedTemplate)) {
           throw new WorkoutRepositoryError('Шаблон изменился. Откройте редактор заново.')
         }
-        const composition = template && plannedComposition(template, input)
+        const composition = template && plannedComposition(includePendingPositions(template), input)
         const keys = new Set(composition?.map(({ key }) => key))
-        if (!template || !composition || input.positions?.some((id) => !template.items.some((item) => item.id === id)) ||
+        if (!template || !composition || input.positions?.some((id) => !template.items.some((item) => item.id === id) && !template.pendingWeights?.some(item => item.id === id)) ||
           input.overrides?.order?.some((key) => !keys.has(key)) ||
           input.overrides?.prescriptions?.some(({ key, exerciseId }) => !composition.some((row) => row.key === key && row.exerciseId === exerciseId)) ||
           !presentPhases(plannedStages(template, input.overrides), !!composition.length).length) {
@@ -1127,7 +1127,8 @@ export class AtlasRepository {
         const prescriptions = new Map(input.overrides?.prescriptions?.map((entry) => [entry.key, entry]))
         if (composition.length > 100 || composition.some(({ exerciseId, key, position }, index) => {
           const value = prescriptions.get(key)?.value
-          const source = stored[index] ?? (!position && plannedCatalogExercise(exerciseId, value))
+          const pending = template.pendingWeights?.some(item => item.id === position?.id)
+          const source = stored[index] ?? ((!position || pending) && plannedCatalogExercise(exerciseId, value ?? position?.prescription))
           return !source || (value && value.kind !== (position?.prescription ?? source.prescription).kind)
         })) {
           throw new WorkoutRepositoryError('Проверьте упражнения и их параметры. Допустимо до 100 упражнений в занятии.')
@@ -1250,13 +1251,7 @@ export class AtlasRepository {
       throw new WorkoutRepositoryError('Укажите стартовые веса в разделе «Тренировки».')
     }
     const pending = new Set(template.pendingWeights?.map(({ id }) => id))
-    if (pending.size) {
-      const items = [...template.items]
-      for (const { order, prescription, ...row } of [...(template.pendingWeights ?? [])].sort((a, b) => a.order - b.order)) {
-        items.splice(order, 0, { ...row, prescription: parsePrescription({ ...prescription, baseWeight: 0 }) })
-      }
-      template = { ...template, items }
-    }
+    template = includePendingPositions(template)
     const composition = plannedComposition(template, plan).filter(({ position }) => !projection || position?.id === projection.positionId)
     const [library, cycles, states] = await Promise.all([
       this.db.exercises.bulkGet(composition.map(({ exerciseId }) => exerciseId)),
@@ -1287,9 +1282,10 @@ export class AtlasRepository {
       const baseline = position?.prescription ?? exercise.prescription
       const prescription = override?.kind === baseline.kind ? override : baseline
       const reps = override === prescription ? entry?.reps : undefined
+      const fixedTarget = !!entry?.fixedTarget && override === prescription
       const countOnly = position && entry?.carryWorkSets && !reps && prescription.workSets !== baseline.workSets &&
         JSON.stringify(prescription) === JSON.stringify(withWorkSetCount(baseline, prescription.workSets))
-      return [{ item: { id, exerciseId, prescription, ...(position?.role ? { role: position.role } : {}) }, exercise, position, baseline, reps, countOnly, local: !position || prescription !== baseline }]
+      return [{ item: { id, exerciseId, prescription, ...(position?.role ? { role: position.role } : {}) }, exercise, position, baseline, reps, countOnly, fixedTarget, local: !position || prescription !== baseline }]
     })
     const stages = plannedStages(template, plan?.overrides)
     const phases = presentPhases(stages, !!resolved.length)
@@ -1304,12 +1300,13 @@ export class AtlasRepository {
     const session = createSession({ ...template, stages, items: resolved.map(({ item }) => item) },
       resolved.map(({ exercise }) => exercise), cycles, now, makeId, states.filter(({ positionId }) => inherited.has(positionId) && positionId !== projection?.state?.positionId)
         .concat(projection?.state && inherited.has(projection.positionId) ? [projection.state] : [], localGoals),
-      guided || (!resolved.length && phases.length > 0), date)
+      guided || (!resolved.length && phases.length > 0), date,
+      new Set(resolved.filter(row => row.fixedTarget).map(row => row.item.id)))
     session.exercises = session.exercises.map((exercise, index) => {
-      const { item, local, position, baseline, countOnly } = resolved[index]!
-      if (position && pending.has(position.id)) return { ...exercise, starterPositionId: position.id,
+      const { item, local, position, baseline, countOnly, fixedTarget } = resolved[index]!
+      if (!fixedTarget && position && pending.has(position.id)) return { ...exercise, starterPositionId: position.id,
         sets: exercise.sets.map(({ target: { weight: _weight, ...target }, ...row }) => ({ ...row, target })) }
-      const trial = position && plan?.trialWeights?.positions.find(({ id }) => id === position.id)
+      const trial = !fixedTarget && position && plan?.trialWeights?.positions.find(({ id }) => id === position.id)
       const adjusted = trial && !item.prescription.workGoals && 'baseWeight' in item.prescription && 'baseWeight' in baseline &&
         item.prescription.baseWeight === baseline.baseWeight && item.prescription.unit === baseline.unit
         ? withWorkingWeight(exercise, trial.weight) : exercise

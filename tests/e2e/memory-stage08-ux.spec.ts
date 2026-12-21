@@ -69,7 +69,7 @@ test('08 · подсказки компактны, переключатели о
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/settings')
     const intro = page.locator('.context-intro')
-    await expect(intro.locator('.context-tip > p')).toHaveCSS('font-size', '11px')
+    await expect(intro.locator('.context-tip > p')).toHaveCSS('font-size', '12px')
     expect((await intro.getByRole('button', { name: 'Закрыть подсказку' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const themes = page.locator('.theme-options')
     const cells = await themes.locator('.theme-option').evaluateAll(elements =>

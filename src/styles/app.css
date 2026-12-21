@@ -1372,11 +1372,12 @@
 .log-row .data-actions { margin: 0; }
 .context-help { margin-block-start: var(--space-8); }
 .context-intro {
-  margin-block: 0 var(--space-8);
-  padding: 0 var(--space-8);
+  margin-block: 0 var(--space-12);
+  padding: var(--space-4) var(--space-8);
 }
 .context-intro .context-tip > p {
-  font-size: 11px;
+  padding-block: 3px;
+  font-size: 12px;
   line-height: 1.35;
 }
 .context-help-actions {
@@ -1397,7 +1398,7 @@
 
 .context-tip { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .context-tip > svg, .context-topic svg { color: var(--accent); flex: none; }
-.context-tip .icon-button { margin-inline-start: auto; }
+.context-tip .icon-button { margin-inline-start: auto; background: none; border-color: transparent; }
 .context-topic { border-top: 1px solid var(--edge); }
 .context-topic summary { display: flex; justify-content: space-between; gap: 7px; cursor: pointer; font-weight: 750; }
 .context-topic p { padding-block-end: var(--space-8); color: var(--muted); }

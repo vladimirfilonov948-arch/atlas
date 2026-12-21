@@ -6,7 +6,7 @@ import type { MemoryChoice } from '../../domain/memory'
 import { MemoryPanel, templateMemoryPositions } from '../memory/MemoryPanel'
 import { ExercisePlanMatrix, prescriptionMetrics } from './ExercisePlanMatrix'
 import { ExerciseDialog } from '../../components/ExerciseDialog'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock3, Dumbbell, Ellipsis, Layers, Plus, SlidersHorizontal } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { atlasRepository, newRecordId } from '../../data/repository'
@@ -65,6 +65,8 @@ function splitPositions(positions: TemplatePosition[]) {
 export function TemplateEditor({ initialPositionId, template, draft, saveDraft, exercises, catalogSelection = [], onExerciseCreated, onClose, onSave, onEditState, requestExit }: Props) {
   const initial = template ?? draft
   const [queue, setQueue] = useState(() => catalogSelection.filter((id) => catalogById.get(id)?.stage === 'strength'))
+  const [menu, setMenu] = useState<string>()
+  const [name, setName] = useState(initial?.name ?? '')
   const [replacing, setReplacing] = useState<string>()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [created, setCreated] = useState<Exercise[]>([])
@@ -288,7 +290,6 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
         onEditState={(dirty, saving) => { setItemDirty(dirty); setCreatingBusy(saving) }} />}
       {preparing && <div className="workout-item-editor" ref={itemEditor} tabIndex={-1}>
         <h3>Параметры в шаблоне · {preparing.name}</h3>
-        <p className="data-description">Из каталога добавляется описание. Нагрузку для этой программы задай здесь.</p>
         <form key={sourceId} className="atlas-form" onChange={() => setItemDirty(true)} onSubmit={saveCatalogItem}>
           <fieldset disabled={busy}>
             <PrescriptionFields compact optionalWeight initialMethod={method}
@@ -306,8 +307,17 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
       </div>}
       <form hidden={!!preparing || !!editing} ref={templateForm} className="atlas-form" onSubmit={(event) => void submit(event)}>
         <fieldset disabled={busy || !!preparing}>
-          <details className="template-settings" open={!initial || undefined}><summary>Параметры программы</summary><div className="atlas-fields" onChange={() => setFieldsDirty(true)}>
-            <Field label="Название шаблона"><input name="name" maxLength={120} defaultValue={initial?.name} required /></Field>
+          <header className="template-overview day-cover">
+            <div aria-hidden className="day-art"/>
+            <h3>{name.trim() || 'Состав программы'}</h3>
+            <div className="program-totals">
+              <div><b>{items.length}</b> <span><Dumbbell size={15}/>упр.</span></div>
+              <div><b>{duration.workSets}</b> <span><Layers size={15}/>раб. подх.</span></div>
+              <div><b>{durationLabel(duration.minSeconds,duration.maxSeconds).replace(' мин','').replace('≈ ','≈')}</b> <span><Clock3 size={15}/>мин</span></div>
+            </div>
+          </header>
+          <details className="template-settings" open={!initial || undefined} onInvalidCapture={event=>{event.currentTarget.open=true}}><summary><SlidersHorizontal size={17}/>Параметры программы</summary><div className="atlas-fields" onChange={() => setFieldsDirty(true)}>
+            <Field label="Название шаблона"><input name="name" maxLength={120} value={name} onChange={event=>setName(event.currentTarget.value)} required /></Field>
             <Field label="Цель программы"><Choices name="goal" value={goal} options={{ '': 'Без цели', ...programGoals }}
               onChange={event => setGoal(event.currentTarget.value as ProgramGoal | '')} /></Field>
             <Field label="Категория"><Choices name="category" options={workoutCategories} defaultValue={initial?.category ?? 'upper'} /></Field>
@@ -318,9 +328,8 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
             <summary>Заметки к шаблону</summary><Field label="Заметки к шаблону"><textarea name="notes" rows={2} maxLength={4000} defaultValue={initial?.notes} /></Field>
           </details></details>
           <div className="template-stages">
-            <header className="template-overview"><h3>{initial?.name || 'Состав программы'}</h3><p>{items.length} упр. · {duration.workSets} раб. подх. · {durationLabel(duration.minSeconds,duration.maxSeconds)}</p></header>
             <ChecklistFields phase="warmup" initial={initialStages.warmup} onChange={updateStages} />
-            <section className="workout-stage">
+            <section className="workout-stage strength-stage">
               <h3>II. Силовая тренировка</h3>
               <details><summary>Метод для программы</summary><Field label="Метод новых упражнений"><Choices value={method} options={{'':'Индивидуально',...methodNames}}
                 onChange={e=>{setFieldsDirty(true);setMethod(e.currentTarget.value as Method | '')}} /></Field>
@@ -332,7 +341,7 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                   }}>Применить к силовым упражнениям шаблона</button>}</>}
               </details>
               <button className="data-button workout-add" type="button" disabled={items.length >= 100}
-                onClick={() => setPickerOpen(true)} >Добавить упражнение</button>
+                onClick={() => setPickerOpen(true)} ><Plus size={18}/>Добавить упражнение</button>
               {items.length >= 100 && <p className="data-description">В шаблоне достигнут предел в 100 упражнений.</p>}
               {goal && <ProgramPresetPreview goal={goal} rows={items.map(item => ({
                 item, name: library.get(item.exerciseId)?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение',
@@ -353,12 +362,16 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                     <li key={item.id} className="workout-order-item">
                       <div>
                         <ExercisePlanMatrix name={`${index + 1}. ${exercise?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение удалено'}`}
-                          editLabel="Параметры" metrics={'order' in item ? prescriptionMetrics({ ...item.prescription, baseWeight: 0 }, true) : prescriptionMetrics(item.prescription)}
+                          shortUnits editLabel="Параметры" metrics={'order' in item ? prescriptionMetrics({ ...item.prescription, baseWeight: 0 }, true) : prescriptionMetrics(item.prescription)}
                           onEdit={() => openPosition(item.id)} />
                         {item.role && <p className="data-description template-position-role">{trainingRoles[item.role]}</p>}
                         {exercise?.archived && <p className="data-description">В архиве</p>}
                       </div>
-                      <div className="data-actions template-position-actions">
+                      <button type="button" className="position-more" aria-label={'Действия с упражнением ' + (index+1)}
+                        aria-expanded={menu === item.id} onClick={()=>setMenu(menu === item.id ? undefined : item.id)}>
+                        <Ellipsis size={22} />
+                      </button>
+                      {menu === item.id && <div className="data-actions template-position-actions">
                         <button type="button" className="data-button workout-arrow" disabled={index === 0}
                           aria-label={`Переместить вверх: ${index + 1}`}
                           onClick={() => updateItems(moveWorkoutItem(itemsRef.current, index, -1))}>
@@ -370,11 +383,12 @@ export function TemplateEditor({ initialPositionId, template, draft, saveDraft, 
                           <ArrowDown size={16} aria-hidden="true" />
                         </button>
                         <button type="button" className="data-button" onClick={() => {
+                          setMenu(undefined)
                           setReplacing(item.id)
                           setPickerOpen(true)
                         }}>Заменить</button>
                         <button type="button" className="data-button" onClick={() => updateItems(itemsRef.current.filter((entry) => entry.id !== item.id))}>Убрать</button>
-                      </div>
+                      </div>}
                     </li>
                   )
                 })}

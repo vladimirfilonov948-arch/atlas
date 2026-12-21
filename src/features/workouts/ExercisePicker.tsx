@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Plus, X } from 'lucide-react'
+import { Check, Plus, SearchX, X } from 'lucide-react'
 import { equipmentNames, filterCatalog, normalizeExerciseQuery } from '../../domain/exerciseCatalog'
 import type { Equipment } from '../../domain/exerciseCatalog'
 import { profileAxes, profileGroups } from '../../domain/trainingProfile'
@@ -33,6 +33,10 @@ export function ExercisePicker({ exercises, limit, close, choose, create, onEdit
     return () => element?.close()
   }, [])
 
+  useLayoutEffect(() => {
+    if (creating) ref.current?.scrollTo(0, 0)
+  }, [creating])
+
   function toggle(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) :
       current.length < limit ? [...current, id] : current)
@@ -60,7 +64,6 @@ export function ExercisePicker({ exercises, limit, close, choose, create, onEdit
         <input className="picker-search" type="search" aria-label="Поиск упражнения" placeholder="Название или мышечная группа"
           value={query} onChange={(event) => {
             setQuery(event.target.value)
-
           }} />
         <div className="picker-tabs">{(['catalog','mine'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='catalog'?'Каталог АТЛАСА':'Мои упражнения'}</button>)}</div>
         <details className="picker-filter"><summary>Оборудование</summary>
@@ -77,11 +80,20 @@ export function ExercisePicker({ exercises, limit, close, choose, create, onEdit
               {matches.map(row)}
             </details>
           })}
-          {!catalog.length && <p className="data-description">В каталоге ничего не найдено.</p>}
         </div>}
         {(tab==="mine" || words) && <div className="picker-section">
-          {custom.length ? custom.map(row) : <p className="data-description">{words || equipment ? 'Совпадений нет.' : 'Своих упражнений пока нет.'}</p>}
+          {custom.map(row)}
         </div>}
+        {!(words ? catalog.length || custom.length : tab === 'catalog' ? catalog.length : custom.length) &&
+          <div className="picker-empty">
+            <SearchX size={32} strokeWidth={1.5} aria-hidden/>
+            <strong role="status">{words || equipment ? 'Совпадений нет.' : tab === 'mine' ? 'Своих упражнений пока нет.' : 'Каталог пуст'}</strong>
+            {(words || equipment) && <button type="button" className="data-button" onClick={()=>{
+              setEquipment('')
+              setQuery('')
+              ref.current?.querySelector<HTMLInputElement>('.picker-search')?.focus()
+            }}>Сбросить поиск</button>}
+          </div>}
         <button className="picker-create" type="button" disabled={selected.length >= limit} onClick={() => setCreating(true)}>
           <Plus size={17} aria-hidden="true" /> Создать своё упражнение
         </button>

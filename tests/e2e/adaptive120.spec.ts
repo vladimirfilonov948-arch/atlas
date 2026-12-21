@@ -168,7 +168,7 @@ test('меняет состав, этапы и щадящую нагрузку �
   await page.getByRole('button', { name: 'Добавить с параметрами библиотеки', exact: true }).click()
   await expect(guide.getByRole('button', { name: 'Изменить план · Планка' })).toBeVisible()
   await guide.getByText('Настроить занятие', { exact: true }).click()
-  expect(await guide.getByLabel('Осталось по плану').innerText()).toContain('2 упр.')
+  await expect(guide.getByLabel('Осталось по плану')).toContainText('2 упр.')
   await options.getByLabel('Кардио, с', { exact: true }).fill('200')
   await options.getByLabel('Кардио, с', {exact:true}).blur()
   await expect(guide.getByRole('button', { name: 'Начать подход' })).toBeEnabled()

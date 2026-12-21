@@ -8,12 +8,30 @@ import type { MemoryPosition } from '../memory/MemoryPanel'
 import type { CatalogExercise } from '../../domain/exerciseCatalog'
 import { parsePrescription } from '../../domain/workouts'
 import type { Prescription } from '../../domain/workouts'
-import { Field, errorMessage, formText } from '../formFields'
+import { errorMessage, formText } from '../formFields'
 import { readRepGoals } from '../progression/LoadFields'
 import { PrescriptionFields, readPrescription } from './PrescriptionFields'
 
-export function PlannedPositionEditor({ name, value, source, memory, onApply, onClose, onEditState, formRef, navigation = false, repGoals }: {
-  repGoals?: { initial?: number[] | undefined };
+export function readPlannedTarget(input: FormData, repGoals = true): { plan: Prescription; reps?: number[] } {
+  const plan = readPrescription(input)
+  const text = formText(input, 'plannedReps').trim()
+  if (!repGoals || plan.kind === 'timed' || !text) return { plan }
+  const previous = readRepGoals(text, plan.workSets)
+  // Resize only untouched targets. An explicitly typed series must match the new count.
+  const reps = text === formText(input, 'initialPlannedReps')
+    ? Array.from({ length: plan.workSets }, (_, i) =>
+      Math.max(plan.minReps, Math.min(plan.maxReps, previous[i] ?? plan.minReps)))
+    : previous
+  if (reps.length !== plan.workSets || reps.some(value => value < plan.minReps || value > plan.maxReps)) {
+    throw new Error('Укажите цель в пределах диапазона для каждого рабочего подхода.')
+  }
+  return plan.workGoals
+    ? { plan: parsePrescription({ ...plan, workGoals: plan.workGoals.map((goal, index) => ({ ...goal, reps: reps[index] })) }) }
+    : { plan, reps }
+}
+
+export function PlannedPositionEditor({ name, value, source, memory, onApply, onClose, onEditState, formRef, navigation = false, weightUnset = false, repGoals }: {
+  weightUnset?: boolean; repGoals?: { initial?: number[] | undefined };
   name: string; value?: Prescription; source?: CatalogExercise; memory?: MemoryPosition
   onApply: (value: Prescription, reps?: number[], inheritance?: MemoryChoice) => void | Promise<void>; onClose: () => void
   navigation?: boolean; onEditState?: (dirty: boolean, busy: boolean) => void; formRef?: RefObject<HTMLFormElement | null>
@@ -35,32 +53,21 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
       const { plan, reps } = read()
       await onApply(plan, reps, inheritance)
     }
-    catch (cause) { setError(errorMessage(cause)) }
+    catch (cause) {
+      setError(errorMessage(cause))
+      requestAnimationFrame(() => form.current?.querySelector('[role=alert]')?.scrollIntoView({block:'center'}))
+    }
     finally { setBusy(false) }
   }
-  return <ExerciseDialog title={name} scope="Параметры позиции в этом занятии" onClose={close}>
+  return <ExerciseDialog title={name} scope="Только для этого занятия" onClose={close}>
     {memory && <MemoryPanel positions={[memory]} apply={(choice, candidate) =>
       void apply(() => ({ plan: candidate.plan, reps: candidate.reps }), choice)} />}
-    <form className="atlas-form position-prescription" ref={form} onInput={() => setDirty(true)} onChange={() => setDirty(true)} onSubmit={(event) => {
+    <form className="atlas-form position-prescription" ref={form} onInput={() => { setError(undefined); setDirty(true) }} onChange={() => setDirty(true)} onSubmit={(event) => {
       event.preventDefault()
       const input = new FormData(event.currentTarget)
-      void apply(() => {
-        const plan = readPrescription(input)
-        const text = formText(input, 'plannedReps').trim()
-        if (!repGoals || plan.kind === 'timed' || !text) return { plan }
-        const reps = readRepGoals(text, plan.workSets)
-        if (reps.length !== plan.workSets || reps.some(value => value < plan.minReps || value > plan.maxReps)) {
-          throw new Error('Укажите цель в пределах диапазона для каждого рабочего подхода.')
-        }
-        return plan.workGoals
-          ? { plan: parsePrescription({ ...plan, workGoals: plan.workGoals.map((goal, index) => ({ ...goal, reps: reps[index] })) }) }
-          : { plan, reps }
-      })
+      void apply(() => readPlannedTarget(input, !!repGoals))
     }}>
-      <PrescriptionFields compact fixed repsReadOnly={!repGoals} {...(value ? { value } : source ? { source } : {})} />
-      {repGoals && !value?.workGoals && (value?.kind ?? source?.kind) !== 'timed' && <Field label="Цели повторений по подходам">
-        <input name="plannedReps" inputMode="text" maxLength={250} defaultValue={repGoals.initial?.join('/')} />
-      </Field>}
+      <PrescriptionFields compact fixed weightUnset={weightUnset} plannedReps={repGoals?.initial} repsReadOnly={!repGoals} separateRepGoals={!!repGoals && !value?.workGoals} {...(value ? { value } : source ? { source } : {})} />
       {error && <p className="storage-error" role="alert">{error}</p>}
       <div className="data-actions" data-position-navigation={navigation || undefined}>
         <button className="data-button data-button-accent" disabled={busy}
@@ -74,7 +81,7 @@ export function PlannedPositionEditor({ name, value, source, memory, onApply, on
         setDiscard(false)
         form.current?.requestSubmit()
       }}>Применить к занятию</button>}>
-      <p>Изменения в этом окне будут потеряны. Остальной черновик занятия сохранится.</p>
+      <p>Сбросятся только изменения этого упражнения.</p>
     </ConfirmDialog>
   </ExerciseDialog>
 }

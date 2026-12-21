@@ -58,14 +58,14 @@ for (const scenario of [
     const matrix = current.getByRole('button', { name: exercise.name, exact: true })
     const sets = (parent: ReturnType<Page['locator']>) =>
       parent.locator('.plan-position-metrics > span').filter({ hasText: 'Подходы' })
-    await expect(sets(matrix)).toHaveText('Подходы' + initialCount)
+    await expect(sets(matrix.locator('..'))).toHaveText('Подходы' + initialCount)
     if (scenario.count !== initialCount) {
       await matrix.click()
       const editor = page.getByRole('dialog', { name: exercise.name, exact: true })
       await editor.getByLabel('Рабочие подходы', { exact: true }).fill('4')
       if (scenario.id === 'confirmed') await capture('matrix-editor', editor.getByLabel('Рабочие подходы', { exact: true }))
       await editor.getByRole('button', { name: /^Сохранить/ }).click()
-      await expect(sets(matrix)).toHaveText('Подходы4')
+      await expect(sets(matrix.locator('..'))).toHaveText('Подходы4')
       if (scenario.id === 'confirmed') await capture('before-start', matrix)
     }
     await current.getByRole('button', { name: 'Начать тренировку', exact: true }).click()
@@ -104,8 +104,9 @@ for (const scenario of [
       await capture('counter-after', counters)
       await guide.getByRole('button', { name: 'Количество подходов', exact: true }).click()
       await guide.getByRole('button', { name: 'Пропустить отдых' }).click()
-      await expect(guide.getByText('Разминочный подход 1 из 1', { exact: true })).toBeVisible()
-      await capture('warmup-set', guide.getByText('Разминочный подход 1 из 1', { exact: true }))
+      const warmup = guide.locator('.set-strip li[data-kind=warmup][aria-current=step]')
+      await expect(warmup).toHaveAttribute('aria-label', /Разминочный подход 1/)
+      await capture('warmup-set', warmup)
       await finishSet()
       await expect(factPanel).toContainText('1 подх.')
       await expect(preview.locator('.guide-forecast-change')).toContainText('+25%')

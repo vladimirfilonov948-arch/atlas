@@ -1,3 +1,5 @@
+import { SetTargets } from './SetTargets'
+import { AudioLines, Dumbbell, ListOrdered, SlidersHorizontal, Timer, Layers3 } from 'lucide-react'
 import { ProgramPresetControls } from './ProgramPresetControls'
 import { presetFieldNames } from '../../domain/programPresets'
 import type { PresetField, ProgramGoal, TrainingRole } from '../../domain/programPresets'
@@ -25,6 +27,7 @@ export function readPrescription(data: FormData, blankWeight = false) {
     rir: formNumber(data, 'rir'), unit: formText(data, 'unit'), weightBasis: formText(data, 'weightBasis'),
     baseWeight: blankWeight && !formText(data, 'baseWeight') ? 0 : formNumber(data, 'baseWeight'), weightStep: formNumber(data, 'weightStep'),
   })
+  if (data.has('invalidSet')) throw new Error('Проверьте значения в подходе № ' + data.get('invalidSet'))
   const previous = formText(data, 'previousWorkGoals')
   const original = previous ? parseWorkGoals(JSON.parse(previous)) : []
   function values(name: string, key: 'reps' | 'weight' | 'seconds') {
@@ -37,9 +40,13 @@ export function readPrescription(data: FormData, blankWeight = false) {
     }
     return tokens.map(token => Number(token.replace(',', '.')))
   }
+  // An explicit series takes priority. Otherwise a changed common value
+  // replaces the old series, which would mask it when parsing the plan.
   const reps = values('workGoalReps', 'reps')
-  const weights = values('workGoalWeights', 'weight')
-  const seconds = values('workGoalSeconds', 'seconds')
+  const weights = values('workGoalWeights', 'weight') ??
+    (original.length && 'baseWeight' in plan && plan.baseWeight !== original[0]?.weight ? [plan.baseWeight] : undefined)
+  const seconds = values('workGoalSeconds', 'seconds') ??
+    (original.length && plan.kind === 'timed' && plan.durationSeconds !== original[0]?.seconds ? [plan.durationSeconds] : undefined)
   if (!original.length && !reps && !weights && !seconds) return plan
   const fallback = defaultWorkGoal(plan)
   const workGoals = Array.from({ length: plan.workSets }, (_, index): WorkGoal => {
@@ -67,15 +74,17 @@ function NumberField({ name, label, min, max, value, step = 1, required = true, 
     field.dispatchEvent(new Event('input',{bubbles:true}))
     field.dispatchEvent(new Event('change',{bubbles:true}))
   }
-  return <div className="prescription-row"><label htmlFor={id}>{label}</label><div className="numeric-field">
+  return <div className="prescription-row" data-field={name}><label htmlFor={id}>
+    {name === 'baseWeight' ? <Dumbbell size={17} aria-hidden /> : name === 'workSets' ? <Layers3 size={17} aria-hidden /> :
+      name === 'restSeconds' || name === 'durationSeconds' ? <Timer size={17} aria-hidden /> : null}{label}</label><div className="numeric-field">
     {adjustable && <button type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button>}
     <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required} readOnly={readOnly}/>
     {adjustable && <button type="button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>}
   </div></div>
 }
 
-export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder, repsReadOnly = false }: {
-  repsReadOnly?: boolean;
+export function PrescriptionFields({ value, source, fixed = false, compact = false, initialMethod, optionalWeight = false, weightUnset = false, builder, plannedReps, separateRepGoals = false, repsReadOnly = false }: {
+  plannedReps?: number[] | undefined; repsReadOnly?: boolean; separateRepGoals?: boolean;
   builder?: { goal: ProgramGoal | ''; role?: TrainingRole; fields: PresetField[]; onEdit: () => void };
   optionalWeight?: boolean; weightUnset?: boolean; initialMethod?:Method | ''; value?: Prescription; source?: { kind: LoadKind; weightBasis: keyof typeof weightBases }; fixed?: boolean; compact?: boolean
 }) {
@@ -105,14 +114,22 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
   const unchanged = weight?.unit === unit && weight.weightBasis === effectiveBasis
   const context = `${kind}:${unit}:${effectiveBasis}`
   const individual = value?.kind === kind && (!weighted || unchanged) ? value.workGoals : undefined
+  const group = useId()
+  const [inputs, setInputs] = useState<Record<string,string>>({})
+  const count = Math.max(1, Math.min(50, Math.trunc(Number(inputs.workSets ?? value?.workSets ?? (initialMethod ? methods[initialMethod].workSets : 3))) || 1))
   function markManual(event: FormEvent) {
-    if (!builder || !(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return
+    if (event.target instanceof HTMLInputElement && ['workSets','minReps','durationSeconds','baseWeight','durationStep','weightStep'].includes(event.target.name)) {
+      const field = event.target.name === 'baseWeight' ? context : event.target.name
+      const raw = event.target.value
+      setInputs(previous => ({ ...previous, [field]: raw }))
+    }
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return
     const name = event.target.name
     if (name === 'minReps' || name === 'maxReps') {
       const current = event.target instanceof HTMLInputElement ? event.target.valueAsNumber : NaN
       setEditedRange(range => ({ ...range, [name]: current }))
     }
-    if (Object.hasOwn(presetFieldNames, name)) {
+    if (builder && Object.hasOwn(presetFieldNames, name)) {
       setEligible(fields => fields.filter(field => field !== name))
       builder.onEdit()
     }
@@ -153,7 +170,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
     </>}
   </>
 
-  return <div className={compact ? 'prescription-compact' : 'atlas-fields'} onInputCapture={markManual} onChangeCapture={markManual}>
+  return <div className={compact ? 'prescription-compact load-studio' : 'atlas-fields prescription-full'} onInputCapture={markManual} onChangeCapture={markManual}>
     {builder && <ProgramPresetControls kind={kind} goal={builder.goal} role={role} fields={eligible}
       onRole={setRole} onFields={setEligible} onProgression={setProgression} onApply={values => {
         setEditedRange(range => ({ ...range,
@@ -164,7 +181,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       }} range={range} />}
     {kind === value?.kind && value.warmupGoals && (kind === 'bodyweight' || unchanged) &&
       <input type="hidden" name="warmupGoals" value={JSON.stringify(value.warmupGoals)} />}
-    {!timed && <details className="prescription-advanced atlas-centered-disclosure"><summary><span>Метод тренировки{method && ' · ' + methodNames[method]}</span></summary>
+    {!timed && <details name={group} className="prescription-advanced cadence" onInvalidCapture={event => { event.currentTarget.open = true }}><summary><AudioLines size={18} aria-hidden /><span>Метод тренировки{method && ' · ' + methodNames[method]}</span></summary>
       <Field label="Метод"><Choices name="method" options={{'':'Ручной режим',...methodNames}} value={method}
         onChange={event => setMethod(event.currentTarget.value as Method | '')} /></Field>
       {method && <><p>{methods[method].reps} повт. · {methods[method].sets} подх. · отдых {methods[method].rest} · RIR {methods[method].rir}</p>
@@ -191,7 +208,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
       })}</div>
       {previewSeconds !== undefined && <p>{tempo.toUpperCase().includes("X") ? "Оценка" : "По плану"}: {previewSeconds} с/повт. · 10 повторений за {previewSeconds*10} с</p>}
     </details>}
-    <div className={compact ? 'atlas-fields' : 'prescription-basic'}>
+    <div className={compact ? 'atlas-fields load-basics' : 'prescription-basic'}>
       {fixed ? <>
         <input type="hidden" name="kind" value={kind} />
         <p className="data-description prescription-kind">{loadKinds[kind]}{weighted && ` · ${weightUnits[unit]}, ${weightBases[effectiveBasis].toLowerCase()}`}</p>
@@ -213,22 +230,22 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
         <NumberField name="maxReps" label="Максимум повторений" readOnly={repsReadOnly} min={1} max={1000} value={repetitions?.maxReps ?? (initialMethod ? methods[initialMethod].maxReps : 12)} />
       </>}
     </div>
-    {!weightUnset && <details className="prescription-advanced" key={context}>
-      <summary>Цели отдельных подходов</summary>
-      <div className="prescription-options">
-        {individual && <input type="hidden" name="previousWorkGoals" value={JSON.stringify(individual)} />}
-        {weighted && <Field label={assisted ? 'Противовес по подходам' : 'Вес по подходам'}>
-          <input name="workGoalWeights" inputMode="text" defaultValue={individual?.map(goal => goal.weight).join('/')} placeholder="Через косую черту" />
-        </Field>}
-        {timed ? <Field label="Секунды по подходам">
-          <input name="workGoalSeconds" inputMode="text" defaultValue={individual?.map(goal => goal.seconds).join('/')} placeholder="Через косую черту" />
-        </Field> : !repsReadOnly && <Field label="Повторения по подходам">
-          <input name="workGoalReps" inputMode="text" defaultValue={individual?.map(goal => goal.reps).join('/')} placeholder="Через косую черту" />
-        </Field>}
-      </div>
+    {(!weightUnset || separateRepGoals) && (weighted || timed || !repsReadOnly) && <details name={group} className="prescription-advanced round-editor" key={context}
+      onToggle={event => { if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' }) }}>
+      <summary><ListOrdered size={18} aria-hidden />Цели отдельных подходов</summary>
+      <SetTargets
+        step={timed ? Number(inputs.durationStep) || duration?.durationStep : Number(inputs.weightStep) || (weight?.weightStep ?? 2.5)}
+        min={range.minReps} max={range.maxReps} count={count}
+        unit={weightUnits[unit] + (effectiveBasis === 'perDumbbell' ? ' на гантель' : assisted ? ' противовеса' : '')}
+        initial={individual} separate={separateRepGoals} planned={plannedReps}
+        base={{
+          ...(weighted && !weightUnset ? { weight: inputs[context] ?? (unchanged ? String(weight.baseWeight) : '') } : {}),
+          ...(timed ? { seconds: inputs.durationSeconds ?? String(duration?.durationSeconds ?? (builder ? '' : 30)) }
+            : !repsReadOnly ? { reps: inputs.minReps ?? String(range.minReps) } : {}),
+        }} />
     </details>}
-    {compact ? <details className="prescription-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
-      <summary>Расширенные настройки</summary>
+    {compact ? <details name={group} className="prescription-advanced tuning" onInvalidCapture={(event) => { event.currentTarget.open = true }}>
+      <summary><SlidersHorizontal size={18} aria-hidden />Расширенные настройки</summary>
       <div className="prescription-options">{advanced}</div>
     </details> : advanced}
   </div>

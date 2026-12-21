@@ -1,29 +1,32 @@
 import type { MemoryChoice } from '../../domain/memory'
 import { catalogById } from '../../domain/exerciseCatalog'
 import { useLibraryPreferences } from '../library/useLibraryPreferences'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { SaveBeforeLeave } from '../useUnsavedChanges'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { atlasRepository, newRecordId } from '../../data/repository'
 import { dayNumber, formatDay } from '../../domain/dates'
-import { canRun, plannedComposition, plannedCatalogExercise, plannedExtraKey, plannedStages, plannedStatuses } from '../../domain/schedule'
+import { canRun, includePendingPositions, plannedPositionKey, plannedComposition, plannedCatalogExercise, plannedExtraKey, plannedStages, plannedStatuses } from '../../domain/schedule'
 import type { PlannedInput, PlannedOverrides, PlannedWorkout as Planned } from '../../domain/schedule'
 import { weekOnDate, weekTypes } from '../../domain/training'
 import type { TrainingCycle } from '../../domain/training'
-import { sessionDuration, workoutDate } from '../../domain/sessions'
-import type { WorkoutSession } from '../../domain/sessions'
+import { sessionDuration, sessionStats, workoutDate } from '../../domain/sessions'
+import type { SessionExercise, WorkoutSession } from '../../domain/sessions'
 import { presentPhases, workoutStages } from '../../domain/workoutStages'
 import { estimateWorkoutDuration, moveWorkoutItem } from '../../domain/workouts'
 import type { Exercise, Prescription, WorkoutTemplate } from '../../domain/workouts'
-import { MoreHorizontal } from 'lucide-react'
+import { AssistantRow, DayGoalDialog, targetValues } from './AssistantTargets'
+import type { DayTarget } from './AssistantTargets'
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock3, Dumbbell, Layers, MoreHorizontal } from 'lucide-react'
 import { calendarPath, sessionPath, WorkoutLaunch } from './WorkoutLaunch'
 import { Choices, Field, errorMessage } from '../formFields'
 import { assistantWorkoutName, actualLabel, timeLabel } from '../sessions/sessionLabels'
 import { useStoredData } from '../useStoredData'
 import { durationLabel } from '../workouts/labels'
+import { SetSummary } from '../sessions/SetSummary'
 import { ExercisePlanMatrix, prescriptionMetrics, sessionPlanMetrics } from '../workouts/ExercisePlanMatrix'
-import { PlannedPositionEditor } from '../workouts/PlannedPositionEditor'
+import { PlannedPositionEditor, readPlannedTarget } from '../workouts/PlannedPositionEditor'
 import { PrescriptionFields, readPrescription } from '../workouts/PrescriptionFields'
 import { CardioFields, ChecklistFields, readStages } from '../workouts/WorkoutStagesFields'
 import { exerciseCatalog } from '../../domain/exerciseCatalog'
@@ -55,8 +58,9 @@ function planInfo(template: WorkoutTemplate, session: WorkoutSession) {
 export type PlanStageRequest = { field: string }
 export type PositionNotice = { key: string; plan: Planned }
 
-export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionRequest, stageRequest, directPosition = false, compactActions = false, requireIdle, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
-  plan?: Planned | undefined; date: string; initialTemplateId?: string | undefined; positionRequest?: { key: string } | undefined; requireIdle?: boolean; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
+export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionRequest, dayTargets, stageRequest, directPosition = false, compactActions = false, requireIdle, cycle, templates: currentTemplates, exercises, onSaved, onClose, onEditState }: {
+  plan?: Planned | undefined; date: string; initialTemplateId?: string | undefined; positionRequest?: { key: string; exercise?: SessionExercise } | undefined; requireIdle?: boolean; cycle?: TrainingCycle | undefined; templates: WorkoutTemplate[];
+  dayTargets?: Map<string, SessionExercise> | undefined
   stageRequest?: PlanStageRequest | undefined; directPosition?: boolean; compactActions?: boolean
   exercises: Exercise[]; onEditState?: (dirty: boolean, busy: boolean, save?: SaveBeforeLeave) => void; onSaved: (saved: Planned) => void; onClose: () => void
 }) {
@@ -94,12 +98,13 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   }, [stageRequest])
   const formId = useId()
   const template = templates.find(({ id }) => id === templateId)
-  const items = template?.items ?? []
+  const complete = template && includePendingPositions(template)
+  const items = complete?.items ?? []
   const allPositions = items.map(({ id }) => id)
   const originalPositions = plan?.positions ?? allPositions
   const draftPositions = positions ?? allPositions
   const cycleId = plan ? plan.cycleId : cycle?.id
-  const composition = template ? plannedComposition(template, {
+  const composition = complete ? plannedComposition(complete, {
     date: day, templateId, ...(positions ? { positions } : {}), extras, ...(order ? { overrides: { order } } : {}),
   }) : []
   const library = new Map(exercises.map((exercise) => [exercise.id, exercise]))
@@ -122,6 +127,11 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     setPreview(undefined)
   }
 
+  function dayExercise(key: string) {
+    if (positionRequest?.key === key) return positionRequest.exercise
+    if (plan?.templateId === templateId && day === plan.date) return dayTargets?.get(key)
+  }
+
   function draft(edits = positionDrafts) {
     if (!template || !inherited || !mainForm.current || !mainForm.current.reportValidity()) return
     const stages = readStages(new FormData(mainForm.current))
@@ -142,13 +152,15 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
         value = readPrescription(new FormData(defaults))
       }
       if (!value) continue
-      const goals = edit?.reps ?? (original?.exerciseId === exerciseId ? original.reps : undefined)
+      const goals = edit ? edit.reps : original?.exerciseId === exerciseId ? original.reps : undefined
       const reps = value.kind !== 'timed' && goals?.length === value.workSets &&
         goals.every((rep) => rep >= value.minReps && rep <= value.maxReps) ? goals : undefined
-      if (reps || JSON.stringify(value) !== JSON.stringify(baseline)) {
+      const fixedTarget = !edit?.inheritance && (original?.fixedTarget || edit && (dayExercise(key) ||
+        template.pendingWeights?.some(item => item.id === position?.id)))
+      if (fixedTarget || reps || JSON.stringify(value) !== JSON.stringify(baseline)) {
         const carryWorkSets = position && baseline && value.workSets !== baseline.workSets &&
           (edit || (original?.exerciseId === exerciseId && original.carryWorkSets))
-        prescriptions.push({ key, exerciseId, value, ...(reps ? { reps } : {}),
+        prescriptions.push({ key, exerciseId, value, ...(fixedTarget ? { fixedTarget: true as const } : {}), ...(reps ? { reps } : {}),
           ...(carryWorkSets ? { carryWorkSets: true as const } : {}),
           ...(!edit && original?.exerciseId === exerciseId && original.oracle ? { oracle: original.oracle } : {}) })
       }
@@ -188,8 +200,13 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
     const exercise = library.get(exerciseId)
     const source = catalogById.get(exerciseId)
     const original = originalPrescriptions.get(key)
-    const value = positionDrafts[key]?.value ?? (original?.exerciseId === exerciseId ? original.value : undefined) ?? base ?? exercise?.prescription
-    return { name: exercise?.name ?? source?.name ?? 'Удалённое упражнение', value, source, exercise }
+    const snapshot = dayExercise(key)
+    const active = snapshot && targetValues(snapshot)
+    const value = positionDrafts[key]?.value ?? active?.value ?? (original?.exerciseId === exerciseId ? original.value : undefined) ?? base ?? exercise?.prescription
+    const pending = !positionDrafts[key] && !original?.fixedTarget &&
+      template?.pendingWeights?.some(item => item.exerciseId === exerciseId && plannedPositionKey(item.id) === key)
+    const reps = positionDrafts[key] ? positionDrafts[key]?.reps : active ? active.reps : original?.reps
+    return { name: exercise?.name ?? source?.name ?? 'Удалённое упражнение', value, source, exercise, pending, reps }
   }
   const editing = composition.find(({ key }) => key === positionEditor)
   const fields = editing && positionFields(editing.key, editing.exerciseId, editing.position?.prescription)
@@ -198,8 +215,8 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       if (!editing || !positionEdit.dirty) return submit(true)
       const form = positionForm.current
       if (!form?.reportValidity()) return false
-      const value = readPrescription(new FormData(form))
-      return submit(true, { ...positionDrafts, [editing.key]: { value } })
+      const { plan: value, reps } = readPlannedTarget(new FormData(form))
+      return submit(true, { ...positionDrafts, [editing.key]: { value, ...(reps ? { reps } : {}) } })
     }
   })
   return <div className="planned-workout-editor" data-position-only={directPosition || undefined}>
@@ -243,11 +260,11 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
             else current.delete(item.id)
             setPositions([...current])
             edited()
-          }} />{library.get(item.exerciseId)?.name ?? 'Упражнение'}</label>)}
+          }} />{library.get(item.exerciseId)?.name ?? catalogById.get(item.exerciseId)?.name ?? 'Упражнение'}</label>)}
         {composition.map(({ key, position, exerciseId }, index) => {
-          const { name, value, source } = positionFields(key, exerciseId, position?.prescription)
+          const { name, value, source, pending } = positionFields(key, exerciseId, position?.prescription)
           return <div className="workout-stage" key={key}>
-            {value ? <ExercisePlanMatrix name={`${index + 1}. ${name}`} metrics={prescriptionMetrics(value)}
+            {value ? <ExercisePlanMatrix name={`${index + 1}. ${name}`} metrics={prescriptionMetrics(value, pending)}
               editLabel={'Параметры · ' + name} onEdit={() => setPositionEditor(key)} />
               : source ? <ExercisePlanMatrix name={`${index + 1}. ${name}`} metrics={[]}
                 editLabel={'Параметры · ' + name} onEdit={() => setPositionEditor(key)} /> :
@@ -289,7 +306,7 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       }}><PrescriptionFields compact fixed source={source} /></form>
     })}
     {editing && fields && (fields.value || fields.source) && <PlannedPositionEditor key={editing.key} name={fields.name}
-      repGoals={{ initial: positionDrafts[editing.key]?.reps ?? originalPrescriptions.get(editing.key)?.reps }}
+      repGoals={{ initial: fields.reps }} weightUnset={!!fields.pending}
       {...(fields.value ? { value: fields.value } : fields.source ? { source: fields.source } : {})}
       {...(fields.value && fields.exercise && !fields.exercise.archived ? { memory: {
         key: editing.key, exerciseId: editing.exerciseId, name: fields.name, prescription: fields.value, templateId,
@@ -297,9 +314,9 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
         ...(editing.position?.role ? { role: editing.position.role } : {}),
         locked: !!editing.position || originalPrescriptions.has(editing.key) || !!positionDrafts[editing.key],
       } } : {})}
-      onClose={directPosition ? onClose : () => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm} navigation={compactActions}
+      onClose={directPosition ? onClose : () => setPositionEditor(undefined)} onEditState={reportPositionEdit} formRef={positionForm} navigation={compactActions && directPosition}
       onApply={async (value, reps, inheritance) => {
-        const goals = reps ?? positionDrafts[editing.key]?.reps
+        const goals = reps
         const edits = { ...positionDrafts, [editing.key]: { value, ...(goals ? { reps: goals } : {}), ...(inheritance ? { inheritance } : {}) } }
         if (directPosition) {
           if (!await submit(true, edits)) throw new Error('Проверь параметры занятия перед сохранением.')
@@ -323,9 +340,10 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
   </div>
 }
 
-function PreviewContents({ session, assistant, positionKeys, onEditPosition, positionNotice, onEditStage }: {
+function PreviewContents({ session, assistant, positionKeys, onEditPosition, positionNotice, onEditStage, detailed, onTarget }: {
+  detailed?: boolean; onTarget?: (exercise: SessionExercise, key: string, field: DayTarget['field']) => void
   assistant?: boolean
-  session: WorkoutSession; positionKeys?: string[] | undefined; onEditPosition?: ((key: string) => void) | undefined
+  session: WorkoutSession; positionKeys?: string[] | undefined; onEditPosition?: ((key: string, exercise?: SessionExercise) => void) | undefined
   positionNotice?: string | undefined; onEditStage?: ((request: PlanStageRequest) => void) | undefined
 }) {
   const schedule = session.flow?.plan
@@ -337,11 +355,13 @@ function PreviewContents({ session, assistant, positionKeys, onEditPosition, pos
       `Разминка · ${item.name}${item.kind === 'check' ? '' : ` · ${item.amount} ${item.kind === 'timer' ? 'с' : 'повт.'}`}`))}
     {session.exercises.map((exercise, index) => {
       const key = positionKeys?.[index]
-      const metrics = sessionPlanMetrics(exercise)
-      return <div className="plan-position" key={exercise.id}>
-        {key && positionNotice === key && <p className="data-feedback" role="status">Параметры упражнения сохранены.</p>}
-        <ExercisePlanMatrix name={exercise.name} role={assistant ? exercise.role : undefined} metrics={metrics}
-          {...(onEditPosition && key ? { onEdit: () => onEditPosition(key) } : {})} />
+      return <div className="plan-position" key={key ?? exercise.id}>
+        {key && positionNotice === key && <p className={assistant ? "day-confirmed" : "data-feedback"} role="status">Параметры упражнения сохранены.</p>}
+        {assistant && key && onEditPosition && onTarget ?
+          <AssistantRow index={index} exercise={exercise} saved={positionNotice === key} detailed={!!detailed} change={field => onTarget(exercise, key, field)}
+            edit={() => exercise.starterPositionId ? onTarget(exercise, key, 'weight') : onEditPosition(key, exercise)} /> :
+          <ExercisePlanMatrix name={exercise.name} metrics={sessionPlanMetrics(exercise)}
+            {...(onEditPosition && key ? { onEdit: () => onEditPosition(key) } : {})} />}
       </div>
     })}
     {schedule?.cardio && stage('cardio', 'cardioName', `Кардио · ${schedule.cardio.name} · ${timeLabel(schedule.cardio.seconds * 1000)}`)}
@@ -351,9 +371,9 @@ function PreviewContents({ session, assistant, positionKeys, onEditPosition, pos
 }
 
 export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStage, positionNotice, onChanged, compact = false, assistant = false, showAssistantDate = false, readOnly = false, exercises = [], cycle, onMoved }: {
-  onEditStage?: (request: PlanStageRequest) => void; positionNotice?: PositionNotice | undefined
+  onEditStage?: (request: PlanStageRequest, targets?: Map<string, SessionExercise>) => void; positionNotice?: PositionNotice | undefined
   showAssistantDate?: boolean
-  plan: Planned; template: WorkoutTemplate | undefined; onEdit?: () => void; onEditPosition?: (key: string) => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; readOnly?: boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
+  plan: Planned; template: WorkoutTemplate | undefined; onEdit?: (targets?: Map<string, SessionExercise>) => void; onEditPosition?: (key: string, exercise?: SessionExercise) => void; onChanged?: () => void; compact?: boolean; assistant?:boolean; readOnly?: boolean; exercises?: Exercise[]; cycle?: TrainingCycle | undefined; onMoved?: (date: string) => void
 }) {
   const [action, setAction] = useState<'skipped' | 'cancelled' | 'delete'>()
   const [busy, setBusy] = useState(false)
@@ -367,25 +387,38 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
     ? positionNotice.key : undefined
   const positionKeys = template && preview && onEditPosition && !readOnly ? (() => {
     // Local overrides intentionally have no ORACLE origin. Resolve the visible rows from the saved plan.
-    const positions = plannedComposition(template, plan).filter(({ position, key, exerciseId }) =>
+    const positions = plannedComposition(includePendingPositions(template), plan).filter(({ position, key, exerciseId }) =>
       position || exercises.some(({ id }) => id === exerciseId) ||
       plannedCatalogExercise(exerciseId, plan.overrides?.prescriptions?.find((entry) => entry.key === key && entry.exerciseId === exerciseId)?.value))
     if (positions.length === preview.exercises.length && positions.every(({ exerciseId }, index) => exerciseId === preview.exercises[index]?.exerciseId)) {
       return positions.map(({ key }) => key)
     }
   })() : undefined
+  const dayTargets = assistant && preview && positionKeys
+    ? new Map(positionKeys.map((key, index) => [key, preview.exercises[index]!])) : undefined
   const info = template && preview ? planInfo(template, preview) : undefined
   const pending = template?.pendingWeights
   const pendingItems = pending?.length && template ? [...plannedComposition(template, plan), ...pending] : undefined
   const label = action === 'skipped' ? 'Пропустить занятие' : action === 'cancelled' ? 'Отменить занятие' : 'Удалить занятие'
   const [showProgram, setShowProgram] = useState(false)
+  const [target, setTarget] = useState<DayTarget>()
+  const [savedTarget, setSavedTarget] = useState<PositionNotice>()
+  useEffect(() => {
+    if (!savedTarget) return
+    const timer = window.setTimeout(() => setSavedTarget(undefined), 2500)
+    return () => window.clearTimeout(timer)
+  }, [savedTarget])
   const week = cycle && weekOnDate(cycle, plan.date)
   const month = compactDate.format(dayNumber(plan.date) * 86400000).replace(/^\d+\s*/, '')
+  const Summary = assistant ? 'section' : Fragment
+  const duration = info?.time?.split(' мин')[0]
   return <article className="atlas-workout-card">
+    <Summary {...(assistant ? { className: 'day-cover' } : {})}>
+    {assistant && <div className="day-art" aria-hidden="true" />}
     <header className={showAssistantDate ? 'atlas-workout-heading atlas-balanced-heading assistant-next-heading' : 'atlas-workout-heading'}>
       {compact && <div className="atlas-date-tile" aria-label={formatDay(plan.date)}><strong>{Number(plan.date.slice(-2))}</strong><small>{month}</small></div>}
       <div>
-        {showAssistantDate && <p className="data-description"><time dateTime={plan.date}>{formatDay(plan.date)}</time></p>}
+        {assistant && <p className="day-date"><CalendarDays size={14} aria-hidden /><time dateTime={plan.date}>{!showAssistantDate && 'Сегодня, '}{formatDay(plan.date)}</time></p>}
         <h3>{assistant && template ? assistantWorkoutName(template.name, template.id) : template?.name ?? 'Тренировка'}</h3>
         {info && (week || !assistant) && <p className="data-description">{[week && weekTypes[week.type] + ' неделя', (!assistant && info.time)].filter(Boolean).join(' · ')}</p>}
         {!assistant && info && <p className="data-description">{info.items} упр. · {info.workSets} раб. подх.</p>}
@@ -402,7 +435,7 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
                 menu.open = false
                 menu.querySelector('summary')?.focus({ preventScroll: true })
               }
-              onEdit?.()
+              onEdit?.(dayTargets)
             }}>Изменить занятие</button>
             {assistant && <><Link to={calendarPath(plan.date, plan.id)}>{showAssistantDate ? 'Перенести занятие' : 'Расписание'}</Link><Link to="/workouts">Программы и упражнения</Link></>}
             <button type="button" onClick={() => setAction('skipped')}>Пропустить занятие</button>
@@ -412,28 +445,42 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
         </div>
       </details>}
     </header>
-    {assistant && (info || pendingItems) && <button type="button" className="assistant-metrics" aria-expanded={showProgram}
-      aria-label="Состав тренировки" onClick={() => setShowProgram(!showProgram)}>
-      <span><span>Упражнения</span><b>{info?.items ?? pendingItems?.length}</b></span>
-      <span><span>Подходы</span><b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></span>
-      <span><span>Время</span><b>{info?.time ?? 'Уточняется'}</b></span>
-    </button>}
+    {assistant && (info || pendingItems) && <div className="assistant-metrics">
+      <span><span><Dumbbell size={15} aria-hidden />Упражнения</span><b>{info?.items ?? pendingItems?.length}</b></span>
+      <span><span><Layers size={15} aria-hidden />Подходы</span><b>{info?.workSets ?? pendingItems?.reduce((count, item) => count + ('key' in item ? item.position?.prescription.workSets ?? 0 : item.prescription.workSets), 0)}</b></span>
+      <span><span><Clock3 size={15} aria-hidden />Время</span><b>{duration ? <>{duration}<small> мин</small></> : 'Уточняется'}</b></span>
+    </div>}
+      {plan.status === 'planned' && !readOnly && !showAssistantDate && (!assistant && template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
+        to={'/workouts?weights=' + encodeURIComponent(template.id)}>Указать стартовые веса</Link> :
+        onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />)}
+    </Summary>
     {plan.status === 'planned' && <>
       {!readOnly && !onChanged && <div className="atlas-split-actions">
         <button className="data-button" type="button" aria-expanded={showProgram} onClick={() => setShowProgram(!showProgram)}>Посмотреть программу</button>
         <Link className="data-button" to={calendarPath(plan.date, plan.id)}>Изменить занятие</Link>
       </div>}
-      {!readOnly && !showAssistantDate && (!assistant && template?.pendingWeights?.length ? <Link className="data-button data-button-accent atlas-primary"
-        to={'/workouts?weights=' + encodeURIComponent(template.id)}>Указать стартовые веса</Link> :
-        onMoved ? <WorkoutLaunch plan={plan} onMoved={onMoved} /> : <WorkoutLaunch plan={plan} />)}
-      {showProgram && (!assistant && template?.pendingWeights?.length ? <ul className="workout-facts">
+      {assistant && preview && <button type="button" className="day-details" aria-expanded={showProgram}
+        aria-label="Состав тренировки" onClick={() => setShowProgram(!showProgram)}>
+        Состав тренировки<span>{showProgram ? 'Кратко' : 'Подробнее'} <ChevronDown size={16} aria-hidden /></span>
+      </button>}
+      {target && <DayGoalDialog target={target} close={() => setTarget(undefined)} saved={saved => {
+        setSavedTarget({ key: target.position, plan: saved })
+        setTarget(undefined)
+        onChanged?.()
+      }} />}
+      {(assistant || showProgram) && (!assistant && template?.pendingWeights?.length ? <ul className="workout-facts">
         {template.pendingWeights.map(({ id, exerciseId, prescription }) => <li key={id}>
           <ExercisePlanMatrix name={exercises.find(({ id }) => id === exerciseId)?.name ?? catalogById.get(exerciseId)?.name ?? 'Упражнение'}
             metrics={prescriptionMetrics({ ...prescription, baseWeight: 0 }, true)} />
         </li>)}
       </ul> : previewError ? <p className="storage-error" role="alert">{previewError}</p>
         : preview ? <PreviewContents session={preview} assistant={assistant} positionKeys={positionKeys} onEditPosition={onEditPosition}
-          onEditStage={readOnly ? undefined : onEditStage} positionNotice={savedPosition} /> : <p className="data-description">Загрузка программы…</p>)}
+          onEditStage={readOnly || !onEditStage ? undefined : request => onEditStage(request, dayTargets)} detailed={showProgram}
+          onTarget={(exercise, position, field) => {
+            if (template) setTarget({ exercise, position, field, plan, template })
+          }}
+          positionNotice={savedTarget && loaded?.plan === plan && JSON.stringify(savedTarget.plan) === JSON.stringify(plan)
+            ? savedTarget.key : savedPosition} /> : <p className="data-description">Загрузка программы…</p>)}
     </>}
     {plan.sessionId && <Link className="data-button atlas-primary" to={sessionPath(plan.sessionId)}>{plan.status === 'active' ? 'Продолжить тренировку' : 'Посмотреть результаты'}</Link>}
     <ConfirmDialog open={!!action} title={label + '?'} confirmLabel={label} busy={busy} danger error={error}
@@ -455,6 +502,33 @@ export function PlannedCard({ plan, template, onEdit, onEditPosition, onEditStag
 }
 
 export function SessionDayResult({ session, assistant = false }: { session: WorkoutSession; assistant?: boolean }) {
+  if (assistant && session.endedAt !== null) {
+    const stat = sessionStats(session)
+    const duration = session.manualDurationSeconds === undefined ? sessionDuration(session, session.endedAt) : session.manualDurationSeconds * 1000
+    return <article className="atlas-workout-card day-history">
+      <section className="day-cover">
+        <div className="day-art" aria-hidden="true" />
+        <header className="atlas-workout-heading"><div>
+          <p className="day-date"><CheckCircle2 size={16} aria-hidden />Выполнена · {formatDay(workoutDate(session))}</p>
+          <h3>{assistantWorkoutName(session.name, session.templateId)}</h3>
+        </div></header>
+        <div className="assistant-metrics">
+          <span><span><Dumbbell size={15} aria-hidden />Упражнения</span><b>{stat.exercises}</b></span>
+          <span><span><Layers size={15} aria-hidden />Подходы</span><b>{stat.work}</b></span>
+          <span><span><Clock3 size={15} aria-hidden />Время</span><b>{timeLabel(duration)}</b></span>
+        </div>
+        <Link className="data-button atlas-primary" to={sessionPath(session.id)}>Посмотреть результаты</Link>
+      </section>
+      {!!session.exercises.length && <h4>Подходы и результаты</h4>}
+      {session.exercises.map(exercise => <Link className="day-record" key={exercise.id}
+        to={sessionPath(session.id) + '?exercise=' + encodeURIComponent(exercise.id)}>
+        <strong>{exercise.name}</strong>
+        <SetSummary exercise={exercise} />
+        {!exercise.sets.some(row => row.kind === 'work' && row.actual) && <small>Без рабочих подходов</small>}
+        <ChevronRight size={18} aria-hidden />
+      </Link>)}
+    </article>
+  }
   return <article className="atlas-workout-card">
     <h3>{assistant ? assistantWorkoutName(session.name, session.templateId) : session.name}</h3>
     <p className="data-description">{formatDay(workoutDate(session))} · {timeLabel(sessionDuration(session, Date.now()))}

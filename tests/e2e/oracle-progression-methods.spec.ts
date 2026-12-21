@@ -168,8 +168,10 @@ for (const scenario of scenarios) {
     if (scenario.manual) {
       await expect(recommendation.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)
       await recommendation.getByRole('button', { name: 'Изменить вручную' }).click()
-      await recommendation.getByLabel(/Базовый вес/).fill('9')
-      await recommendation.getByLabel('Цели повторений по подходам').fill('9/10')
+      await recommendation.getByLabel('Вес · подход 1').fill('9')
+      await recommendation.getByLabel('Повторы · подход 1').fill('9')
+      await recommendation.getByRole('button', { name: 'Применить ко всем' }).click()
+      await recommendation.getByLabel('Повторы · подход 2').fill('10')
       await recommendation.getByRole('button', { name: 'Подтвердить своё значение' }).click()
     } else {
       await expect(recommendation.locator('summary').first()).toContainText(scenario.saved)

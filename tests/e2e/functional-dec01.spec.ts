@@ -137,7 +137,11 @@ test('F01: редактирует нужное занятие и запуска�
   await page.locator('.workout-stage').filter({ hasText: builtin.name }).getByRole('button', { name: 'Выше' }).click()
   await page.getByRole('button', { name: 'Параметры · ' + press.name, exact: true }).click()
   await page.getByLabel('Рабочие подходы', { exact: true }).filter({ visible: true }).fill('5')
-  await page.getByRole('dialog', { name: press.name }).getByLabel('Цели повторений по подходам').fill('9/10/11/10/9')
+  const targets = page.getByRole('dialog',{name:press.name}).locator('.round-editor')
+  await targets.locator('summary').click()
+  for (const [i,n] of [9,10,11,10,9].entries()) {
+    await targets.getByLabel('Повторы · подход '+(i+1),{exact:true}).fill(String(n))
+  }
   await page.getByRole('dialog', { name: press.name }).getByRole('button', { name: 'Применить к занятию' }).click()
   await page.getByText('Разминка, кардио и заминка', { exact: true }).click()
   await page.getByRole('button', { name: 'Добавить в разминку' }).click()

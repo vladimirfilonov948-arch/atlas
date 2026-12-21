@@ -1,3 +1,4 @@
+import { SetDial } from './SetDial'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Pause, Play } from 'lucide-react'
@@ -63,14 +64,15 @@ export function SessionRest({ rest, now, paused, onChange, compact = false, goal
       {!compact && <div className="session-line">
         <h2>Отдых</h2><strong className="session-clock" aria-label="Осталось отдыха">{timeLabel(left)}</strong>
       </div>}
+      {beforeActions}
       {compact ? <div className="guide-approach">
         <button className="guide-hero rest-clock" ref={preciseTrigger} type="button" aria-label="Точная настройка отдыха"
           aria-expanded={precise} onClick={() => {
             if (precise) closePrecise()
             else { setPrecise(true); onEditingChange?.(true) }
-          }}><span>Отдых</span><strong>{timeLabel(left)}</strong></button>{goalCards}
+          }}><span>{running || !left ? 'Отдых' : 'Пауза'}</span><strong>{timeLabel(left)}</strong>
+          <SetDial rest={left / Math.max(1, rest.durationMs)} /></button>{goalCards}
       </div> : <p className="data-description" aria-live="polite">{left === 0 ? 'Отдых завершён' : running ? 'Идёт отсчёт' : 'На паузе'}</p>}
-      {beforeActions}
       {!precise && <><div className="rest-controls">
         {compact && <button className="data-button" type="button" disabled={paused} onClick={()=>adjust(-30)}>−30 с</button>}
         <button className="data-button" type="button" aria-label={pauseLabel} disabled={paused || !left} onClick={() => {
