@@ -109,7 +109,7 @@ for (const scenario of [
       await capture('warmup-set', warmup)
       await finishSet()
       await expect(factPanel).toContainText('1 подх.')
-      await expect(preview.locator('.guide-forecast-change')).toContainText('+25%')
+      await expect(preview.locator('.guide-forecast-change')).toContainText('+3 повт.')
       await capture('warmup-forecast', preview)
     }
     for (let count = 2; count <= scenario.completed; count++) {
@@ -123,7 +123,7 @@ for (const scenario of [
       await guide.getByText('Настроить занятие', { exact: true }).click()
       await guide.getByRole('button', { name: 'Завершить упражнение досрочно', exact: true }).click()
       await expect(factPanel).toContainText('3 подх.')
-      await expect(preview.locator('.guide-forecast-next')).toContainText('3 подх. × 15 повт.')
+      await expect(preview.locator('.guide-forecast-next')).toContainText('15/15/15')
       await capture('early-forecast', preview)
     } else {
       await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
@@ -132,6 +132,7 @@ for (const scenario of [
     }
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
     const recommendation = page.locator('.result-goal')
+    await page.locator('.control-method > summary').click()
     await recommendation.locator('summary').first().click()
     const accept = recommendation.getByRole('button', { name: 'Принять', exact: true })
     if (early) await expect(recommendation).toContainText('Досрочно завершено · 3 из 4 рабочих подходов')

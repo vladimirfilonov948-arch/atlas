@@ -1,11 +1,8 @@
 import type { ProgressionLoad } from '../../domain/progression'
 import type { Prescription } from '../../domain/workouts'
-import { Marble, ordinal } from '../workouts/SetTargets'
-import { weightLabel } from '../sessions/sessionLabels'
 import { loadLabel } from './LoadFields'
 
-export function GoalSetTable({ goal, plan, showHeading = true, stones = false, onEdit }: {
-  stones?: boolean
+export function GoalSetTable({ goal, plan, showHeading = true, onEdit }: {
   goal: ProgressionLoad
   plan: Prescription
   showHeading?: boolean
@@ -15,8 +12,7 @@ export function GoalSetTable({ goal, plan, showHeading = true, stones = false, o
   const weighted = 'unit' in plan && (goal.weight !== undefined || goal.workGoals?.some(row => row.weight !== undefined))
   const timed = plan.kind === 'timed'
   const heading = <><b>Следующая цель</b><span>{count} раб. подх.</span></>
-  const table = <table className={stones ? 'goal-sets stone-summary' : 'goal-sets'} aria-label="Цели по рабочим подходам">
-    {stones && <caption>{weighted ? weightLabel(plan)+' × повт.' : timed ? 'Время' : 'Повторы'}</caption>}
+  const table = <table className="goal-sets" aria-label="Цели по рабочим подходам">
     <thead><tr>
       <th scope="col">Подход</th>
       {weighted && <th scope="col">{plan.kind === 'assisted' ? 'Противовес' : 'Вес'}</th>}
@@ -26,20 +22,16 @@ export function GoalSetTable({ goal, plan, showHeading = true, stones = false, o
       const row = goal.workGoals?.[index]
       const weight = row?.weight ?? goal.weight
       const duration = row?.seconds ?? goal.seconds
-      const edit = (metric: 'weight' | 'reps' | 'seconds') => {
-        if (!onEdit) return null
+      const edit = (metric: 'weight' | 'reps' | 'seconds', value: string | number) => {
+        if (!onEdit) return value
         const title = metric === 'weight' ? 'Вес' : metric === 'reps' ? 'Повторы' : 'Время'
-        return <button type="button" className="stone-tap" aria-label={title+' · подход '+(index+1)}
-          onClick={()=>onEdit(index,metric)}/>
+        return <button type="button" className="target-edit" aria-label={title+' · подход '+(index+1)}
+          onClick={()=>onEdit(index,metric)}>{value}</button>
       }
       return <tr key={index}>
-        <th scope="row">{stones
-          ? <><Marble index={index}/><span className="sr-only">{index+1}</span><em aria-hidden>{ordinal(index+1)}</em></>
-          : index + 1}</th>
-        {weighted && <td>{weight === undefined ? '—' : stones
-          ? <>{String(weight).replace('.', ',')}<span className="sr-only"> {weightLabel(plan)}</span></>
-          : loadLabel({ weight }, plan)}{edit('weight')}</td>}
-        <td>{timed ? duration === undefined ? '—' : duration + ' с' : row?.reps ?? goal.reps?.[index] ?? '—'}{edit(timed ? 'seconds' : 'reps')}</td>
+        <th scope="row">{index+1}</th>
+        {weighted && <td>{edit('weight',weight === undefined ? '–' : loadLabel({ weight }, plan))}</td>}
+        <td>{edit(timed ? 'seconds' : 'reps',timed ? duration === undefined ? '–' : duration + ' с' : row?.reps ?? goal.reps?.[index] ?? '–')}</td>
       </tr>
     })}</tbody>
   </table>

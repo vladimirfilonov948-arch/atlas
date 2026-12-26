@@ -2,7 +2,9 @@ import { loadFromWorkGoals } from '../../domain/progression'
 import type { ProgressionLoad } from '../../domain/progression'
 import { weightUnits } from '../../domain/workouts'
 import type { Prescription } from '../../domain/workouts'
-import { Field, formText } from '../formFields'
+import { SetTargets } from '../workouts/SetTargets'
+import { loadTargets } from '../../domain/nextGoals'
+import { formText } from '../formFields'
 import { weightLabel } from '../sessions/sessionLabels'
 
 export function loadLabel(load: ProgressionLoad, plan?: Prescription) {
@@ -27,6 +29,7 @@ export function readRepGoals(raw: string, count: number) {
 }
 
 export function readLoad(data: FormData, plan: Prescription): ProgressionLoad {
+  if (data.has('invalidSet')) throw new Error('Проверьте подход № ' + data.get('invalidSet'))
   const numbers = (name: string, integer: boolean) => {
     const parts = formText(data, name).trim().split(/[\s/]+/)
     if (parts.some(text => !(integer ? /^\d+$/ : /^\d+(?:[.,]\d+)?$/).test(text))) throw new Error('Введите число или цели через косую черту.')
@@ -46,14 +49,10 @@ export function readLoad(data: FormData, plan: Prescription): ProgressionLoad {
 }
 
 export function LoadFields({ plan, initial }: { plan: Prescription; initial: ProgressionLoad }) {
-  return <div className="atlas-fields">
-    {'baseWeight' in plan && <Field label={`Базовый вес, ${weightLabel(plan)}`}>
-      <input name="progressWeight" inputMode="text" defaultValue={initial.weight ?? initial.workGoals?.map(goal => goal.weight).join('/')} required />
-    </Field>}
-    {plan.kind === 'timed' ? <Field label="Базовая длительность, с">
-      <input name="progressSeconds" inputMode="text" defaultValue={initial.seconds ?? initial.workGoals?.map(goal => goal.seconds).join('/')} required />
-    </Field> : <Field label="Цели повторений по подходам">
-      <input name="progressReps" inputMode="text" defaultValue={initial.reps?.join('/')} maxLength={250} required />
-    </Field>}
-  </div>
+  const goals = loadTargets(plan, initial)
+  return <SetTargets manual count={plan.workSets} initial={goals} unit={weightLabel(plan)}
+    step={plan.kind === 'timed' ? plan.durationStep : 'weightStep' in plan ? plan.weightStep : 1}
+    base={plan.kind === 'timed' ? { seconds: String(plan.durationSeconds) } : {
+      ...('baseWeight' in plan ? { weight: String(plan.baseWeight) } : {}), reps: String(plan.minReps),
+    }} />
 }

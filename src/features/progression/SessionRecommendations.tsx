@@ -62,6 +62,9 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
   const [notice, setNotice] = useState<string>()
   const lock = useRef(false)
 
+  const validSelection = selected.filter(id => data?.some(entry =>
+    !entry.confirmed && entry.available && entry.record?.status === 'pending' && entry.record.id === id))
+
   async function perform(action: () => Promise<void>, message: string) {
     if (lock.current) return
     lock.current = true
@@ -107,11 +110,11 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const exercise = session.exercises.find((item) => item.id === entry.exerciseId)
       if (!exercise) return null
       const id = row?.id
-      const ready = row?.status === 'pending' && available
+      const ready = !entry.confirmed && row?.status === 'pending' && available
       const hasProposal = recommendation.kind === 'increase' || recommendation.kind === 'reps'
       const suggested = ready && hasProposal
       const manualEstimate = ready && recommendation.kind === 'manual'
-      const localEstimate = !row && !exercise.origin && (hasProposal || recommendation.kind === 'hold' || recommendation.kind === 'manual')
+      const localEstimate = !entry.confirmed && !row && !exercise.origin && (hasProposal || recommendation.kind === 'hold' || recommendation.kind === 'manual')
       const transferable = 'transferable' in entry && entry.transferable
       const facts = exercise.sets.filter((set) => set.kind === 'work' && set.status === 'done' && set.actual)
         .map((set) => actualLabel(exercise.adjusted, set.actual!))
@@ -125,7 +128,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
       const unit = performance.timed ? 'с' : 'повт.'
       const planned = entry.planned
       const splitPlannedLoad = compact && planned?.load.weight !== undefined && !!planned.load.reps?.length
-      const stored = 'target' in entry ? entry.target : undefined
+      const stored = entry.confirmed ?? ('target' in entry ? entry.target : undefined)
       const goal = suggested || localEstimate || manualEstimate ? recommendation.proposed : stored ?? row?.applied ?? recommendation.current
       const goalPlan = { ...exercise.base, workSets: goal.workSets ?? goal.workGoals?.length ?? exercise.base.workSets,
         ...(goal.workGoals ? { workGoals: goal.workGoals } : {}) }
@@ -180,14 +183,14 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         setError(undefined)
       }
       const goalFields = <>
-        {individual && <GoalSetTable stones={compact} goal={goal} plan={exercise.base}
+        {individual && <GoalSetTable goal={goal} plan={exercise.base}
           onEdit={compact && ready && !busy ? editGoal : undefined} />}
         <div className={compact ? 'session-line progression-target' : 'session-line'}>
           {!individual && <div><p className="atlas-kicker">{suggested ? 'Рекомендуемая цель' : (localEstimate || manualEstimate) ? 'Ориентир для следующего занятия' : stored || row?.applied ? 'Сохранённая цель' : 'Цель по плану'}</p>
             <strong>{load || (goal.reps ? `${goal.reps.length} подх.` : `${exercise.base.workSets} подх.`)}</strong></div>}
           {ready ? <button className="data-button" type="button" aria-expanded={editing === id} disabled={busy}
             onClick={() => editing === id ? setEditing(undefined) : editGoal()}><Pencil size={14} /> Изменить вручную</button>
-            : path && stored && <Link className="data-button" to={path}><Pencil size={14} /> Изменить цель</Link>}
+            : path && stored && !entry.confirmed && <Link className="data-button" to={path}><Pencil size={14} /> Изменить цель</Link>}
         </div>
         {!individual && goal.reps && <ol className="progression-set-goals">
           {goal.reps.map((value, index) => {
@@ -261,7 +264,7 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         {recommendation.warnings.length > 0 && <ul className="guide-forecast-warnings">
           {recommendation.warnings.map(warning => <li key={warning}>{warning}</li>)}
         </ul>}
-        {!changing && id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
+        {!entry.confirmed && !changing && id && (ready || row?.status === 'review' || row?.status === 'pending') && <div className="data-actions">
           {(suggested || manualEstimate) && <button className="data-button data-button-accent" type="button" disabled={busy}
             onClick={() => propose([{ id, action: 'accept' }])}>{compact && <Check size={17}/>}{manualEstimate ? 'Перенести факт' : 'Принять'}</button>}
           {suggested && (!compact || data.length > 1) && <label className="progression-check"><input aria-label="Выбрать для общего подтверждения" type="checkbox" checked={selected.includes(id)} disabled={busy}
@@ -282,12 +285,12 @@ export function SessionRecommendations({ session, compact = false, scheduleRevis
         </GoalExplanation>}
       </article>
       return compact ? <details key={entry.exerciseId} className="result-goal" data-exercise-id={entry.exerciseId}><summary>
-        <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {suggested ? 'к подтверждению' :
+        <b>{exercise.name}</b><span>{loadLabel(goal,exercise.base)} · {entry.confirmed ? 'сохранена' : suggested ? 'к подтверждению' :
           (localEstimate || manualEstimate) ? 'ориентир' : row?.status === 'accepted' ? 'применена' : row?.status === 'rejected' ? 'отклонена' : 'базовая цель'}</span></summary>{detail}</details> : detail
     })}
-    {selected.length > 0 && <div className="data-actions">
+    {validSelection.length > 0 && <div className="data-actions">
       <button className="data-button data-button-accent" type="button" disabled={busy} onClick={() =>
-        propose(selected.map((id) => ({ id, action: 'accept' })))}>Принять выбранные ({selected.length})</button>
+        propose(validSelection.map((id) => ({ id, action: 'accept' })))}>Принять выбранные ({validSelection.length})</button>
     </div>}
     <ConfirmDialog open={undo !== undefined} title="Отменить автоматическое обновление?" confirmLabel="Отменить обновление"
       busy={busy} danger={false} error={error} onCancel={() => { setUndo(undefined); setError(undefined) }}

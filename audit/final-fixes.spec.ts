@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createBackup } from '../src/data/backup'
-import { fixture, at, longExercise } from './fixture'
+import { fixture, lightWeekWeight, at, longExercise } from './fixture'
 
 const output = process.env.ATLAS_AUDIT_EVIDENCE ?? 'audit-results/evidence'
 mkdirSync(output, { recursive: true })
@@ -34,8 +34,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Ассистент', exact: true }).click()
     const position = await openPosition(page)
     const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
-    // The light week uses 75% of the template weight (37.125 kg).
-    await expect(weight).toHaveValue('27.844')
+    await expect(weight).toHaveValue(String(lightWeekWeight))
     await weight.fill('44.375')
     await page.goBack()
     const confirm = page.getByRole('dialog', { name: 'Уйти без сохранения?' })

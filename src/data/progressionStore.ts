@@ -27,17 +27,6 @@ function sameWarmup(a: Prescription, b: Prescription) {
     JSON.stringify(a.warmupGoals) === JSON.stringify(b.warmupGoals)
 }
 
-function canApplyAssistantGoal(forecast: ReturnType<typeof forecastProgression>) {
-  const { status, recommendation, analysis } = forecast
-  if (status !== 'final' || !['reps', 'increase', 'hold'].includes(recommendation.kind) ||
-    analysis.context.progression === 'manual' || recommendation.warnings.length ||
-    analysis.work.some(row => row.status !== 'done' || !row.actual || !row.initialTarget) ||
-    recommendation.proposed.workSets !== undefined || analysis.automaticBlockers.includes('local-exercise') ||
-    analysis.automaticBlockers.includes('planned-override')) return false
-  // An explicit step of weight still requires the position's permission. Rep goals may reuse a weight the athlete actually recorded.
-  return recommendation.kind !== 'increase' || analysis.context.kind === 'timed' || analysis.context.policy.autoWeight === true
-}
-
 export class ProgressionStore {
   constructor(private readonly db: AtlasDatabase, private readonly createId: () => string) {}
 
@@ -145,7 +134,7 @@ export class ProgressionStore {
     if (rows.length) await this.db.progressionRecords.bulkAdd(rows)
   }
 
-  async sessionSaved(before: WorkoutSession, after: WorkoutSession, mode: 'legacy' | 'assistant' | 'manual' = 'legacy') {
+  async sessionSaved(before: WorkoutSession, after: WorkoutSession, mode: 'legacy' | 'manual' = 'legacy') {
     if (after.endedAt === null) return
     if (before.endedAt === null) {
       const rows = after.exercises.flatMap((item) => {
@@ -160,8 +149,8 @@ export class ProgressionStore {
         if (item && exercise && this.matches(row, item, state) &&
           (!row.recommendation.proposed.warmupGoals || sameWarmup(item.prescription, exercise.base))) {
           const forecast = forecastProgression(after, exercise)
-          if (mode === 'assistant' ? canApplyAssistantGoal(forecast) : forecast.canAutoApply) {
-            await this.decide([{ id: row.id, action: 'accept' }], mode === 'assistant' ? 'assistant' : true)
+          if (forecast.canAutoApply) {
+            await this.decide([{ id: row.id, action: 'accept' }], true)
           }
         }
       }
@@ -239,7 +228,7 @@ export class ProgressionStore {
     }))
   }
 
-  async decide(decisions: ProgressionDecision[], automatic: boolean | 'assistant' = false) {
+  async decide(decisions: ProgressionDecision[], automatic = false) {
     if (!decisions.length || new Set(decisions.map(({ id }) => id)).size !== decisions.length) {
       throw new AtlasDataError('Выберите разные рекомендации.')
     }
@@ -276,7 +265,7 @@ export class ProgressionStore {
       const forecast = forecastProgression(session, exercise, includeWarmup || row.modelVersion !== oracleModelVersion)
       const { recommendation, evidence } = forecast
       if ((decision.expected && decision.expected !== oracleDecisionToken(forecast)) ||
-        (automatic === 'assistant' ? !canApplyAssistantGoal(forecast) : automatic && !forecast.canAutoApply) ||
+        (automatic && !forecast.canAutoApply) ||
         (recommendation.proposed.warmupGoals && !sameWarmup(item.prescription, exercise.base))) {
         throw new AtlasDataError('Рекомендация изменилась. Проверьте обновлённую цель перед подтверждением.')
       }
@@ -379,6 +368,17 @@ export class ProgressionStore {
       return { ...row, sourceDate: session?.startedAt,
         needsReview: !!stale || (!!row.sessionId && reviews.has(JSON.stringify([row.sessionId, row.templateId, row.positionId]))) }
     })
+  }
+
+  async replaceTargets(templateId: string, positionId: string, plan: Prescription, sessionId: string) {
+    const { template, item, state } = await this.position(templateId, positionId)
+    if (!template || !item) throw new AtlasDataError('Позиция уже удалена.')
+    const updated = { ...item, ...protectTargetFields(item, true), prescription: plan }
+    await this.db.templates.put({ ...template, items: template.items.map(row => row.id === positionId ? updated : row) })
+    await this.setState(templateId, updated, state?.policy ?? defaultPolicy)
+    await this.markPosition(templateId, positionId)
+    await this.addHistory(template, item, baseLoad(item.prescription, state?.reps), baseLoad(plan),
+      'Цель сохранена в программе.', 'manual', sessionId)
   }
 
   async updatePosition(

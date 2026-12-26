@@ -164,6 +164,7 @@ for (const scenario of scenarios) {
     await guide.getByRole('button', { name: 'Завершить тренировку' }).click()
 
     const recommendation = page.locator('.result-goal')
+    await page.locator('.control-method > summary').click()
     await recommendation.locator('summary').first().click()
     if (scenario.manual) {
       await expect(recommendation.getByRole('button', { name: 'Принять', exact: true })).toHaveCount(0)

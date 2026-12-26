@@ -129,6 +129,7 @@ test('10 · двойная прогрессия переносит 51,25 кг в
   await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
   await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
   const decision = page.locator('.result-goal')
+  await page.locator('.control-method > summary').click()
   await decision.locator('summary').first().click()
   await decision.getByRole('button', { name: 'Принять', exact: true }).click()
   const dialog = page.getByRole('dialog')

@@ -18,7 +18,7 @@ export function formText(data: FormData, field: string): string {
 
 export function formNumber(data: FormData, field: string): number {
   const value = formText(data, field).trim()
-  return value ? Number(value) : NaN
+  return value ? Number(value.replace(',', '.')) : NaN
 }
 
 export function errorMessage(cause: unknown) {

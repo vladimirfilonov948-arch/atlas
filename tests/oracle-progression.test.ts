@@ -225,7 +225,7 @@ it('P12/P13: абсолютная цель применяется один ра�
     const lightGoal = await repo.previewPlanned(light.id)
     expect(lightGoal?.week?.type).toBe('light')
     expect(lightGoal?.exercises[0]?.sets.map((set) => set.target)).toMatchObject([
-      { weight: 6.75, goalReps: 12 }, { weight: 6.75, goalReps: 12 },
+      { weight: 7, goalReps: 12 }, { weight: 7, goalReps: 12 },
     ])
     const correction = structuredClone(saved)
     correction.exercises[0]!.sets[0]!.actual!.reps = 14

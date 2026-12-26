@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Check, Copy, RotateCcw } from 'lucide-react'
 import type { WorkGoal } from '../../domain/workouts'
 
@@ -18,6 +18,7 @@ type Props = {
   initial?: WorkGoal[] | undefined
   planned?: number[] | undefined
   separate?: boolean
+  unify?: boolean
   manual?: boolean
   unit?: string
   step?: number | undefined
@@ -29,61 +30,19 @@ const names = { weight: 'Вес', reps: 'Повторы', seconds: 'Время' 
 const numeric = (text: string) => Number(text.replace(',', '.'))
 const format = (text: string) => text.replace('.', ',')
 
-export function ordinal(index: number) {
-  return ['','X','XX','XXX','XL','L'][Math.floor(index / 10)]! +
-    ['', 'I','II','III','IV','V','VI','VII','VIII','IX'][index % 10]
-}
-
-// Three cuts of the same stone. Keep the numbers as live text above the relief.
-export const Marble = memo(function Marble({ index }: { index: number }) {
-  const id = useId()
-  const cut = [
-    'M5 18 11 8 24 6 29 9 34 6 78 4 91 9 97 23 95 74 97 82 90 108 73 112 18 110 6 104 3 81 6 74Z',
-    'M4 23 9 10 18 5 64 4 72 6 77 5 90 8 96 16 94 52 97 58 94 102 83 110 42 111 36 109 30 112 12 109 5 98Z',
-    'M4 17 14 6 52 7 58 4 88 7 96 18 94 30 97 36 95 94 92 105 85 111 67 109 59 112 14 110 5 100 6 59 3 54Z',
-  ][index % 3]
-  return <svg className="marble" viewBox="0 0 100 116" preserveAspectRatio="none" aria-hidden>
-    <defs>
-      <linearGradient id={id+'tone'} x2=".6" y2="1">
-        <stop stopColor="#fff8e9"/><stop offset=".48" stopColor="#efdec6"/><stop offset="1" stopColor="#c6a889"/>
-      </linearGradient>
-      <clipPath id={id+'cut'}><path d={cut}/></clipPath>
-      <filter id={id+'grain'}><feTurbulence type="fractalNoise" baseFrequency=".48" numOctaves="3" seed={index%3+1} stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
-    </defs>
-    <g clipPath={'url(#'+id+'cut)'}>
-      <rect width="100" height="116" fill="#94735f"/>
-      <path d="M0 0H100L90 16 70 13 16 17 0 30Z" fill="#fff5df"/>
-      <path d="M0 0 13 15 11 93 0 108Z" fill="#e0c3a2"/>
-      <path d="M96 0 100 36 91 72 86 43Z" fill="#bea184"/>
-      <path d="M0 102 20 96 77 97 94 108 64 103 58 115 24 109Z" fill="#b0937e"/>
-      <path d="M11 20 18 13 82 12 90 17 88 93 82 102 22 101 11 96 9 62Z" fill={'url(#'+id+'tone)'} stroke="#fff1d2" strokeWidth=".8"/>
-      <g transform={index%2 ? 'translate(100 0) scale(-1 1)' : ''} fill="none" stroke="#997a69" opacity=".46">
-        <path d="M4 78 18 86 24 87 30 92 40 95 48 110M24 87 27 91 36 96M62 0 69 20 79 25 84 34 106 40M79 25 87 24 98 29"/>
-        <path d="M1 22 15 34 21 41 37 52 65 65 76 74 104 84M18 88 48 100 67 121" opacity=".3" strokeWidth="2"/>
-      </g>
-      <path d="M5 104 21 91 17 101 27 107 14 109M78 11 89 17 95 31 91 2" fill="#fff6df" opacity=".65"/>
-      <rect width="100" height="116" filter={'url(#'+id+'grain)'} opacity=".34" style={{ mixBlendMode:'multiply' }}/>
-    </g>
-  </svg>
-})
-
-export function SetTargets({ controlled, focusMetric, start = 0, count, base, initial, planned, separate, manual, unit, step, min, max }: Props) {
+export function SetTargets({ controlled, focusMetric, start = 0, count, base, initial, planned, separate, manual, unify, unit, step, min, max }: Props) {
   const [changes, setChanges] = useState<Record<number, Values>>({})
   const [selected, setSelected] = useState(start)
   const [copied, setCopied] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
   const active = Math.min(selected, count - 1)
-  useLayoutEffect(() => {
-    const track = strip.current
-    const stone = track?.children[active] as HTMLElement | undefined
-    if (track && stone && track.scrollWidth > track.clientWidth) {
-      track.scrollLeft = stone.offsetLeft - (track.clientWidth - stone.offsetWidth) / 2
-    }
-  }, [active, count])
   const columns = (Object.keys(base) as Metric[]).filter(key => base[key] !== undefined)
   const main = columns[0]!
-  const rows = Array.from({ length: count }, (_, i) => i)
+  const [expanded, setExpanded] = useState(false)
+  const shared = unify && !expanded && count > 1 && initial?.length &&
+    initial.every(goal => columns.every(key => goal[key] === initial[0]?.[key]))
+  const rows = Array.from({ length: shared ? 1 : count }, (_, i) => i)
   function original(i: number, key: Metric) {
     return key === 'reps' && separate ? planned?.[i] : initial?.[i]?.[key]
   }
@@ -127,7 +86,6 @@ export function SetTargets({ controlled, focusMetric, start = 0, count, base, in
   const issue = rows.find(i => columns.some(key => (controlled || manual || changes[i]?.[key] !== undefined) && invalid(i,key)))
   const bad = issue === undefined ? undefined : columns.find(key => invalid(issue,key))
   const number = (i: number) => controlled?.indices?.[i] ?? i+1
-  const title = columns.map(key => key === 'weight' ? unit : key === 'seconds' ? 'с' : 'повт.').join(' × ')
   const copyLabel = copied ? 'Применено ко всем' : 'Применить ко всем'
   return <div className="round-targets" ref={root}>
     {issue !== undefined && <input type="hidden" name="invalidSet" value={number(issue)} />}
@@ -136,25 +94,26 @@ export function SetTargets({ controlled, focusMetric, start = 0, count, base, in
       {separate && <input type="hidden" name="initialPlannedReps" value={planned?.join('/') ?? ''} />}
       {columns.map(key => <input type="hidden" key={key} name={fields[key]} value={payload(key)} />)}
     </>}
-    <div className="stone-hall">
-      <div className="day-art" aria-hidden/>
-      <div className="stone-title">
-        <strong aria-live="polite">{copied ? copyLabel : title}</strong>
-        {count > 1 && <button type="button" disabled={columns.some(key=>invalid(active,key))}
+    <div className="target-grid" data-dual={columns.length>1} data-shared={!!shared}>
+      <div className="target-actions">
+        {shared ? <button type="button" onClick={() => {
+          const first = Object.fromEntries(columns.map(key => [key, value(0, key)]))
+          update(Object.fromEntries(Array.from({ length: count }, (_, i) => [i, first])))
+          setExpanded(true)
+        }}>По подходам</button> : count > 1 && <button type="button" disabled={columns.some(key=>invalid(active,key))}
           aria-label={copyLabel} title={copyLabel} onClick={()=>{
             const chosen = Object.fromEntries(columns.map(key=>[key,value(active,key)]))
             update(Object.fromEntries(rows.map(i=>[i,chosen])),true)
-          }}>{copied ? <Check size={19}/> : <Copy size={18}/>}</button>}
+          }}>{copied ? <Check size={17}/> : <Copy size={17}/>}<span aria-live="polite">{copyLabel}</span></button>}
         <button type="button" aria-label="Сбросить" title="Сбросить" disabled={!Object.keys(changes).length}
           onClick={()=>update({})}><RotateCcw size={18}/></button>
       </div>
-      <div ref={strip} className="stone-strip" role="group" aria-label="Цели по подходам">
-        {rows.map(i => <div key={i} className="set-stone" data-active={active===i} data-dual={columns.length>1}
-          onClick={event => {
-            if (!(event.target instanceof HTMLInputElement)) event.currentTarget.querySelector('input')?.focus()
-          }}>
-          <Marble index={i}/>
-          <em aria-hidden>{ordinal(number(i))}</em>
+      <div className="target-line target-legend" aria-hidden>
+        <span>№</span>{columns.map(key => <span key={key}>{key === 'weight' ? 'Вес, '+unit : key === 'seconds' ? 'Время, с' : names[key]}</span>)}
+      </div>
+      <div ref={strip} className="target-rows" role="group" aria-label="Цели по подходам">
+        {rows.map(i => <div key={i} className="target-line" data-active={active===i}>
+          <span aria-hidden>{number(i)}</span>
           {columns.map(key => {
             const [low,high,delta] = limits[key]
             const raw = value(i,key)
@@ -174,6 +133,12 @@ export function SetTargets({ controlled, focusMetric, start = 0, count, base, in
                 }
               }} />
           })}
+          {i > 0 && <button type="button" aria-label={'Скопировать предыдущий · подход '+number(i)}
+            title="Как в предыдущем" disabled={columns.some(key => invalid(i-1,key))}
+            onClick={()=>{
+              setSelected(i)
+              update({ ...changes,[i]:Object.fromEntries(columns.map(key=>[key,value(i-1,key)])) })
+            }}><Copy size={16}/></button>}
         </div>)}
       </div>
     </div>

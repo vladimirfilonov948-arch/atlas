@@ -36,6 +36,7 @@ export interface AtlasData {
   templates?: WorkoutTemplate[]
   sessions?: WorkoutSession[]
   planned?: PlannedWorkout[]
+  nextGoals?: import('../domain/nextGoals').NextGoal[]
   progressionStates?: ProgressionState[]
   progressionRecords?: ProgressionRecord[]
   progressionHistory?: ProgressionChange[]

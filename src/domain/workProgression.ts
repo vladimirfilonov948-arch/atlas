@@ -5,6 +5,15 @@ import type { Prescription, WorkGoal } from './workouts'
 export const sameWeight = (left: number | undefined, right: number | undefined) =>
   left === right || (left !== undefined && right !== undefined && Math.abs(left - right) <= 1e-8)
 
+// The measured weight is a known equipment setting. Preserve its offset from zero (e.g. a sled).
+export function scaledWeight(weight: number, ratio: number, plan: Prescription) {
+  if (!('weightStep' in plan) || ratio === 1) return weight
+  const calculated = plan.kind === 'assisted' ? weight / ratio : weight * ratio
+  const step = plan.weightStep
+  const steps = Math.min(Math.floor((2000 - weight) / step + 1e-8), Math.round((calculated - weight) / step))
+  return Math.max(0, Number((weight + steps * step).toFixed(9)))
+}
+
 export function goalFromTarget(plan: Prescription, target: SetTarget): WorkGoal {
   if (plan.kind === 'timed') return { seconds: target.seconds ?? plan.durationSeconds }
   return { reps: target.goalReps ?? target.minReps ?? plan.minReps,
@@ -49,7 +58,8 @@ export function proposeWorkGoals(plan: Prescription, rows: WorkRow[], policy: Pr
     let weight = fact.weight
     let reps = manual ? fact.reps : linear || !met ? goal.reps! : fact.reps + 1
     if (weight !== undefined && !manual && (advance || fact.reps < plan.minReps)) {
-      const proposed = within(Number((weight + (advance ? step : -step)).toFixed(9)), 0, 2000)
+      const stepped = Number((weight + (advance ? step : -step)).toFixed(9))
+      const proposed = stepped > 2000 ? weight : Math.max(0, stepped)
       if (advance && !sameWeight(proposed, weight)) {
         increasedWeight = true
         reps = linear ? goal.reps! : plan.minReps

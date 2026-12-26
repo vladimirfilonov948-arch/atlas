@@ -116,7 +116,7 @@ test('ассистент восстанавливает этапы, подход
   }
   await expect(guide.getByRole('button', { name: 'Пропустить отдых' })).toHaveCount(0)
   await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
-  await expect(guide.getByText('+9,4%', { exact: true })).toBeVisible()
+  await expect(guide.getByText('+3 повт.', { exact: true })).toBeVisible()
   await expect(guide.getByRole('button', { name: /^Сделано/ })).toContainText('35 повт.')
   await expect(guide.getByText('Новый личный рекорд')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
@@ -133,6 +133,7 @@ test('ассистент восстанавливает этапы, подход
   const facts = page.getByRole('region', { name: 'Результаты по упражнениям' })
   await facts.getByText('Подтягивания', { exact: true }).click()
   await expect(facts.locator('.fact-row strong')).toHaveText(['10 повт.', '9 повт.', '8 повт.', '8 повт.'])
+  await page.locator('.control-method > summary').click()
   await page.locator('.result-goal > summary').filter({hasText:'Подтягивания'}).click()
   await expect(page.locator('.result-goal .warmup-details')).toHaveCount(0)
   await expect(page.getByText('Ожидает подтверждения.')).toBeVisible()

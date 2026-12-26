@@ -541,7 +541,7 @@
   font-size: 16px;
 }
 .atlas-field input[type='date'] { display: block; }
-.atlas-field input:is([type='date'], [type='number']):where(:not(.progression-panel *, .guide-forecast *)),
+.atlas-field input:is([type='date'], [type='number'], [inputmode='decimal']):where(:not(.progression-panel *, .guide-forecast *)),
 .numeric-field input:where(:not(.progression-panel *, .guide-forecast *)) {
   text-align: center;
   font-variant-numeric: tabular-nums;

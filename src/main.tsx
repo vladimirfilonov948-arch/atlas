@@ -13,6 +13,7 @@ import './styles/assistant.css'
 import './styles/assistant-session.css'
 import './styles/layout.css'
 import './styles/assistant-studio.css'
+import './styles/control.css'
 import { startOffline } from './app/offline'
 
 const root = document.getElementById('root')

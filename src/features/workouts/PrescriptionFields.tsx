@@ -65,12 +65,13 @@ function NumberField({ name, label, min, max, value, step = 1, required = true, 
 }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
+  const decimal = name === 'baseWeight' || name === 'weightStep'
   const adjustable = ['baseWeight','workSets','restSeconds','durationSeconds'].includes(name)
   function adjust(direction:number) {
     const field=input.current
     if (!field) return
-    const amount=name==='baseWeight' ? Number(new FormData(field.form!).get('weightStep')) || 1 : name==='restSeconds' ? 15 : 1
-    field.value=String(Math.min(max,Math.max(min,Number(((field.valueAsNumber || 0)+direction*amount).toFixed(3)))))
+    const amount=name==='baseWeight' ? formNumber(new FormData(field.form!), 'weightStep') || 1 : name==='restSeconds' ? 15 : 1
+    field.value=String(Math.min(max,Math.max(min,Number(((Number(field.value.replace(',', '.')) || 0)+direction*amount).toFixed(3)))))
     field.dispatchEvent(new Event('input',{bubbles:true}))
     field.dispatchEvent(new Event('change',{bubbles:true}))
   }
@@ -78,7 +79,9 @@ function NumberField({ name, label, min, max, value, step = 1, required = true, 
     {name === 'baseWeight' ? <Dumbbell size={17} aria-hidden /> : name === 'workSets' ? <Layers3 size={17} aria-hidden /> :
       name === 'restSeconds' || name === 'durationSeconds' ? <Timer size={17} aria-hidden /> : null}{label}</label><div className="numeric-field">
     {adjustable && <button type="button" aria-label={'Уменьшить: '+label} onClick={()=>adjust(-1)}>−</button>}
-    <input id={id} ref={input} name={name} type="number" min={min} max={max} step={step} defaultValue={value} required={required} readOnly={readOnly}/>
+    <input id={id} ref={input} name={name} type={decimal ? 'text' : 'number'} inputMode={decimal ? 'decimal' : 'numeric'}
+      pattern={decimal ? '[0-9]+([.,][0-9]+)?' : undefined} onFocus={event => event.currentTarget.select()}
+      min={min} max={max} step={step} defaultValue={value} required={required} readOnly={readOnly} />
     {adjustable && <button type="button" aria-label={'Увеличить: '+label} onClick={()=>adjust(1)}>+</button>}
   </div></div>
 }
@@ -120,7 +123,7 @@ export function PrescriptionFields({ value, source, fixed = false, compact = fal
   function markManual(event: FormEvent) {
     if (event.target instanceof HTMLInputElement && ['workSets','minReps','durationSeconds','baseWeight','durationStep','weightStep'].includes(event.target.name)) {
       const field = event.target.name === 'baseWeight' ? context : event.target.name
-      const raw = event.target.value
+      const raw = event.target.value.replace(',', '.')
       setInputs(previous => ({ ...previous, [field]: raw }))
     }
     if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return

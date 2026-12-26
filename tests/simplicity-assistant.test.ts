@@ -31,6 +31,10 @@ it('сохраняет индивидуальные цели без RIR и те�
     const saved = await repo.saveTemplate({ ...template, items: [{ id: 'position', exerciseId: exercise.id, prescription: plan }] })
     const session = await repo.startSession(saved.id, now, true)
     const finished = await repo.saveSession(finishSession(measured(session), now + 20_000), session.revision, [], true)
+    const pending = await repo.getProgression(finished)
+    expect(pending[0]?.record?.status).toBe('pending')
+    expect((await db.templates.get(saved.id))?.items).toEqual(saved.items)
+    await repo.decideProgression([{ id: pending[0]!.record!.id, action: 'accept' }])
     const rows = await repo.getProgression(finished)
     expect(rows[0]?.record?.status).toBe('accepted')
     expect(rows[0]?.record?.applied?.workGoals).toEqual([

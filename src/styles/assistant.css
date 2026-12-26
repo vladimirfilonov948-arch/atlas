@@ -190,7 +190,7 @@
 .day-exercise .plan-position-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr)); }
 .day-exercise .plan-position-metrics > span { padding:0; background:var(--tile); align-content:stretch; min-width:0; }
 .day-exercise .plan-position-metrics button {
-  display:grid; align-content:center; justify-items:center; width:100%; padding:6px 4px; gap:2px; color:var(--accent);
+  display:grid; align-content:start; justify-items:center; width:100%; padding:6px 4px; gap:2px; color:var(--accent);
   font-size:14px; line-height:1.3; border-radius:inherit; font-variant-numeric:tabular-nums;
 }
 .day-exercise .plan-position-metrics small { font-size:12px; }

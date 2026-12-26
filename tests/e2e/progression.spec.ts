@@ -90,5 +90,5 @@ test('рассчитывает две рекомендации, атомарно
   await page.getByRole('dialog', { name: 'Сбросить состояние прогрессии?' }).getByRole('button', { name: 'Сбросить' }).click()
   await expect(page.getByText('Состояние сброшено.')).toBeVisible()
   await expect(settings.getByRole('checkbox', { name: /Учитывать среднюю неделю/ })).not.toBeChecked()
-  await expect(settings.getByLabel(/Базовый вес/)).toHaveValue('20.25')
+  await expect(settings.getByLabel('Вес · подход 1')).toHaveValue('20,25')
 })

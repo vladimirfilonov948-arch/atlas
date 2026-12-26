@@ -62,7 +62,7 @@ describe('Хранилище АТЛАСА', () => {
       previous.close()
     }
     await expect(repository.getSettings()).resolves.toEqual({ theme: 'dark' })
-    expect(db.verno).toBe(11)
+    expect(db.verno).toBe(12)
     await expect(db.recovery.count()).resolves.toBe(0)
   })
 

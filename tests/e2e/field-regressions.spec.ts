@@ -37,7 +37,7 @@ test('D02 · восстановленный результат переноси�
   await importFixture(page, data)
   const path = '/workouts/session/' + data.sessions[1]!.id
   await page.goto(path)
-  await expect(page.getByRole('heading', { name: 'Цели следующих тренировок', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Следующие цели', exact: true })).toBeVisible()
   await page.goto(path + '?edit=1')
   const changes = page.getByRole('region', { name: 'Изменения в тренировке' })
   await changes.getByText('Выбрать цели для переноса', { exact: true }).click()

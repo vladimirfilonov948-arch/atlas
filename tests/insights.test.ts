@@ -127,7 +127,7 @@ it('открывает IndexedDB 8 с профилем и настройками
   const next = new AtlasDatabase(name)
   try {
     const data = await new AtlasRepository(next).getNutritionData()
-    expect(next.verno).toBe(11)
+    expect(next.verno).toBe(12)
     expect(data.profile).toEqual(profile)
     expect(data.settings.showOnHome).toBe(false)
     expect(data.measurements).toEqual([])

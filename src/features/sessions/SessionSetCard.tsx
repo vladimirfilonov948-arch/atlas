@@ -56,8 +56,8 @@ export function SessionSetCard({
       </div>
       {!inline && <p className="data-description">План · {targetLabel(plan, set.target)}</p>}
       {set.status === 'pending' && 'baseWeight' in plan && <details><summary>Вес только для этого подхода</summary>
-        <Field label="Индивидуальный вес подхода"><input key={set.target.weight} type="number" min="0" max="2000" step="any" disabled={disabled}
-          defaultValue={set.target.weight} onBlur={event=>{const n=event.currentTarget.valueAsNumber;if(Number.isFinite(n) && n>=0 && n<=2000 && n!==set.target.weight) onTargetWeight(n)}} /></Field></details>}
+        <Field label="Индивидуальный вес подхода"><input key={set.target.weight} inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" onFocus={e => e.currentTarget.select()} disabled={disabled}
+          defaultValue={set.target.weight} onBlur={event=>{const n=event.currentTarget.value && event.currentTarget.validity.valid ? Number(event.currentTarget.value.replace(',', '.')) : NaN;if(Number.isFinite(n) && n>=0 && n<=2000 && n!==set.target.weight) onTargetWeight(n)}} /></Field></details>}
       {!inline && set.actual && <p className="data-description">Факт · {actualLabel(plan, set.actual)}</p>}
       {!inline && set.status === 'done' && set.endedAt !== undefined && <p className="data-description">{sessionDate(set.endedAt)}</p>}
       {!inline && set.actual?.notes && <p className="data-description cycle-notes-text">{set.actual.notes}</p>}

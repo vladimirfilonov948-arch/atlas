@@ -108,6 +108,7 @@ for (const s of scenarios) test('Индивидуальные цели · ' + s.
       await info.attach('Первая следующая цель', { body: await forecast.screenshot(), contentType: 'image/png' })
     }
     await click(guide,'Завершить тренировку')
+    await page.locator('.control-method > summary').click()
     await result.locator('summary').first().click()
     await click(result,s.id==='manual'?'Перенести факт':'Принять')
     await click(page.getByRole('dialog'),'Подтвердить')

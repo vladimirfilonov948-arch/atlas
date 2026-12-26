@@ -49,7 +49,7 @@ test('05 · массовый подбор, ручное поле, сохране
   const position = page.getByRole('dialog', { name: 'Жим штанги лёжа' })
   await expect(position.getByRole('spinbutton', { name: 'Минимум повторений', exact: true })).toHaveValue('4')
   await expect(position.getByRole('spinbutton', { name: 'Максимум повторений', exact: true })).toHaveValue('5')
-  await expect(position.getByRole('spinbutton', { name: 'Базовый рабочий вес', exact: true })).toHaveValue('')
+  await expect(position.getByRole('textbox', { name: 'Базовый рабочий вес', exact: true })).toHaveValue('')
   await position.getByText('Расширенные настройки', { exact: true }).click()
   await expect(position.getByLabel('Режим прогрессии')).toHaveValue('linear')
   await position.getByRole('button', { name: 'Отмена', exact: true }).click()
@@ -110,11 +110,11 @@ test('05 · сверяет роль MEMORY и применяет только о
     await item.screenshot({ path: info.outputPath('ux10-stage05-timed-dark.png') })
   })
   await addPosition(page, editor, 'гравитрон', /^Подтягивания с противовесом$/, 'accessory', async fields => {
-    await expect(fields.getByRole('spinbutton', { name: 'Вес противовеса', exact: true })).toHaveValue('')
-    await fields.getByRole('spinbutton', { name: 'Вес противовеса', exact: true }).fill('25')
+    await expect(fields.getByRole('textbox', { name: 'Вес противовеса', exact: true })).toHaveValue('')
+    await fields.getByRole('textbox', { name: 'Вес противовеса', exact: true }).fill('25')
   })
   await addPosition(page, editor, 'турник с весом', /^Подтягивания с отягощением$/, 'main', async fields => {
-    const weight = fields.getByRole('spinbutton', { name: 'Базовый рабочий вес', exact: true })
+    const weight = fields.getByRole('textbox', { name: 'Базовый рабочий вес', exact: true })
     await expect(weight).toHaveValue('')
     await weight.fill('7.5')
   })

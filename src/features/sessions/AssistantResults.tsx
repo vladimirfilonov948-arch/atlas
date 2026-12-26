@@ -1,7 +1,10 @@
+import { ControlGoals } from '../progression/ControlGoals'
+import { exerciseVolume } from '../../domain/sessions'
+import { weightLabel } from './sessionLabels'
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock3, Dumbbell, Layers, MoreHorizontal, Pencil, TrendingUp, Trophy } from 'lucide-react'
+import { MoreHorizontal, Pencil } from 'lucide-react'
 import { atlasRepository } from '../../data/repository'
 import { exerciseHistory, personalRecords, previousExerciseResult } from '../../domain/analytics'
 import { formatDay, todayDate } from '../../domain/dates'
@@ -12,7 +15,7 @@ import { sessionDuration, sessionStats, workoutDate } from '../../domain/session
 import type { SessionExercise, SessionSet, WorkoutSession } from '../../domain/sessions'
 import { PageHeading } from '../../components/ui'
 import { Field } from '../formFields'
-import { SavedTargets, SetSummary } from './SetSummary'
+import { SetSummary } from './SetSummary'
 import { SessionRecommendations } from '../progression/SessionRecommendations'
 import { useStoredData } from '../useStoredData'
 import { actualLabel, assistantWorkoutName, workoutClock } from './sessionLabels'
@@ -25,7 +28,6 @@ interface Props {
   blocked: boolean
   error?: string | undefined
   retry: () => void
-  manualGoals: boolean
   focusExercise?: string | null
   openedSet?: string | undefined
   scheduleRevision: number
@@ -36,12 +38,11 @@ interface Props {
   remove: () => void
 }
 
-export function AssistantResults({ session, committed, blocked, error, retry, manualGoals, focusExercise, openedSet,
+export function AssistantResults({ session, committed, blocked, error, retry, focusExercise, openedSet,
   scheduleRevision, onGoalsChanged, onEditSet, renderSet, change, remove }: Props) {
   const [field, setField] = useState<'date' | 'time'>()
   const load = useCallback(async () => {
-    const [goals, schedule] = await Promise.all([atlasRepository.getProgression(committed), atlasRepository.nextWorkoutFor(committed)])
-    return { goals, schedule, scheduleRevision }
+    return { schedule: await atlasRepository.nextWorkoutFor(committed), scheduleRevision }
   }, [committed, scheduleRevision])
   const { data, error: loadError } = useStoredData(load)
   const { data: history } = useStoredData(loadHistory)
@@ -56,23 +57,21 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
   const records = new Set(personalRecords(facts).filter(({ result }) => result.session.id === session.id).map(({ result }) => result.exercise.id)).size
   const next = data && nextPlanned(data.schedule.planned, undefined, date)
   const nextName = next && data.schedule.templates.find(template => template.id === next.templateId)?.name
-  const goals = data?.goals.flatMap(row => {
-    const exercise = session.exercises.find(item => item.id === row.exerciseId)
-    if (!exercise) return []
-    const accepted = 'record' in row && row.record?.status === 'accepted' && !row.record.needsReview
-    const saved = accepted ? row.record?.applied : undefined
-    const warning = row.recommendation.warnings[0]
-    return saved || warning ? [{ exercise, saved, warning }] : []
-  })
-  const needsGoalDecision = data?.goals.some(row => row.record?.status === 'pending' && row.available &&
-    ['reps', 'increase', 'manual'].includes(row.recommendation.kind) &&
-    session.exercises.some(exercise => exercise.id === row.exerciseId && exercise.origin?.programBasis !== undefined))
+  const volume = new Map<string, number>()
+  for (const { exercise } of rows) {
+    const total = exerciseVolume(exercise)
+    const label = weightLabel(exercise.adjusted)
+    if (total !== undefined) volume.set(label, (volume.get(label) ?? 0) + total)
+  }
   return <>
     <PageHeading title="Итоги тренировки" action={<details className="atlas-card-menu assistant-summary-actions">
       <summary aria-label="Действия с тренировкой"><MoreHorizontal size={20} aria-hidden /></summary>
       <div><button type="button" className="data-button data-button-danger" disabled={blocked} onClick={remove}>Удалить тренировку</button></div>
     </details>} />
-    <div className="assistant-result-heading">
+    <div className="panel-stack assistant-results">
+      <section className="day-cover control-cover" aria-label="Сводка тренировки">
+        <div className="day-art" aria-hidden/>
+        <div className="control-title">
       <strong>{assistantWorkoutName(session.name, session.templateId)}</strong>
       <button type="button" className="data-button" aria-label={'Изменить дату · ' + formatDay(date)}
         aria-expanded={field === 'date'} disabled={blocked} onClick={() => setField(field === 'date' ? undefined : 'date')}>{formatDay(date)}</button>
@@ -86,17 +85,16 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
       <div className="data-actions"><button className="data-button" disabled={blocked}>Сохранить дату тренировки</button>
         <button type="button" className="data-button" onClick={() => setField(undefined)}>Отмена</button></div>
     </form>}
-    <div className="panel-stack assistant-results">
-      <section className="surface atlas-panel" aria-label="Сводка тренировки">
-        <dl className="assistant-result-metrics">
-          <div className="assistant-result-time"><dt><Clock3 size={16} aria-hidden />Общее время</dt><dd>{recordedTime}
+        <dl className="control-stats">
+          <div className="assistant-result-time"><dt>Время<Pencil size={12} aria-hidden /></dt><dd>{recordedTime}
             <button type="button" className="assistant-result-time-trigger" aria-label={'Изменить продолжительность · ' + recordedTime}
-              aria-expanded={field === 'time'} onClick={() => setField(field === 'time' ? undefined : 'time')} disabled={blocked}><Pencil size={12} aria-hidden /></button>
+              aria-expanded={field === 'time'} onClick={() => setField(field === 'time' ? undefined : 'time')} disabled={blocked} />
           </dd></div>
-          <div><dt><Dumbbell size={16} aria-hidden />Упражнения</dt><dd>{stat.exercises}</dd></div>
-          <div><dt><Layers size={16} aria-hidden />Рабочие подходы</dt><dd>{stat.work}</dd></div>
-          {improvements > 0 && <div><dt><TrendingUp size={16} aria-hidden />Упражнений с ростом</dt><dd>{improvements}</dd></div>}
-          {records > 0 && <div><dt><Trophy size={16} aria-hidden />Личные рекорды</dt><dd>{records}</dd></div>}
+          <div><dt>Упражнения</dt><dd>{stat.exercises}</dd></div>
+          <div><dt>Подходы</dt><dd>{stat.work}</dd></div>
+          {[...volume].map(([unit, total]) => <div key={unit}><dt>Объём, {unit}</dt><dd>{total.toLocaleString('ru-RU',{ maximumFractionDigits: 3 })}</dd></div>)}
+          {improvements > 0 && <div><dt>С ростом</dt><dd>{improvements}</dd></div>}
+          {records > 0 && <div><dt>Рекорды</dt><dd>{records}</dd></div>}
         </dl>
         {field === 'time' && <form className="atlas-form assistant-result-editor" onSubmit={event => {
           event.preventDefault()
@@ -111,6 +109,9 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
             <button type="button" className="data-button" onClick={() => setField(undefined)}>Отмена</button></div>
         </form>}
       </section>
+      {!!rows.length && <section className="assistant-next-goals" aria-label="Следующие цели">
+        <ControlGoals session={committed} revision={scheduleRevision} disabled={blocked} onChanged={onGoalsChanged} />
+      </section>}
       {!!rows.length && <section className="surface atlas-panel" aria-label="Результаты по упражнениям">
         <h2>Результаты по упражнениям</h2>
         {rows.map(({ exercise, previous }) => <details className="assistant-result-exercise" key={exercise.id}
@@ -129,13 +130,10 @@ export function AssistantResults({ session, committed, blocked, error, retry, ma
           <Link className="data-button" to={`/workouts/session/${encodeURIComponent(session.id)}?edit=1&exercise=${encodeURIComponent(exercise.id)}`}>Детали упражнения</Link>
         </details>)}
       </section>}
-      {manualGoals || needsGoalDecision ? <section className="surface atlas-panel"><h2 id="session-goals-title">Цели следующих тренировок</h2>
-        <SessionRecommendations session={committed} compact scheduleRevision={scheduleRevision} onChanged={onGoalsChanged} /></section>
-        : !!goals?.length && <section className="surface atlas-panel">
-          <h2>Цели следующих тренировок</h2><ul className="assistant-next-goals">{goals.map(({ exercise, saved, warning }) =>
-            <li key={exercise.id}><b>{exercise.name}</b>{saved && <SavedTargets load={saved} exercise={exercise} />}
-              {warning && <span role="alert">{warning}</span>}</li>)}</ul>
-        </section>}
+      {!!rows.length && <details className="surface atlas-panel control-method">
+        <summary id="session-goals-title">Расчёты и перенос в программу</summary>
+        <SessionRecommendations session={committed} compact scheduleRevision={scheduleRevision} onChanged={onGoalsChanged} />
+      </details>}
       {next && <section className="surface atlas-panel assistant-next-session">
         <h2>Ближайшее занятие</h2>
         <Link className="data-button" to={'/calendar?date=' + next.date}>{assistantWorkoutName(nextName ?? 'Тренировка', next.templateId)} · {formatDay(next.date)}</Link>

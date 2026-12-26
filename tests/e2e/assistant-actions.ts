@@ -17,9 +17,8 @@ export async function expectWorkoutSaved(guide: Locator) {
 export async function enableManualGoals(page: Page) {
   await page.goto('/settings')
   const option = page.getByRole('checkbox', { name: 'Подтверждать следующие цели вручную' })
-  await option.press('Space')
-  await expect(option).toBeChecked()
-  await expect(option).toBeEnabled()
+  await expect(page.getByText('Показывать детали плана и подсказки')).toBeVisible()
+  await expect(option).toHaveCount(0)
 }
 
 export async function openActiveEditor(page: Page) {
@@ -46,26 +45,22 @@ export async function enterRepetitions(guide: Locator, reps: number) {
 export async function expectExerciseGoal(result: Locator, expected: string) {
   const card = result.locator('.guide-forecast-next')
   await expect(card).toBeVisible()
-  await expect(card.getByRole('button')).toHaveCount(0)
+  await expect(card).toHaveAccessibleName(/^Изменить следующую цель/)
   const [first, second] = expected.split(' · ')
-  const load = first!.split(' ')[0]!
-  const amounts = load.split('/')
-  if (amounts.length > 1 && (first!.includes('кг') || first!.endsWith(' с'))) {
-    const rows = card.getByRole('table').getByRole('row')
-    const unit = first!.endsWith(' с') ? 'с' : 'кг'
-    await expect(rows).toHaveCount(amounts.length + 1)
+  const [load, ...unit] = first!.split(' ')
+  const amounts = load!.split('/')
+  const reps = second?.split(' ')[0]!.split('/')
+  const values = card.locator('.goal-numbers > span')
+  if (reps && amounts.length > 1) {
+    await expect(values).toHaveCount(amounts.length)
     for (const [index, amount] of amounts.entries()) {
-      const cells = rows.nth(index + 1).getByRole('cell')
-      await expect(cells.first()).toContainText(`${amount} ${unit}`)
-      if (second) await expect(cells.last()).toHaveText(second.split(' ')[0]!.split('/')[index]!)
+      await expect(values.nth(index)).toHaveText(amount + ' ' + unit.join(' ') + ' × ' + reps[index])
     }
-    return
+  } else {
+    await expect(values).toHaveCount(1)
+    if (reps) {
+      await expect(values).toContainText(first!)
+      await expect(values).toContainText('× ' + reps.join('/'))
+    } else await expect(values).toHaveText(first!)
   }
-  if (first!.includes('кг')) await expect(card.locator(':scope > strong')).toContainText(`${load} кг`)
-  const reps = second ?? (first!.endsWith(' повт.') ? first : undefined)
-  if (reps) {
-    const values = reps.split(' ')[0]!.split('/')
-    const shown = new Set(values).size === 1 ? values[0] : values.join('/')
-    await expect(card.locator(first!.includes('кг') ? '.guide-forecast-subvalue' : ':scope > strong')).toContainText(`${shown} повт.`)
-  } else if (first!.endsWith(' с')) await expect(card.locator(':scope > strong')).toHaveText(first!)
 }

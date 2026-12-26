@@ -101,6 +101,7 @@ for (const state of ['accepted', 'pending', 'rejected', 'skipped'] as const) {
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
 
     const recommendation = page.locator('.result-goal')
+    await page.locator('.control-method > summary').click()
     await recommendation.locator('summary').first().click()
     const goal = recommendation.locator('.warmup-details')
     if (state === 'skipped') await expect(goal).toHaveCount(0)

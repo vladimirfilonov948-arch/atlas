@@ -40,7 +40,7 @@ async function captureScreenshot(page: Page, name: string, directory?: string, i
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width)
   if (directory) {
     await mkdir(directory, { recursive: true })
-    await page.screenshot({ path: join(directory, name + '.png'), animations: 'disabled', fullPage: true })
+    await page.screenshot({ path: join(directory, name + '.png'), animations: 'disabled' })
     await writeFile(join(directory, name + '.json'), JSON.stringify(await measureScreen(page), null, 2))
   } else if (info) await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' })
 }
@@ -64,7 +64,7 @@ function measureScreen(page: Page) {
       '.guide-footer', '.guide-secondary', '.training-side', '.assistant-result-heading', '.guide-forecast',
       '.guide-forecast-panels', '.guide-forecast-card', '.goal-sets', '.rest-controls', '.rest-duration',
       '.guide-stage-item', '.guide-rep-actions', '.live-tools', '.weight-editor', '.set-counters', '.training-order',
-      '.assistant-results', '.assistant-result-metrics', '.assistant-results > .surface',
+      '.assistant-results', '.control-stats', '.goal-pair', '.control-name', '.target-line', '.control-cover', '.goal-save', '.assistant-results > .surface',
       '.assistant-next-goals', '.assistant-next-goals > li', '.assistant-preferences', 'dialog[open]']
     const containers = [...document.querySelectorAll<HTMLElement>(groups.join(','))].filter(shown).map(element => {
       const style = getComputedStyle(element)
@@ -197,8 +197,8 @@ test('SIMPLICITY 01–06 · пустой Ассистент и восстано�
   await expect(page.getByRole('link', { name: 'Подобрать программу', exact: true })).toHaveCount(0)
 })
 
-test('SIMPLICITY 07–25 · полная тренировка, факт, удаление и автоматические цели', async ({ page, context }, info) => {
-  test.setTimeout(180_000)
+test('SIMPLICITY 07–25 · полная тренировка, факт, удаление и подтверждение целей', async ({ page, context }, info) => {
+  test.setTimeout(checkWidths.length ? 600_000 : 180_000)
   let clock = start.valueOf()
   const tick = async (ms: number) => { clock += ms; await page.clock.setFixedTime(clock) }
   const prescription = { ...press.prescription, kind: 'external' as const, unit: 'kg' as const, weightBasis: 'total' as const,
@@ -260,6 +260,12 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
 
   for (const [index, [weight, reps]] of [[75, 10], [75, 11], [80, 10], [85, 8]].entries()) {
     await begin.click()
+    if (evidence && index === 0 && (!onlyScreens || onlyScreens.some(name => name === '12a-work' || name === '12b-weight'))) {
+      await capture(page, info, '12a-work')
+      await guide.getByRole('button', { name: 'Изменить фактический вес', exact: true }).click()
+      await capture(page, info, '12b-weight')
+      await guide.getByRole('button', { name: 'Отмена', exact: true }).click()
+    }
     await weigh(guide, weight!)
     await tick(2500)
     await guide.getByRole('button', { name: 'Закончить подход', exact: true }).click()
@@ -267,10 +273,16 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
     if (index < 3) await rest.getByRole('button', { name: 'Пропустить отдых' }).click()
   }
   const result = guide.getByRole('region', { name: 'Результат упражнения' })
-  await expect(result.getByText('Следующая цель', { exact: true })).toBeVisible()
-  await expect(result.getByRole('button', { name: /^Следующая цель/ })).toHaveCount(0)
-  await result.getByRole('button', { name: /^Сделано/ }).click()
+  const target = result.getByRole('button', { name: /^Изменить следующую цель/ })
+  await expect(target).toContainText('Следующая цель')
+  await target.locator('.goal-numbers').click()
+  const goalEditor = page.getByRole('dialog', { name: 'Следующая цель' })
+  await expect(goalEditor.getByLabel('Вес · подход 4')).toHaveValue('85')
+  await capture(page, info, '15a-editor')
+  await goalEditor.getByRole('button', { name: 'Отмена' }).click()
   await capture(page, info, '15-exercise-result')
+  await result.getByRole('button', { name: /^Сделано/ }).click()
+  await capture(page, info, '15c-set-review')
   await guide.getByRole('button', { name: 'Следующее упражнение · Планка', exact: true }).click()
 
   const order = guide.locator('.training-order')
@@ -383,6 +395,8 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
     await capture(page, info, '16b-duration-edit')
     await time.click()
   }
+  await goals.getByRole('button', { name: /Принять все цели/ }).click()
+  await expect(goals.getByRole('status')).toContainText(/сохранен/)
   await page.reload()
   await expect(goals).toContainText('85')
   await page.getByRole('link', { name: 'Вернуться в Ассистент', exact: true }).click()
@@ -402,13 +416,12 @@ test('SIMPLICITY 07–25 · полная тренировка, факт, уда�
     await capture(page, info, '20b-full-editor')
     await page.goto('/settings')
     const manual = page.getByRole('checkbox', { name: 'Подтверждать следующие цели вручную' })
-    await manual.scrollIntoViewIfNeeded()
-    await manual.press('Space')
-    await expect(manual).toBeEnabled()
-    await expect(manual).toBeChecked()
+    await expect(page.getByText('Показывать детали плана и подсказки')).toBeVisible()
+    await expect(manual).toHaveCount(0)
     await capture(page, info, '26-assistant-settings')
     await page.goto('/workouts?view=history')
     await page.getByRole('link', { name: 'Открыть итоги', exact: true }).click()
+    await page.locator('.control-method > summary').click()
     await expect(page.locator('.assistant-results .progression-panel .result-goal').first()).toBeVisible()
     await capture(page, info, '16a-manual-goals')
   }

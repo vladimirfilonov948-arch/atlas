@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
-const executablePath = process.env.ATLAS_CHROMIUM_PATH
+const browserName = process.env.ATLAS_BROWSER === 'webkit' ? 'webkit' : 'chromium'
+const executablePath = browserName === 'chromium' && process.env.ATLAS_CHROMIUM_PATH
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -8,7 +9,7 @@ export default defineConfig({
   workers: 2,
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    browserName: 'chromium',
+    browserName,
     colorScheme: 'light',
     ...(executablePath ? { launchOptions: { executablePath } } : {}),
   },

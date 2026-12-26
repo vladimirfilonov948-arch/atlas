@@ -56,14 +56,15 @@ export function LiveSessionTools({ counts, session, current, set, library, now, 
       return { ...added, flow: rest }
     })
   }
-  function add(replace: boolean, exercise: Exercise, plan?: Prescription, reps?: number[], inheritance?: MemoryChoice) {
+  function add(replace: boolean, exercise: Exercise, plan?: Prescription, reps?: number[], inheritance?: MemoryChoice, token?: string) {
     if (!exercise) return
     change((latest) => {
       if (latest.exercises.length >= 100 || latest.flow?.setRun) return latest
       const position = replace && current ? latest.exercises.findIndex(({ id }) => id === current.id) : -1
       const previous = position < 0 ? undefined : latest.exercises[position]
       const item = snapshotExercise(exercise, plan ?? exercise.prescription, inheritance?.request.key ?? newRecordId(),
-        newRecordId, latest.week, reps, previous?.role)
+        newRecordId, token ? undefined : latest.week, reps, previous?.role)
+      if (token) item.nextGoalToken = token
       const exercises = [...latest.exercises]
       if (previous) {
         const finished = finishExerciseNow(latest, previous.id, Date.now()).exercises[position]!
@@ -198,7 +199,7 @@ export function LiveSessionTools({ counts, session, current, set, library, now, 
     {picker && <SessionExercisePicker library={library} session={session} replacing={picker === 'replace'}
       {...(picker === 'replace' && current?.role ? { role: current.role } : {})}
       onDirty={onPickerDirty} close={() => setPicker(undefined)}
-      add={(exercise, plan, reps, inheritance) => add(picker === 'replace', exercise, plan, reps, inheritance)} />}
+      add={(exercise, plan, reps, inheritance, token) => add(picker === 'replace', exercise, plan, reps, inheritance, token)} />}
     <ConfirmDialog open={compositionAction !== undefined} title="Убрать упражнение?"
       confirmLabel="Убрать" busy={blocked} danger={false} error={undefined}
       onCancel={() => setCompositionAction(undefined)} onConfirm={() => {

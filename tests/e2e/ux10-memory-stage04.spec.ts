@@ -148,6 +148,7 @@ test('MEMORY 08 · объяснение цели ведёт к подтверж�
   }
   await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
   const preview = page.locator('.result-goal')
+  await page.locator('.control-method > summary').click()
   await preview.locator('summary').first().click()
   await expect(preview.getByRole('link', { name: 'Открыть исходную тренировку' })).toHaveCount(0)
   await preview.getByText('Почему такая цель', { exact: true }).click()

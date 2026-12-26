@@ -172,19 +172,20 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
   }
   if (completedWork.some(({ actual }) => actual?.pain)) {
     return result('warning', 'В рабочем подходе отмечена боль или дискомфорт.', current,
-      { limited: true, warnings: ['Повышение нагрузки заблокировано.'] })
+      { limited: true, warnings: ['Отмечен дискомфорт. Повышение веса не предлагается.'] })
   }
   if (session.gentle || session.carryChanges === false) {
-    return result('hold', 'Изменения этой тренировки сохранены в её результатах.', current, { limited: true })
+    return result('hold', session.gentle ? 'Щадящая тренировка. Пересчёт пропущен.' : 'Перенос изменений для этой тренировки отключён.', current, { limited: true })
   }
   const week = session.week
   if (week && (week.type === 'light' || week.type === 'medium' && !policy.allowMedium ||
     week.factors.setFactor !== 1 || 'baseWeight' in base && week.factors.weightFactor !== 1)) {
-    return result('hold', 'Нагрузка рассчитана для недели цикла. Базовые цели сохранены.', current, { limited: true })
+    return result('hold', 'На этой неделе нагрузка изменена по циклу. Пересчёт пропущен.', current, { limited: true })
   }
   if (completedWork.some(({ id, actual, target }) => actual?.technique === 'poor' || actual?.technique === 'fair' ||
     (actual?.rir !== undefined && actual.rir < Math.max(target.rir ?? 0, baselineTargets.get(id)?.rir ?? 0)))) {
-    return result('warning', 'Отмечены отклонения техники или низкий RIR. Действующая цель сохранена.', current, { limited: true })
+    return result('warning', completedWork.some(row => row.actual?.technique === 'poor' || row.actual?.technique === 'fair')
+      ? 'Отмечены отклонения техники. Повышение не предлагается.' : 'Запас повторений ниже цели. Повышение не предлагается.', current, { limited: true })
   }
   if (exercise.skipped || !observed.length || !rows.length || rows.length > 50) {
     return result('insufficient', 'Для оценки нужны подтверждённые рабочие подходы.')
@@ -197,6 +198,12 @@ export function forecastProgression(session: WorkoutSession, exercise: SessionEx
     return !before || goal.reps !== before.reps || goal.seconds !== before.seconds || !sameWeight(goal.weight, before.weight)
   })
   const explanation = complete ? '' : 'Для незаписанных подходов остаются их цели. '
+  const reduced = goals.some((goal, i) => {
+    const fact = inputs[i]?.fact
+    if (goal.weight === undefined || fact?.weight === undefined) return false
+    return base.kind === 'assisted' ? goal.weight > fact.weight : goal.weight < fact.weight
+  })
+  if (reduced) return result('reps', explanation + 'Повторов меньше нижней границы. В этих подходах нагрузка снижена на один шаг.', proposed)
   if (base.progression === 'manual') {
     return result('manual', explanation + 'Ориентир по подтверждённым подходам в пределах плана.', proposed)
   }

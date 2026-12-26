@@ -1,3 +1,4 @@
+import type { NextGoal } from '../domain/nextGoals'
 import type { CaloriesEntry, PeriodEntry, WaterEntry, WellnessSettings } from '../domain/wellness'
 import { restoreSessionMuscles } from '../domain/sessionValidation'
 import type { LibraryPreferences } from '../domain/libraryPreferences'
@@ -42,6 +43,7 @@ export class AtlasDatabase extends Dexie {
   declare planned: EntityTable<PlannedWorkout, 'id'>
   declare sessions: EntityTable<WorkoutSession, 'id'>
 
+  declare nextGoals: EntityTable<NextGoal, 'id'>
   declare progressionStates: EntityTable<ProgressionState, 'id'>
   declare progressionRecords: EntityTable<ProgressionRecord, 'id'>
   declare progressionHistory: EntityTable<ProgressionChange, 'id'>
@@ -71,5 +73,6 @@ export class AtlasDatabase extends Dexie {
       })
     })
     this.version(11).stores({ wellness: 'key', periods: 'id, start', waterLog: 'id, date', caloriesLog: 'date' })
+    this.version(12).stores({ nextGoals: 'id, &token, exerciseId' })
   }
 }
