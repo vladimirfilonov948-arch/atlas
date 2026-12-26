@@ -8,7 +8,7 @@ import { weekOnDate, weekTypes } from './training'
 import type { LoadFactors, TrainingCycle, WeekType } from './training'
 import { parsePrescription, withWorkSetCount } from './workouts'
 import type { Exercise, Prescription, WorkGoal, WorkoutTemplate } from './workouts'
-import { goalFromTarget } from './workProgression'
+import { goalFromTarget, scaledWeight } from './workProgression'
 import { number } from './validation'
 
 export const maxSessionSets = 120
@@ -71,6 +71,7 @@ export interface SessionExercise {
   adjusted: Prescription
   beforeGentle?: {weight?:number; rest:number; sets:SessionSet[]; removed:string[]}
   workingWeight?: number
+  nextGoalToken?: string
   starterPositionId?: string
   finishedEarly?: true
   skipped: boolean
@@ -155,8 +156,7 @@ export function adjustPrescription(input: Prescription, week?: SessionWeek): Pre
   const adjusted = withWorkSetCount(base, workSets)
   if (!('baseWeight' in adjusted)) return adjusted.kind === 'timed' ? adjusted : { ...adjusted, rir }
   // A larger counterweight reduces effort, so the scaling is inverse.
-  const scaleWeight = (weight: number) => Math.min(2000, Math.round(
-    (adjusted.kind === 'assisted' ? weight / weightFactor : weight * weightFactor) * 1000) / 1000)
+  const scaleWeight = (weight: number) => scaledWeight(weight, weightFactor, adjusted)
   return { ...adjusted, rir, baseWeight: scaleWeight(adjusted.baseWeight), ...(adjusted.workGoals ? {
     workGoals: adjusted.workGoals.map(goal => goal.weight === undefined ? goal : { ...goal, weight: scaleWeight(goal.weight) }),
   } : {}) }

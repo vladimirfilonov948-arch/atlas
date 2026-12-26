@@ -9,7 +9,7 @@ import type { PlannedWorkout } from '../../domain/schedule'
 import type { SessionExercise } from '../../domain/sessions'
 import { parsePrescription, withWorkSetCount, workGoalsFor } from '../../domain/workouts'
 import type { WorkoutTemplate } from '../../domain/workouts'
-import { errorMessage } from '../formFields'
+import { errorMessage, formNumber } from '../formFields'
 import { weightLabel } from '../sessions/sessionLabels'
 import { sessionPlanMetrics } from '../workouts/ExercisePlanMatrix'
 
@@ -114,7 +114,7 @@ export function DayGoalDialog({ target, close, saved }: {
       const each = (i: number) => numbers[i] ?? first
       const next = field === 'sets' ? withWorkSetCount(value, first) : { ...value }
       let goals = reps
-      if (needsWeight && 'baseWeight' in next) next.baseWeight = Number(form.get('initialWeight'))
+      if (needsWeight && 'baseWeight' in next) next.baseWeight = formNumber(form, 'initialWeight')
       if (field === 'rest') next.restSeconds = first
       if (field === 'rir' && 'rir' in next) next.rir = first
       if (field === 'weight' && 'baseWeight' in next) next.baseWeight = first
@@ -137,7 +137,7 @@ export function DayGoalDialog({ target, close, saved }: {
       prescriptions.push({ key: position, exerciseId: exercise.exerciseId, value: parsePrescription(next), fixedTarget: true,
         ...(goals ? { reps: goals } : {}), ...(field === 'sets' || previous?.carryWorkSets ? { carryWorkSets: true } : {}) })
       const updated = await atlasRepository.savePlanned({ ...plan, overrides: { ...plan.overrides, prescriptions } }, plan,
-        { expectedTemplate: template, requireIdle: true })
+        { expectedTemplate: template, requireIdle: true, ...(exercise.nextGoalToken ? { goalEdits: [{ key: position, token: exercise.nextGoalToken }] } : {}) })
       saved(updated)
     } catch (cause) { setError(errorMessage(cause)) }
     finally { lock.current = false; setBusy(false) }
@@ -166,7 +166,7 @@ export function DayGoalDialog({ target, close, saved }: {
           </div>
         })}
         {needsWeight && <label className="atlas-field">Стартовый вес, {weightLabel(value)}
-          <input required name="initialWeight" type="number" step="any" min={0} max={2000} inputMode="decimal" /></label>}
+          <input required name="initialWeight" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" /></label>}
         {error && <p role="alert" className="storage-error">{error}</p>}
       </fieldset>
       <div className="day-actions">

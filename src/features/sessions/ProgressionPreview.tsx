@@ -1,3 +1,8 @@
+import { useStoredData } from '../useStoredData'
+import { atlasRepository } from '../../data/repository'
+import { ControlGoals, GoalNumbers } from '../progression/ControlGoals'
+import { recordedGoals } from '../../domain/nextGoals'
+import { comparePerformance } from '../../domain/guidedProgression'
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronDown, Minus, TrendingDown, TrendingUp } from 'lucide-react'
@@ -14,10 +19,13 @@ const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const exactWeight = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 const signed = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 
+const history = () => atlasRepository.getSessionHistory()
+
 export function ProgressionPreview({ session, exercise, factActions, simple = false }: {
   session: WorkoutSession; exercise: SessionExercise; factActions?: ReactNode; simple?: boolean
 }) {
   const [detail, setDetail] = useState<'fact' | 'next'>()
+  const { data: previous } = useStoredData(history)
   const factId = useId()
   const nextId = useId()
   const { recommendation, performance, originalPerformance, early, status, canAutoApply, analysis } = forecastProgression(session, exercise)
@@ -30,7 +38,7 @@ export function ProgressionPreview({ session, exercise, factActions, simple = fa
   const displayedSetCount = early ? analysis.work.length : required
   const tonnage = analysis.volume
   const proposed = ['increase', 'reps', 'manual'].includes(recommendation.kind)
-  const showBase = recommendation.kind === 'warning' || recommendation.kind === 'insufficient'
+  const showBase = status === 'limited' || status === 'insufficient'
   const next = showBase ? recommendation.current : recommendation.proposed
   const count = next?.workGoals?.length ?? next?.workSets ?? next?.reps?.length ?? (next?.seconds === undefined ? undefined : exercise.base.workSets)
   const repetitions = next?.reps?.length
@@ -54,28 +62,30 @@ export function ProgressionPreview({ session, exercise, factActions, simple = fa
   const comparedPlan = full?.reference ?? (goalsChanged ? livePlan : matchedPlan)
   const exactGoal = next ? loadLabel(next, exercise.base) : ''
   if (simple) {
-    const comparison = analysis.comparisons.initialPlan ?? analysis.comparisons.fullOriginalPlan
-    const facts = <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>{factActions}</div>
+    const comparison = status === 'interim' ? analysis.comparisons.initialPlan ?? analysis.comparisons.currentPlan
+      : analysis.comparisons.fullOriginalPlan ?? analysis.comparisons.fullCurrentPlan
+    const prior = previous && comparePerformance(session, exercise, previous)
+    const delta = comparison && comparison.actual - comparison.reference
     return <section className="guide-forecast" aria-label="Результат упражнения">
-      <div className="guide-forecast-panels" data-individual={individual || undefined}>
-        <button type="button" className="guide-forecast-card" aria-expanded={detail === 'fact'} aria-controls={factId}
+      <div className="guide-forecast-panels">
+        <button type="button" className="guide-forecast-card control-facts" aria-expanded={detail === 'fact'} aria-controls={factId}
           onClick={() => setDetail(detail === 'fact' ? undefined : 'fact')}>
           <span className="guide-forecast-label">Сделано <ChevronDown size={16} aria-hidden /></span>
-          <strong>{decimal.format(total)} {unit}</strong><span>{recorded} подх.</span>
+          <GoalNumbers goals={recordedGoals(exercise)} plan={exercise.adjusted} />
+          <small className="goal-caption">{recorded} подх. · {decimal.format(total)} {unit}</small>
         </button>
-        {individual && facts}
-        <div className="guide-forecast-card guide-forecast-next">
-          <span className="guide-forecast-label">Следующая цель</span>
-          {individual && next ? <GoalSetTable stones goal={next} plan={exercise.base} showHeading={false} />
-            : <><strong>{nextValue}</strong>{count !== undefined && <span className="guide-forecast-subvalue">{count} подх.
-              {next?.weight !== undefined && repetitions !== undefined && ` × ${repetitions} повт.`}</span>}</>}
-        </div>
+        <ControlGoals session={session} exercise={exercise} />
       </div>
-      {!individual && facts}
-      {comparison && <div className="guide-forecast-change">
-        <span>К исходному плану</span><strong>{comparison.percent === 0 ? 'План выполнен' : `${signed.format(comparison.percent)}%`}</strong>
-      </div>}
-      {recommendation.warnings.length > 0 && <p className="storage-error">{recommendation.warnings[0]}</p>}
+      <div className="guide-forecast-detail" id={factId} hidden={detail !== 'fact'}>{factActions}</div>
+      <div className="control-comparisons">
+        {comparison && <div className="guide-forecast-change">
+          <span>{exercise.origin ? 'К исходному плану' : 'К плану занятия'}</span>
+          <strong>{delta === 0 ? 'План выполнен' : signed.format(delta!) + ' ' + unit}</strong>
+        </div>}
+        {prior && <div><span>К прошлой тренировке</span><strong>{signed.format(prior.delta)} {unit}</strong></div>}
+        {tonnage !== undefined && <div><span>Объём</span><strong>{volumeLabel(exercise, tonnage)}</strong></div>}
+      </div>
+      {showBase && <p className={recommendation.kind === 'warning' ? 'storage-error' : 'data-description'}>{recommendation.reason}</p>}
     </section>
   }
   const varyingReps = next?.reps?.length && next.reps.some(amount => amount !== next.reps?.[0]) ? next.reps : undefined
@@ -93,7 +103,7 @@ export function ProgressionPreview({ session, exercise, factActions, simple = fa
       </button>
       <button type="button" className="guide-forecast-card guide-forecast-next" aria-expanded={detail === 'next'} aria-controls={nextId}
         onClick={() => setDetail(detail === 'next' ? undefined : 'next')}>
-        <span className="guide-forecast-label">Следующая цель <ChevronDown size={16} aria-hidden="true" /></span>
+        <span className="guide-forecast-label">{showBase ? 'Базовая цель' : 'Следующая цель'} <ChevronDown size={16} aria-hidden="true" /></span>
         <strong>{nextValue}</strong>
         {count !== undefined && <span className="guide-forecast-subvalue">{count} подх.
           {next?.weight !== undefined && repetitions !== undefined && ` × ${repetitions} повт.`}

@@ -421,7 +421,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
       {([-1, 1] as const).map(sign => <button key={sign} type="button" className="data-button" aria-label={sign === 1 ? 'Добавить вес' : 'Снизить вес'}
         onClick={() => setWeightEditor({ ...editor, raw: stepWeight(editor.raw || '0', sign * ('weightStep' in current.adjusted ? current.adjusted.weightStep : 1)) })}>
         {sign === 1 ? <Plus size={20} /> : <Minus size={20} />}</button>)}
-      <Field label={(needsStarterWeight ? 'Стартовый вес · ' : !run && !resting ? 'Рабочий вес · ' : 'Фактический вес · ') + weightLabel(current.adjusted)}><input autoFocus inputMode="decimal" required pattern="[0-9]+([.,][0-9]{1,3})?" value={editor.raw}
+      <Field label={(needsStarterWeight ? 'Стартовый вес · ' : !run && !resting ? 'Рабочий вес · ' : 'Фактический вес · ') + weightLabel(current.adjusted)}><input autoFocus inputMode="decimal" onFocus={event => event.currentTarget.select()} required pattern="[0-9]+([.,][0-9]{1,3})?" value={editor.raw}
         onChange={event=>setWeightEditor({...editor,raw:event.currentTarget.value})} /></Field></div>
       {set.kind==='work' && !needsStarterWeight && <label><input type="checkbox" checked={editor.single} onChange={event=>setWeightEditor({...editor,single:event.currentTarget.checked})}/> Только для этого подхода</label>}
       <div className="data-actions"><button className="data-button" disabled={blocked || draftWeight(editor.raw)===undefined || Number(editor.raw.replace(',','.'))>2000}>Сохранить вес</button>
@@ -504,8 +504,8 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
             <button type="button" className="data-button" aria-label="Уменьшить вес" disabled={blocked || needsStarterWeight} onClick={() => adjustWeight(stepWeight(setWeight || '0', -('weightStep' in current.adjusted ? current.adjusted.weightStep : 0)))}><Minus size={20} aria-hidden /></button>
             <button type="button" ref={weightTrigger} className="weight-value" aria-label={needsStarterWeight ? 'Указать стартовый вес' : 'Изменить рабочий вес'}
               aria-describedby={needsWarmupWeight ? 'guide-weight-hint' : undefined} onClick={openWeight}>
-              <SetDial warmup={warmupSet} />
-              <small>{warmupSet ? 'Разминка' : needsStarterWeight ? 'Стартовый вес' : 'Подход ' + setIndex}</small>
+
+              <small>{warmupSet ? 'Разминка' : needsStarterWeight ? 'Стартовый вес' : 'Подход ' + setIndex + ' из ' + sameKind.length}</small>
               <strong data-long={(setWeight?.length ?? 0) > 5}>{setWeight ? weightNumber.format(Number(setWeight.replace(',','.'))) : '—'} <em>{weightUnits[current.adjusted.unit]}</em></strong>
               <small>{current.adjusted.weightBasis === 'perDumbbell' ? 'На одну гантель' : current.adjusted.kind === 'assisted' ? 'Противовес' : ''}</small>
             </button>
@@ -515,7 +515,7 @@ export function GuidedWorkout({ session, committed, now, busy, error, retry, cha
           Укажите разминочный вес перед началом подхода.
         </p>}
         {!run && !editor && <div className="ready-target" data-solo={!weighted}>
-          {!weighted && <SetDial warmup={warmupSet} />}{goal}
+          {!weighted && <small>{warmupSet ? 'Разминка' : 'Подход'} {setIndex} из {sameKind.length}</small>}{goal}
         </div>}
         {(ended ? <>
           {current.adjusted.kind === 'timed'

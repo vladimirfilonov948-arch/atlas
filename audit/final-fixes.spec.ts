@@ -34,8 +34,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Ассистент', exact: true }).click()
     const position = await openPosition(page)
     const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
-    // The light week uses 75% of the template weight (37.125 kg).
-    await expect(weight).toHaveValue('27.844')
+    // 37.125 × 75% = 27.84375, nearest available load at a 0.375 kg step is 27.75.
+    await expect(weight).toHaveValue('27.75')
     await weight.fill('44.375')
     await page.goBack()
     const confirm = page.getByRole('dialog', { name: 'Уйти без сохранения?' })

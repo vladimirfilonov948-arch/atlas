@@ -59,7 +59,7 @@ describe('Модель проведения тренировки', () => {
     const base = press.prescription
     if (!('baseWeight' in base)) throw new Error('Нужен вес')
     expect(adjustPrescription({ ...base, kind: 'assisted', weightBasis: 'total' }, week))
-      .toMatchObject({ baseWeight: 26.667, workSets: 2, rir: 4 })
+      .toMatchObject({ baseWeight: 26.75, workSets: 2, rir: 4 })
     const own = adjustPrescription({ ...base, kind: 'bodyweight' }, week)
     expect(own).not.toHaveProperty('baseWeight')
     expect(own).toMatchObject({ workSets: 2, rir: 4 })

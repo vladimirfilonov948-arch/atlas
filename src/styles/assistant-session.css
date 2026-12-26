@@ -235,7 +235,7 @@
 .guide[data-mode] .guide-forecast .guide-forecast-label { font-size:15px; min-height:22px; line-height:22px; }
 .guide[data-mode] .guide-forecast-panels:not([data-individual]) .guide-forecast-card > span:last-child { font-size:13px; font-weight:650; line-height:20px; color:var(--muted); }
 .guide[data-mode] .guide-forecast .guide-forecast-change { border-top:1px solid var(--edge); border-radius:0; padding-block:12px; }
-.guide[data-mode] .guide-forecast .goal-sets:not(.stone-summary) :is(td,th) { background:none; border:none; }
+.guide[data-mode] .guide-forecast .goal-sets :is(td,th) { background:none; border:none; }
 .guide[data-mode] .guide-forecast .guide-forecast-next { padding:4px 0; background:none; }
 body:has(.guide[data-mode]) .exercise-picker {
   color-scheme:dark; --panel:#19161f; --canvas:#1b1721; --tile:#2c2632; --muted:#c7bac7; --ink:#fff8f1; --accent:#ffadbe; --accent-soft:#422834;
@@ -255,8 +255,8 @@ body:has(.guide) .exercise-picker .picker-tabs button[aria-pressed=true] { color
 .guide[data-mode] .guide-content:has(.weight-editor) > :is(.guide-primary, .data-button, .guide-reps, h3, .guide-reps-form) { display:none; }
 .guide[data-mode] .weight-editor .load-time { display:flex; gap:6px; justify-content:center; align-items:center; font-variant-numeric:tabular-nums; color:var(--shine); }
 .guide[data-mode] .weight-value strong[data-long=true] { font-size:calc(var(--dial) * .127); }
-.guide[data-mode] .guide-forecast .goal-sets:not(.stone-summary) tbody :is(td,th) { border-radius:0; border-bottom:1px solid var(--edge); }
-.guide[data-mode] .guide-forecast .goal-sets:not(.stone-summary) tbody td:last-child { color:var(--lift); }
+.guide[data-mode] .guide-forecast .goal-sets tbody :is(td,th) { border-radius:0; border-bottom:1px solid var(--edge); }
+.guide[data-mode] .guide-forecast .goal-sets tbody td:last-child { color:var(--lift); }
 .guide[data-mode] .set-counters { padding:0; background:none; }
 .guide[data-mode] .set-counters > [data-kind=warmup] { background:none; color:var(--heat); }
 .guide[data-mode] .set-counters .counter-actions .data-button { border-radius:50%; }
@@ -265,8 +265,8 @@ body:has(.guide) .exercise-picker .picker-tabs button[aria-pressed=true] { color
 .guide[data-mode] .guide-primary .data-button:hover { filter:brightness(1.05); }
 
 .guide[data-mode] .guide-forecast-label { color:var(--muted); }
-.guide[data-mode] .guide-forecast .goal-sets:not(.stone-summary) { border-collapse:collapse; }
-.guide[data-mode] .guide-forecast .goal-sets:not(.stone-summary) td,.guide[data-mode] .guide-forecast .goal-sets:not(.stone-summary) th { padding-block:8px; }
+.guide[data-mode] .guide-forecast .goal-sets { border-collapse:collapse; }
+.guide[data-mode] .guide-forecast .goal-sets td,.guide[data-mode] .guide-forecast .goal-sets th { padding-block:8px; }
 .assistant-results > .atlas-panel:has(.assistant-result-exercise),.assistant-results > .atlas-panel:has(.assistant-next-goals) {
   border:none; background:none; padding:10px 0 0; box-shadow:none;
 }
@@ -480,8 +480,8 @@ body:has(.guide) .picker-custom-editor summary { font-size:14px; min-height:50px
 body:has(.guide) .picker-custom-editor details[open] { padding-bottom:12px; }
 body:has(.guide) .picker-custom-editor .numeric-field { gap:8px; }
 body:has(.guide) .picker-custom-editor .numeric-field button { border-radius:50%; font-size:20px; }
-body:has(.guide) .picker-custom-editor .numeric-field input[type=number] {
-  font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; text-align:center; appearance:textfield;
+body:has(.guide) .picker-custom-editor .numeric-field input:is([type=number],[inputmode=decimal]) {
+  padding-inline:1px; min-width:0; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; text-align:center; appearance:textfield;
 }
 body:has(.guide) .picker-custom-editor input::-webkit-inner-spin-button { appearance:none; }
 body:has(.guide) .picker-custom-editor .workout-muscle-options { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }

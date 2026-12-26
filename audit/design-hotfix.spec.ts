@@ -39,10 +39,11 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(plan.getByLabel('Активность', { exact: true })).toBeVisible()
     await expect(plan.getByLabel('Пункт заминки 1')).toBeVisible()
     // Opening via a stage must preserve the same effective load as opening from the day card.
+    // 37.125 kg at 75% on the 0.375 kg equipment grid gives 27.75 kg (74 steps).
     await plan.getByText('Состав этого занятия', { exact: true }).click()
     await plan.getByRole('button', { name: 'Параметры · ' + longExercise, exact: true }).click()
     const fromStage = page.getByRole('dialog', { name: longExercise, exact: true })
-    await expect(fromStage.getByLabel('Базовый рабочий вес', { exact: true })).toHaveValue('27.844')
+    await expect(fromStage.getByLabel('Базовый рабочий вес', { exact: true })).toHaveValue('27.75')
     await fromStage.getByRole('button', { name: 'Отмена', exact: true }).click()
     await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(warmup).toBeFocused()
@@ -101,7 +102,7 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(load).toBeFocused()
     await matrix.click()
     const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
-    await expect(weight).toHaveValue('27.844')
+    await expect(weight).toHaveValue('27.75')
     await page.screenshot({ path: `${output}/d151-position-closed-${width}-${theme}.png`, animations: 'disabled' })
     await weight.fill('44.375')
     const advanced = await openAdvancedSettings(position)

@@ -1,3 +1,4 @@
+import { ControlGoals } from '../progression/ControlGoals'
 import { useCallback, useMemo, useState } from 'react'
 import { ChevronLeft, Settings2, Trophy, History, Target, ChartNoAxesCombined } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -78,7 +79,7 @@ export function ExercisePassportPage() {
     return { plan: position.prescription, count: position.prescription.workSets, date: undefined,
       load: baseLoad(position.prescription, state?.basis === progressionBasis(position.prescription) ? state.reps : undefined) }
   }, [data, exerciseId, rows.at(-1)?.session.templateId, today])
-  const { data: nextGoal, error: planError } = useStoredData(loadPlan)
+  const { data: nextGoal, error: planError, reload: reloadPlan } = useStoredData(loadPlan)
   const readJournal = useCallback(async () => (await atlasRepository.getProgressionHistory())
     .filter(change => change.exerciseId === exerciseId), [exerciseId, data])
   const { data: journal, error: journalError } = useStoredData(readJournal)
@@ -197,6 +198,7 @@ export function ExercisePassportPage() {
       </>}
     </section>}
     <div className="panel-stack progress-more">
+    {seriesLast && <ControlGoals key={seriesLast.exercise.id} session={seriesLast.session} exercise={seriesLast.exercise} onChanged={reloadPlan} />}
     {nextGoal && <details className="surface atlas-panel workout-disclosure passport-panel">
       <summary><Target size={18} aria-hidden />{nextGoal.date ? 'Цель занятия · ' + dateLabel(nextGoal.date) : 'Цель из шаблона'}</summary>
       <p className="analytics-next-goal"><strong>{loadLabel(nextGoal.load, nextGoal.plan)} · {nextGoal.count} подх.</strong></p>

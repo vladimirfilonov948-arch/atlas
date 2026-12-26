@@ -1,6 +1,6 @@
 import { clearSetResult, maxSessionSets, newSet, remainingRest, sessionDuration, updateExercise } from './sessions'
 import type { SessionExercise, SessionSet, SetKind, WorkoutSession } from './sessions'
-import { goalFromTarget } from './workProgression'
+import { goalFromTarget, scaledWeight } from './workProgression'
 import { cardioTime, phaseOrder, presentPhases } from './workoutStages'
 import type { Phase } from './workoutStages'
 
@@ -103,8 +103,7 @@ export function gentleLoad(session: WorkoutSession, options: GentleLoad): Workou
   return { ...session, gentle: true, exercises: session.exercises.map((exercise) => {
     const weight = activeWorkWeight(exercise)
     const ratio = 1 - options.percent / 100
-    const scaleWeight = (value: number) => Math.min(2000,
-      Math.round((exercise.adjusted.kind === 'assisted' ? value / ratio : value * ratio) * 1000) / 1000)
+    const scaleWeight = (value: number) => scaledWeight(value, ratio, exercise.adjusted)
     const adjusted = exercise.adjusted.workGoals ? { ...exercise, sets: exercise.sets.map(set =>
       set.kind === 'work' && set.status === 'pending' && set.target.weight !== undefined &&
       set.id !== session.flow?.setRun?.id && !Object.values(set.draft).some(Boolean)

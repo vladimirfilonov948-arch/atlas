@@ -24,7 +24,7 @@ export function ExerciseGoalTransfer({ session, exercise, goal, onClose, onSaved
   const programId = program || templates.find(({ id }) => id === session.templateId)?.id || ''
   const destination = scope === 'next' ? next?.id : programId
 
-  return <ExerciseDialog compact title={exercise.name} scope="Перенос цели ORACLE" onClose={() => { if (!lock.current) onClose() }}>
+  return <ExerciseDialog compact title={exercise.name} scope="Перенос цели" onClose={() => { if (!lock.current) onClose() }}>
     <GoalSetTable goal={goal} plan={exercise.base} />
     {goal.warmupGoals && <WarmupGoalDetails exercise={exercise} goals={goal.warmupGoals} suggested />}
     {!data && !loadError && <p className="data-description" role="status">Загрузка вариантов…</p>}

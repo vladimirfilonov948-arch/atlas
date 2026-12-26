@@ -168,6 +168,7 @@ export function parseWorkoutSession(value: unknown): WorkoutSession {
           ...(saved.weight === undefined ? {} : {weight:number(saved.weight,'Вес',0,2000)})}
       })()}),
       ...(entry.workingWeight !== undefined && 'unit' in adjusted ? { workingWeight: number(entry.workingWeight, 'Текущий вес', 0, 2000) } : {}),
+      ...(entry.nextGoalToken !== undefined ? { nextGoalToken: id(entry.nextGoalToken) } : {}),
       ...(entry.starterPositionId !== undefined && 'unit' in base ? { starterPositionId: id(entry.starterPositionId) } : {}),
       ...(entry.finishedEarly === true ? { finishedEarly: true as const } : {}),
       ...(entry.origin !== undefined ? { origin: parseOrigin(entry.origin, base) } : {}),

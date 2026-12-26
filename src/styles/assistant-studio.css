@@ -1,29 +1,6 @@
 .round-targets { display:block; min-width:0; margin:4px 0 12px; font-variant-numeric:tabular-nums; container-type:inline-size; }
 .round-targets button { display:flex; align-items:center; justify-content:center; min-height:44px; padding:0; gap:7px; color:inherit; border:0; background:none; cursor:pointer; font:inherit; }
 .round-targets button:disabled { opacity:.36; cursor:default; }
-.stone-hall { color:#fff9f3; background:linear-gradient(116deg,#502134,#743047 66%,#843c50); position:relative; isolation:isolate; border-radius:18px; padding:4px 0; }
-.stone-hall .day-art { opacity:.36; }
-.stone-title { display:flex; align-items:center; padding:0 10px 0 18px; }
-.stone-title button { width:44px; flex:none; color:#ffe2b6; }
-.stone-title strong { margin-right:auto; font-size:14px; font-weight:650; color:#ffe5c7; text-align:left; }
-.stone-strip { display:flex; position:relative; align-items:flex-end; padding:9px 6px 21px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:#ce9b83 transparent; }
-.set-stone:first-child { margin-left:auto; }
-.set-stone:last-child { margin-right:auto; }
-.set-stone { isolation:isolate; position:relative; display:flex; flex-direction:column; justify-content:center; align-items:center; width:clamp(78px,32cqw,114px); flex:none; height:108px; color:#4e2c29; filter:brightness(.88); scroll-snap-align:center; cursor:text; }
-.set-stone[data-dual=true] { height:145px; }
-.marble { position:absolute; inset:0; width:100%; height:100%; z-index:-1; filter:drop-shadow(0 4px 2px #35142466); }
-.set-stone em { font:400 13px/1.3 "Prata",Georgia,serif; color:#71432b; margin-top:5px; text-shadow:0 1px #fff9ee; }
-body .round-targets .set-stone input:not([type=hidden]) { display:block; font-family:inherit; color:inherit; font-size:clamp(20px,7cqw,26px); text-align:center; font-variant-numeric:tabular-nums; font-weight:800; letter-spacing:-.04em; width:78%; height:44px; min-height:44px; padding:0; line-height:1.2; margin:0; background:none; border:none; border-radius:0; text-shadow:0 1px #fff9ee; }
-body .round-targets .set-stone input+input:not([type=hidden]) { border-top:1px solid #6a453b47; font-size:20px; font-weight:700; width:68%; }
-body .round-targets .set-stone input[data-size=s]:not([type=hidden]) { font-size:clamp(16px,5cqw,19px); }
-body .round-targets .set-stone input[data-size=xs]:not([type=hidden]) { font-size:14px; }
-body .round-targets .set-stone input:focus:not([type=hidden]) { background:#fff8e966; outline:2px solid #8a4456; border-radius:8px; outline-offset:-2px; }
-.set-stone input::selection { color:white; background:#75334a; text-shadow:none; }
-.set-stone[data-active=true] { transform:translateY(-7px); filter:brightness(1.09); color:#6f243b; }
-.set-stone[data-active=true]::after { content:''; position:absolute; bottom:-9px; width:7px; height:7px; transform:rotate(45deg); background:#ffe2a8; }
-@media (prefers-reduced-motion:no-preference) {
-  .set-stone { transition:transform .19s ease-out,filter .19s; }
-}
 .session-plan .remaining-targets > .round-targets { display:block; }
 :is(.load-studio,.prescription-full) .prescription-row > label { display:flex; align-items:center; gap:8px; line-height:1.35; }
 .prescription-row > label svg,.prescription-advanced summary > svg { color:var(--accent); flex:none; }
@@ -36,7 +13,7 @@ body .round-targets .set-stone input:focus:not([type=hidden]) { background:#fff8
 .load-studio .load-basics > .prescription-row:has(button) { display:grid; grid-template-columns:minmax(0,1fr) minmax(155px,48%); align-items:center; gap:8px; }
 .load-studio .load-basics > .prescription-row:has(button) > label { color:var(--ink); font-size:14px; font-weight:650; }
 .load-studio .load-basics .numeric-field { gap:4px; }
-.load-studio .load-basics .numeric-field input[type=number] { padding-inline:1px; min-width:0; }
+.load-studio .load-basics .numeric-field input:is([type=number],[inputmode=decimal]) { padding-inline:1px; min-width:0; }
 .load-studio .load-basics .prescription-kind { font-size:13px; margin:0; text-align:center; }
 .load-studio .load-basics :is([data-field=minReps],[data-field=maxReps]) label { justify-content:center; font-size:12px; text-align:center; }
 .load-studio .prescription-advanced > summary,.prescription-full .prescription-advanced > summary {
@@ -184,7 +161,6 @@ body:has(.load-studio,.assistant-results,.guide,.workout-editor,.assistant-day) 
 .exercise-dialog:has(.position-prescription) .confirm-notice .dialog-actions:has(> :nth-child(3)) { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .exercise-dialog:has(.position-prescription) .confirm-notice .dialog-actions:has(> :nth-child(3)) > .data-button-accent { grid-column:1/-1; grid-row:1; }
 .round-targets .set-error { font-size:14px; font-weight:650; }
-.set-stone:has([aria-invalid=true]) .marble { filter:drop-shadow(0 0 3px #ffd4af); }
 :is(.day-goal,.session-plan) .round-targets { margin-bottom:0; }
 .load-studio .tuning .prescription-options > .atlas-field:has(select[name=unit]) { grid-template-columns:minmax(0,1fr) minmax(74px,28%); padding-block:3px; }
 .load-studio .tuning .prescription-options > .atlas-field:has(select[name=unit]) select { width:100%; }
@@ -208,27 +184,9 @@ body :is(.load-studio,.template-stages,.template-settings) .atlas-field select {
 body .template-stages .optional-stage > .atlas-field select { padding-left:8px; font-size:12px; }
 
 
-/* Keep row and column semantics for screen readers in the read-only forecast. */
-table.goal-sets.stone-summary { display:block; min-width:0; max-width:100%; margin:0; }
-.stone-summary caption { display:block; text-align:left; font-size:12px; color:var(--muted); margin:0 0 6px; }
-.stone-summary thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.stone-summary tbody { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; }
-.stone-summary tbody tr { display:flex; flex:1 0 68px; max-width:110px; min-height:114px; gap:4px; flex-direction:column; align-items:center; justify-content:center; position:relative; isolation:isolate; }
-body .stone-summary.goal-sets tbody tr > :is(th,td) { display:block; padding:0; border:none; background:none; color:#542c30; font-size:17px; font-weight:800; line-height:1.28; text-align:center; }
-body .stone-summary.goal-sets tbody tr > th em { font:400 12px/1.2 "Prata",Georgia,serif; color:#7f5135; }
-body .stone-summary.goal-sets tbody tr > td+td { font-size:15px; border-top:1px solid #6a453b47; padding-top:4px; min-width:56%; color:#70263e; }
 
 .goal-decision .progression-primary-goal > .analytics-next-goal { background:none; border:none; margin:0; padding:0; }
 .goal-decision .progression-primary-goal .goal-set-heading:not(summary) { display:none; }
-.stone-summary tbody tr:not(:has(td+td)) .stone-tap { inset:0; }
-.stone-summary .stone-tap { position:absolute; inset:0 0 41%; width:100%; cursor:pointer; padding:0; border:0; background:none; }
-.stone-summary td+td .stone-tap { inset:59% 0 0; }
-.stone-summary tr:has(.stone-tap):hover { filter:brightness(1.05); }
-.result-goal .stone-summary tbody { gap:3px; }
-@media (width < 380px) {
-  .result-goal .stone-summary tbody tr { flex-basis:60px; }
-  body .stone-summary.goal-sets tbody tr > td { font-size:15px; }
-}
 
 /* Numeric text must be centred in the whole control, including fields without steppers. */
 :is(.load-studio,.prescription-full,.workout-editor,.day-goal,.guide,.session-plan,.exercise-dialog,.assistant-results,.exercise-picker) input[type=number] {

@@ -1,3 +1,4 @@
+import { parseNextGoal } from '../domain/nextGoals'
 import { parseCardLayouts } from '../domain/cardLayouts'
 import { parseCalories, parsePeriod, parseWater, parseWellness, publicWellness } from '../domain/wellness'
 import { parseOnboarding } from '../domain/starterPrograms'
@@ -17,12 +18,13 @@ import { AtlasDataError, isTheme } from './model'
 import type { AtlasData } from './model'
 
 export const maxBackupBytes = 16 * 1024 * 1024
+
 const backupFormat = 'atlas-backup'
 type BackupCycle = TrainingCycle & { weeks: TrainingWeek[] }
 
 export interface AtlasBackup {
   format: typeof backupFormat
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17
   exportedAt: string
   data: Omit<AtlasData, 'cycles'> & { cycles?: BackupCycle[] }
 }
@@ -59,7 +61,7 @@ export function createBackup(data: AtlasData): AtlasBackup {
   const answers = rest.onboarding?.answers
   return {
     format: backupFormat,
-    version: hasWorkGoals(data) ? 16 : planned?.some((row) => row.overrides) ? 15 : data.settings.cardLayouts ? 14 : saved?.some(c => c.weekMode === 'start') || rest.caloriesLog?.some(e => e.kcal === undefined || e.protein !== undefined || e.fat !== undefined || e.carbs !== undefined)
+    version: data.nextGoals?.length || sessions?.some(s => s.exercises.some(e => e.nextGoalToken)) ? 17 : hasWorkGoals(data) ? 16 : planned?.some((row) => row.overrides) ? 15 : data.settings.cardLayouts ? 14 : saved?.some(c => c.weekMode === 'start') || rest.caloriesLog?.some(e => e.kcal === undefined || e.protein !== undefined || e.fat !== undefined || e.carbs !== undefined)
       || exercises?.some(e => 'method' in e.prescription || 'tempo' in e.prescription)
       || templates?.some(t => t.defaultMethod || t.pendingWeights?.some(i => i.prescription.method || i.prescription.tempo) || t.items.some(i => 'method' in i.prescription || 'tempo' in i.prescription))
       || sessions?.some(s => s.exercises.some(e => e.beforeGentle || 'method' in e.base || 'tempo' in e.base)) ? 13 : usesNewPanels || answers?.secondaryGoal || answers?.scheduleMode || answers?.energyDirection ||
@@ -98,7 +100,7 @@ export function validateBackup(value: unknown): AtlasBackup {
     throw new AtlasDataError('Этот файл не является резервной копией АТЛАСА.')
   }
   const { version } = value
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11 && version !== 12 && version !== 13 && version !== 14 && version !== 15 && version !== 16) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10 && version !== 11 && version !== 12 && version !== 13 && version !== 14 && version !== 15 && version !== 16 && version !== 17) {
     throw new AtlasDataError('Версия формата резервной копии не поддерживается.')
   }
 
@@ -108,6 +110,7 @@ export function validateBackup(value: unknown): AtlasBackup {
   if (!Number.isFinite(timestamp.getTime()) || timestamp.toISOString() !== exportedAt) throw invalidContent()
   if (!isRecord(data) || !isRecord(data.settings)) throw invalidContent()
   const allowed = ['settings']
+  if (version >= 17) allowed.push('nextGoals')
   if (version >= 2) allowed.push('profile', 'cycles')
   if (version >= 3) allowed.push('exercises', 'templates')
   if (version >= 4) allowed.push('sessions')
@@ -200,6 +203,7 @@ export function validateBackup(value: unknown): AtlasBackup {
   }
   if (version >= 5) {
     try {
+      if (Object.hasOwn(data, 'nextGoals')) validated.nextGoals = parseRows(data.nextGoals, parseNextGoal)
       if (Object.hasOwn(data, 'progressionStates')) validated.progressionStates = parseRows(data.progressionStates, parseProgressionState)
       if (Object.hasOwn(data, 'progressionRecords')) validated.progressionRecords = parseRows(data.progressionRecords, parseProgressionRecord)
       if (Object.hasOwn(data, 'progressionHistory')) validated.progressionHistory = parseRows(data.progressionHistory, parseProgressionChange)

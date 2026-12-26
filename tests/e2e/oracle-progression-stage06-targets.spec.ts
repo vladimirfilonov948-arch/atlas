@@ -68,7 +68,7 @@ test('O04/O05 · изменённый план, исправление, подт
   }
   await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
   await proposed('11/12/12')
-  await expect(forecast.locator('.guide-forecast-change')).toContainText('+37,5%')
+  await expect(forecast.locator('.guide-forecast-change')).toContainText('+9 повт.')
   await forecast.evaluate(panel => panel.scrollIntoView({ block: 'center' }))
   await forecast.screenshot({ path: info.outputPath('o04-updated-plan.png') })
 
@@ -88,6 +88,7 @@ test('O04/O05 · изменённый план, исправление, подт
   await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
   const recommendation = page.locator('.result-goal')
   await expect(recommendation.locator('summary').first()).toContainText('50 кг · 11/12/12 повт.')
+  await page.locator('.control-method > summary').click()
   await recommendation.locator('summary').first().click()
   await recommendation.getByRole('button', { name: 'Принять', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()

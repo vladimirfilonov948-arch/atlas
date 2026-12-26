@@ -201,7 +201,7 @@ describe('MEMORY', () => {
       const slot = await db.planned.filter(row => row.date === date).first()
       const preview = await repo.previewPlanned(slot!.id)
       expect(preview!.exercises[0]!.sets.map(set => set.target)).toMatchObject([
-        { weight: 18, goalReps: 10 }, { weight: 21.6, goalReps: 10 },
+        { weight: 18, goalReps: 10 }, { weight: 22, goalReps: 10 },
       ])
       expect((await db.templates.get(program.id))!.items[0]!.prescription).toEqual(prescription)
       expect(await db.progressionHistory.filter(row => !!row.memory).count()).toBe(1)

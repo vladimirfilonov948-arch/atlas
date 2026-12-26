@@ -178,12 +178,16 @@ export function PlanForm({ plan: currentPlan, date, initialTemplateId, positionR
       if (!input) return false
       lock.current = true
       setBusy(true)
+      const goalEdits = (input.overrides?.prescriptions ?? []).flatMap(({ key, fixedTarget }) => {
+        const token = fixedTarget && edits[key] && dayExercise(key)?.nextGoalToken
+        return token ? [{ key, token }] : []
+      })
       if (save) {
         const inheritance = Object.values(edits).flatMap(edit => edit.inheritance ? [edit.inheritance] : [])
         const saved = await atlasRepository.savePlanned(input, plan, { allowSameDay, shiftFuture, requestId,
-          expectedTemplate: template, inheritance, ...(requireIdle ? { requireIdle } : {}) })
+          expectedTemplate: template, inheritance, goalEdits, ...(requireIdle ? { requireIdle } : {}) })
         onSaved(saved)
-      } else setPreview(await atlasRepository.previewPlannedDraft(input, plan))
+      } else setPreview(await atlasRepository.previewPlannedDraft(input, plan, goalEdits.map(edit => edit.token)))
       return true
     } catch (cause) {
       if (directPosition) throw cause

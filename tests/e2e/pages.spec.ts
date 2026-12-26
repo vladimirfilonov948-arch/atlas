@@ -53,7 +53,7 @@ if (published161 && published170) test('D04 · обновляет установ
       await expect(page.getByText(version, { exact: true })).toBeVisible()
       await expect(page.locator('script[type=module]')).not.toHaveAttribute('src', asset!)
       expect(await readPwaId(page, host.url)).toBe(id)
-      expect(await readDatabase(page)).toEqual(before)
+      expect(await readDatabase(page)).toEqual(directory === 'dist' ? { version: 120, data: { ...before.data, nextGoals: [] } } : before)
     }
 
     await context.setOffline(true)
@@ -264,7 +264,7 @@ if (previousDist) {
       await expect(reopened.locator('script[type=module]')).not.toHaveAttribute('src', previousModule!)
       await expect(reopened.locator('html')).toHaveAttribute('data-theme', 'dark')
       expect(await readPwaId(reopened, host.url)).toBe(previousAppId)
-      expect(await readDatabase(reopened)).toEqual(before)
+      expect(await readDatabase(reopened)).toEqual({ version: 120, data: { ...before.data, nextGoals: [] } })
       await reopened.goto(host.url + 'workouts/session/' + history.id)
       await expect(reopened.getByRole('heading', { name: 'Итоги тренировки', exact: true })).toBeVisible()
     } finally {
@@ -276,6 +276,7 @@ if (previousDist) {
 for (const [release, publishedDist] of [
   ['1.5.1', process.env.ATLAS_PRODUCTION_151_DIST],
   ['1.6.1', process.env.ATLAS_PRODUCTION_161_DIST],
+  ['1.7.3', process.env.ATLAS_PRODUCTION_173_DIST],
 ] as const) {
   if (!publishedDist) continue
   for (const mode of ['черновик', 'ручное обновление'] as const) {
@@ -366,7 +367,7 @@ for (const [release, publishedDist] of [
       } else {
         await page.goto(host.url + 'workouts/session/' + active.id)
         await page.getByRole('button', { name: 'Закончить разминку', exact: true }).click()
-        await expect(page.getByRole('heading', { name: 'Тренировка завершена', exact: true })).toBeVisible()
+        await expect(page.getByRole('heading', { name: release === '1.7.3' ? 'Итоги тренировки' : 'Тренировка завершена', exact: true })).toBeVisible()
         await page.goto(host.url + 'settings')
         before = await readDatabase(page)
         await apply.click()
@@ -377,7 +378,7 @@ for (const [release, publishedDist] of [
       await expect(upgraded.locator('script[type=module]')).not.toHaveAttribute('src', beforeModule!)
       await expect(upgraded.locator('html')).toHaveAttribute('data-theme', 'dark')
       const after = await readDatabase(upgraded)
-      expect(after).toEqual(before)
+      expect(after).toEqual({ version: 120, data: { ...before.data, nextGoals: [] } })
       await upgraded.goto(host.url + 'settings')
       const { version } = JSON.parse(await readFile('package.json', 'utf8'))
       await expect(upgraded.getByText(version, { exact: true })).toBeVisible()

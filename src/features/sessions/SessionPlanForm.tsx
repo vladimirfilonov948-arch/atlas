@@ -57,7 +57,7 @@ export function SessionPlanForm({ onlyReps = false, exercise, onSave, onClose, o
           value={total} onChange={event => setTotal(event.currentTarget.value)} /></Field>
         <Field label="Отдых, с"><input type="number" name="rest" min={0} max={3600} required defaultValue={plan.restSeconds} /></Field>
         {'baseWeight' in plan && <Field label={`Плановый вес, ${weightLabel(plan)}`}>
-          <input type="number" name="weight" min={0} max={2000} step="any" required defaultValue={activeWorkWeight(exercise)} />
+          <input inputMode="decimal" name="weight" pattern="[0-9]+([.,][0-9]+)?" onFocus={e => e.currentTarget.select()} required defaultValue={activeWorkWeight(exercise)} />
         </Field>}
         {plan.kind === 'timed' ? <Field label="Длительность подхода, с">
           <input type="number" name="seconds" min={1} max={3600} required defaultValue={plan.durationSeconds} />

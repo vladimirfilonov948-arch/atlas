@@ -364,7 +364,7 @@ function SessionScreen({ initial }: { initial: WorkoutSession }) {
   if (history && !advanced) return <>
     {passportBack && <Link className="return-link" to={passportBack} state={{ passportFrom: passportPath(location.state?.passportOrigin) }}>Вернуться в паспорт</Link>}
     <AssistantResults session={session} committed={committed} blocked={busy || deleting}
-      error={error} retry={() => void retry()} manualGoals={wellness?.settings.assistantManualGoals === true}
+      error={error} retry={() => void retry()}
       focusExercise={parameters.get('exercise')} openedSet={openedSet} scheduleRevision={scheduleRevision}
       onGoalsChanged={refreshGoals} onEditSet={openSet} renderSet={(exercise, set, index) => renderSet(exercise, set, index, busy || deleting, true)}
       change={change} remove={() => queueAction({ kind: 'delete' })} />

@@ -53,9 +53,9 @@ for (const theme of ['light', 'dark'] as const) {
       if (count < 3) {
         await expect(factPanel).toContainText(`${count} подх.`)
         await expect(factPanel).toContainText(`${count * 15} повт.`)
-        await expect(preview.locator('.guide-forecast-change')).toContainText('+25%')
+        await expect(preview.locator('.guide-forecast-change')).toContainText('+' + (3 * count) + ' повт.')
         await expect(goalPanel).toContainText('8 кг')
-        await expect(goalPanel).toContainText(count === 1 ? '3 подх. × 15/12/12 повт.' : '3 подх. × 15/15/12 повт.')
+        await expect(goalPanel).toContainText(count === 1 ? '× 15/12/12' : '× 15/15/12')
         await expect(guide.locator('.guide-exercise-heading')).not.toContainText('повт.')
         await expect(guide.getByRole('group', { name: 'Цель по повторениям' }).locator('b')).toHaveText('12 повт.')
         await expect(guide.getByText('Упражнение завершено', { exact: true })).toHaveCount(0)
@@ -106,7 +106,7 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
     await expect(factPanel).toContainText('45 повт.')
-    await expect(preview.getByText('+25%', { exact: true })).toBeVisible()
+    await expect(preview.getByText('+9 повт.', { exact: true })).toBeVisible()
     await factPanel.click()
     await expect(preview.locator('.fact-row:visible')).toHaveCount(3)
     await factPanel.click()

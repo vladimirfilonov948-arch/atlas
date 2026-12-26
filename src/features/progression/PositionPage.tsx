@@ -36,7 +36,7 @@ export function PositionPage() {
     const form = new FormData(event.currentTarget)
     try {
       const nextPolicy = parsePolicy({
-        allowMedium: form.has('medium'), autoWeight: form.has('autoWeight'),
+        allowMedium: form.has('medium'), autoWeight: false,
         minSeconds: item.prescription.kind === 'timed' ? formNumber(form, 'minSeconds') : policy.minSeconds,
         maxSeconds: item.prescription.kind === 'timed' ? formNumber(form, 'maxSeconds') : policy.maxSeconds,
       })
@@ -93,10 +93,6 @@ export function PositionPage() {
           <label className="progression-check"><input name="medium" type="checkbox" defaultChecked={policy.allowMedium} />
             Учитывать среднюю неделю при достаточной нагрузке
           </label>
-          {'baseWeight' in item.prescription && <label className="progression-check">
-            <input name="autoWeight" type="checkbox" defaultChecked={policy.autoWeight ?? false} />
-            Разрешить автоматическое повышение веса при выполнении условий
-          </label>}
           <div className="data-actions">
             <button className="data-button data-button-accent">Сохранить настройки</button>
             <button className="data-button data-button-danger" type="button" onClick={() => { setError(undefined); setReset(true) }}>

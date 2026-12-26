@@ -34,17 +34,18 @@ test('O02 · Chromium переносит индивидуальные цели �
   await expect(guide.getByRole('region', { name: 'Результат упражнения', exact: true })).toBeVisible()
   await expect(forecast.getByRole('button', { name: /^Сделано/ })).toContainText('46 повт.')
   // The result compares 46 repetitions with the original 40, before the set targets were edited.
-  await expect(forecast.locator('.guide-forecast-change')).toHaveText('К исходному плану+15%')
-  const rows = forecast.getByRole('table').getByRole('row')
+  await expect(forecast.locator('.guide-forecast-change')).toHaveText('К исходному плану+6 повт.')
+  const rows = forecast.locator('.guide-forecast-next .goal-numbers > span')
+  await expect(rows).toHaveCount(4)
   for (const [index, [weight, reps]] of [[20, 12], [30, 12], [30, 12], [30, 11]].entries()) {
-    await expect(rows.nth(index + 1).getByRole('cell').first()).toHaveText(weight + ' кг')
-    await expect(rows.nth(index + 1).getByRole('cell').last()).toHaveText(String(reps))
+    await expect(rows.nth(index)).toHaveText(weight + ' кг × ' + reps)
   }
   await forecast.evaluate(panel => panel.scrollIntoView({ block: 'center' }))
   await forecast.screenshot({ path: info.outputPath('o02-work-goals.png') })
 
   await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
   const recommendation = page.locator('.result-goal')
+  await page.locator('.control-method > summary').click()
   await recommendation.locator('summary').first().click()
   await recommendation.getByRole('button', { name: 'Вес · подход 2' }).click()
   await expect(recommendation.getByLabel('Вес · подход 2')).toBeFocused()
@@ -101,6 +102,7 @@ for (const scenario of singleRepCases) {
     await guide.getByRole('button', { name: 'Завершить тренировку', exact: true }).click()
     const result = page.locator('.result-goal')
     await expect(result.locator('summary').first()).toContainText(`${nextWeight} кг · ${minReps} повт.`)
+    await page.locator('.control-method > summary').click()
     await result.locator('summary').first().click()
     await result.getByRole('button', { name: 'Принять', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
