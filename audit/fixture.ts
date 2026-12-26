@@ -13,6 +13,8 @@ export const at = new Date(date + 'T12:00:00').getTime()
 const weighted = { ...press.prescription, kind:'external' as const, unit:'kg' as const, weightBasis:'total' as const,
   baseWeight: 37.125, weightStep: .375, minReps: 4, maxReps: 9, rir: 3, secondsPerRep: 4,
   workSets: 5, warmupSets: 2, restSeconds: 133, progression: 'double' as const }
+// 37.125 × 75% = 27.84375. The nearest available load is 74 steps of 0.375 kg.
+export const lightWeekWeight = 27.75
 const rep = { restSeconds: 53, workSets: 4, warmupSets: 1, minReps: 7, maxReps: 13, secondsPerRep: 2.5, rir: 1 }
 const prescriptions: Prescription[] = [
   weighted,

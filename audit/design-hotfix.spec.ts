@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createBackup } from '../src/data/backup'
-import { fixture, at, exercises, longExercise, program } from './fixture'
+import { fixture, lightWeekWeight, at, exercises, longExercise, program } from './fixture'
 
 const output = process.env.ATLAS_AUDIT_EVIDENCE ?? 'audit-results/evidence'
 mkdirSync(output, { recursive: true })
@@ -39,11 +39,10 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(plan.getByLabel('Активность', { exact: true })).toBeVisible()
     await expect(plan.getByLabel('Пункт заминки 1')).toBeVisible()
     // Opening via a stage must preserve the same effective load as opening from the day card.
-    // 37.125 kg at 75% on the 0.375 kg equipment grid gives 27.75 kg (74 steps).
     await plan.getByText('Состав этого занятия', { exact: true }).click()
     await plan.getByRole('button', { name: 'Параметры · ' + longExercise, exact: true }).click()
     const fromStage = page.getByRole('dialog', { name: longExercise, exact: true })
-    await expect(fromStage.getByLabel('Базовый рабочий вес', { exact: true })).toHaveValue('27.75')
+    await expect(fromStage.getByLabel('Базовый рабочий вес', { exact: true })).toHaveValue(String(lightWeekWeight))
     await fromStage.getByRole('button', { name: 'Отмена', exact: true }).click()
     await plan.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(warmup).toBeFocused()
@@ -95,14 +94,15 @@ for (const [width, theme] of [[320, 'light'], [390, 'light'], [390, 'dark'], [14
     await expect(load).toBeVisible()
     const initial = await load.innerText()
     // Tapping the metric opens its dedicated editor. The exercise name opens all parameters.
-    await expect(load).toContainText('27,844')
+    const displayedWeight = lightWeekWeight.toLocaleString('ru-RU')
+    await expect(load).toContainText(displayedWeight)
     await load.click()
-    await expect(position.locator('.day-input input')).toHaveValue('27,844')
+    await expect(position.locator('.day-input input')).toHaveValue(displayedWeight)
     await position.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(load).toBeFocused()
     await matrix.click()
     const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
-    await expect(weight).toHaveValue('27.75')
+    await expect(weight).toHaveValue(String(lightWeekWeight))
     await page.screenshot({ path: `${output}/d151-position-closed-${width}-${theme}.png`, animations: 'disabled' })
     await weight.fill('44.375')
     const advanced = await openAdvancedSettings(position)

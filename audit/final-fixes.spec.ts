@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { createBackup } from '../src/data/backup'
-import { fixture, at, longExercise } from './fixture'
+import { fixture, lightWeekWeight, at, longExercise } from './fixture'
 
 const output = process.env.ATLAS_AUDIT_EVIDENCE ?? 'audit-results/evidence'
 mkdirSync(output, { recursive: true })
@@ -34,8 +34,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: 'Ассистент', exact: true }).click()
     const position = await openPosition(page)
     const weight = position.getByLabel('Базовый рабочий вес', { exact: true })
-    // 37.125 × 75% = 27.84375, nearest available load at a 0.375 kg step is 27.75.
-    await expect(weight).toHaveValue('27.75')
+    await expect(weight).toHaveValue(String(lightWeekWeight))
     await weight.fill('44.375')
     await page.goBack()
     const confirm = page.getByRole('dialog', { name: 'Уйти без сохранения?' })
